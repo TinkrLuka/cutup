@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalize, positionWorld, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalize, positionWorld, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import type { Route } from '../sim/route.ts';
 import type { RoadPoint } from '../sim/road.ts';
 import { Rng } from '../sim/rng.ts';
@@ -190,7 +190,8 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const glowUp: N = exp(positionWorld.y.max(0).mul(-0.06)).mul(0.24).add(0.012);
     const side3: N = vec3(nor.x, nor.z, nor.y); void side3;
     const toRoad: N = vec3(0, at.y.greaterThan(0).select(float(-0.96), float(0.96)), 0.28);
-    const lamps: N = lampLight(at, mix(attribute('lean', 'vec3') as N, normalize(toRoad), 0.12)).mul(smoothstep(-9e3, -8e3, at.x));
+    const lamps: N = vec3(0).toVar();
+    If(at.x.greaterThan(-100), () => { lamps.assign(lampLight(at, mix(attribute('lean', 'vec3') as N, normalize(toRoad), 0.12))); });
     const light: N = vec3(1, 0.72, 0.47).mul(glowUp).add(vec3(0.007, 0.008, 0.013)).add(lamps).toVar();
 
     const tiles: N = max(cover(abs(mod(uv.x, 0.24).sub(0.12)), 0.006, wu), cover(abs(mod(uv.y, 0.07).sub(0.035)), 0.004, wv)).mul(smoothstep(0.05, 0.01, wv));

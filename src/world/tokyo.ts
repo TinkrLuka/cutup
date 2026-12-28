@@ -31,7 +31,7 @@ export class Tokyo {
   private sheet: SignSheet = signs();
   private wetRoad!: THREE.Mesh; private plainRoad!: THREE.Mesh;
   private faces = new THREE.CubeCamera(0.3, 900, this.cube);
-  private face = 0;
+  private face = 0; private turn = false; private filled = false;
   private on = new THREE.Vector3(); private up = new THREE.Vector3();
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
@@ -237,7 +237,9 @@ export class Tokyo {
     const shown = hide.map((o) => o.visible); for (const o of hide) o.visible = false;
     this.wetRoad.visible = false; this.plainRoad.visible = true;
     const was = renderer.getRenderTarget();
-    for (let i = 0; i < this.cubeFaces; i++) {
+    this.turn = !this.turn; // one side every other picture: twelve pictures for a full round
+    if (this.turn || !this.filled) for (let i = 0; i < this.cubeFaces; i++) {
+      if (this.face === 5) this.filled = true;
       this.face = (this.face + 1) % 6;
       this.cube.texture.mipmapsAutoUpdate = this.face === 5; // the soft copies once per round
       renderer.setRenderTarget(this.cube, this.face);

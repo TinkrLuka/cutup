@@ -79,7 +79,8 @@ async function boot(): Promise<void> {
   if (tokyo) { model.brakeLamp.emissive.setRGB(1, 0.045, 0.012); model.brakeGlow[1] = 60; }
   const effects = new Effects();
   const trafficMesh = new TrafficMesh(tokyo ? tokyo.cube.texture : null);
-  if (tokyo) quality.most = 34; // two frames may be on their way at once; really missed frames decide
+  if (tokyo) { quality.capAt(1.75); quality.most = 34; // two frames may be on their way at once; really missed frames decide
+  }
   const skids = new Skids();
   if (roadMesh) scene.add(roadMesh.group);
   flat.add(model.root, trafficMesh.group, skids.mesh, effects.group);

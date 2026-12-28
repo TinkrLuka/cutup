@@ -51,6 +51,9 @@ export class Quality {
     renderer.setPixelRatio(this.scale);
   }
 
+  /** never draw finer than this, for scenes where more cannot be seen on the panel */
+  capAt(scale: number): void { this.top = Math.max(this.top, STEPS.findIndex((s) => s <= scale)); if (this.level < this.top) this.set(this.top); this.changes = 0; }
+
   private done = (): void => {
     this.pending = false;
     const ms = performance.now() - this.started;
