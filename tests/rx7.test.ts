@@ -4,13 +4,14 @@ import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assembleRx7 } from '../src/render/rx7.ts';
+import { rx7Glass } from '../src/render/rx7Glass.ts';
 import { HALF_BODY, HALF_LENGTH } from '../src/sim/car.ts';
 
 async function build(): Promise<ReturnType<typeof assembleRx7>> {
   const file = readFileSync(new URL('../public/rx7/car.glb', import.meta.url));
   const gltf = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '');
   const mats: Record<string, THREE.Material> = {};
-  gltf.scene.traverse((o) => { if (o instanceof THREE.Mesh) { const n = o.material.name; mats[n] ??= Object.assign(new THREE.MeshStandardMaterial(), { name: n, transparent: /glass|decal|lens|smoke|lampclear/.test(n) }); } });
+  gltf.scene.traverse((o) => { if (o instanceof THREE.Mesh) { const n = o.material.name; mats[n] ??= Object.assign(new THREE.MeshPhysicalNodeMaterial(), { name: n, transparent: /glass|decal|lens|smoke|lampclear/.test(n) }); } });
   return assembleRx7(gltf.scene, mats);
 }
 const box = (o: THREE.Object3D): THREE.Box3 => { o.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o, true); };
@@ -42,7 +43,7 @@ test('RX-7: dents, breaks glass, drops parts and repairs', async (t) => {
   t.diagnostic(`${d.vertices} vertices, ${d.panes.length} windows, parts: ${names.join(' ')}`);
   for (const n of ['bumper_front', 'bumper_rear', 'hood', 'trunk', 'spoiler', 'door_L', 'door_R', 'mirror_L', 'mirror_R', 'fender_L', 'fender_R']) assert.ok(names.includes(n), n);
   assert.equal(names.length, 15, 'every part once');
-  assert.equal(d.panes.length, 5);
+  assert.equal(d.panes.length, 9, 'windshield, two side, two rear, four lamp covers');
   assert.equal(d.wheels.length, 4);
   const look = (): string => { car.root.updateMatrixWorld(true); const b = box(car.root); return [...b.min.toArray(), ...b.max.toArray()].map((v) => v.toFixed(4)).join(); };
   const fresh = look();
@@ -60,4 +61,41 @@ test('RX-7: dents, breaks glass, drops parts and repairs', async (t) => {
   assert.equal(d.deepest, 0);
   assert.equal(look(), fresh, 'same shape as before');
   assert.ok(d.panes.every((p) => p.skins.every((s) => s.mesh.visible)));
+});
+
+test('RX-7 glass: windshield cracks and stays, side and rear burst into cubes, the blow decides where', async (t) => {
+  const car = await build(), d = car.damage, glass = rx7Glass(d, new THREE.Texture(), new THREE.Texture(), null);
+  const of = (kind: string): number[] => glass.panes.flatMap((p, i) => (p.kind === kind ? [i] : []));
+  assert.deepEqual([of('laminated').length, of('tempered').length, of('cover').length], [1, 4, 4]);
+  const ws = of('laminated')[0], run = (s: number): void => { while (d.busy) d.update(50); for (let k = 0; k < s * 60; k++) glass.update(1 / 60); };
+  const clean = d.panes.map((p) => p.skins.map((s) => s.mesh.material));
+  const blow = (x: number, y: number, z: number, dx: number, dz: number, strength: number): void => { d.repair(); d.hit(x, y, z, dx, 0, dz, strength, 0.2); run(1.5); };
+
+  blow(-0.4, 1, -0.4, 0, 1, 3.2);
+  const left = { ...glass.panes[ws].report };
+  assert.equal(d.panes[ws].state, 1);
+  blow(0.4, 1, -0.4, 0, 1, 3.2);
+  const right = { ...glass.panes[ws].report };
+  assert.ok(Math.abs(left.x - right.x) > 0.4, `cracks start where it was hit: ${left.x.toFixed(2)} and ${right.x.toFixed(2)}`);
+  blow(0.4, 1, -0.4, 0, 1, 16);
+  const hard = { ...glass.panes[ws].report };
+  t.diagnostic(`windshield cracks reach ${(right.cracks * 100).toFixed(0)} cm after a light hit, ${(hard.cracks * 100).toFixed(0)} cm after a hard one`);
+  assert.ok(hard.cracks > right.cracks * 3);
+  assert.equal(d.panes[ws].state, 1, 'stays in its frame');
+  assert.equal(hard.gone, 0);
+  assert.ok(d.panes[ws].skins.every((s) => s.mesh.visible));
+
+  const side = of('tempered').find((i) => d.panes[i].centre.x < 0 && d.panes[i].centre.z < 0.6)!;
+  blow(-0.8, 1, 0.2, 1, 0, 4);
+  assert.equal(d.panes[side].state, 0, 'tempered glass takes a small knock');
+  blow(-0.8, 1, 0.2, 1, 0, 8);
+  const some = glass.panes[side].report.gone;
+  blow(-0.8, 1, 0.2, 1, 0, 20);
+  const most = glass.panes[side].report.gone;
+  t.diagnostic(`side window: ${(some * 100).toFixed(0)}% of the cubes fall after a medium hit, ${(most * 100).toFixed(0)}% after a hard one, the rest stays at the edge`);
+  assert.ok(some > 0.02 && some < 0.75 && most > 0.8 && most < 1);
+
+  d.repair();
+  assert.ok(glass.panes.every((p) => p.report.cracks === 0 && p.report.gone === 0));
+  assert.deepEqual(d.panes.map((p) => p.skins.map((s) => s.mesh.material)), clean, 'clean glass is back');
 });

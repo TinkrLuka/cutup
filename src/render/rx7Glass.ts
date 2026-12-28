@@ -120,9 +120,9 @@ export class Cubes {
   }
 }
 
-class BrokenPane implements PaneLook {
+export class BrokenPane implements PaneLook {
   private readonly pane: Pane;
-  private readonly kind: Kind;
+  readonly kind: Kind;
   private readonly model: DamageModel;
   private readonly cubes: Cubes;
   private readonly carry: THREE.Vector3;
@@ -332,6 +332,12 @@ class BrokenPane implements PaneLook {
     return kind === 'tempered' ? 2 : 1;
   }
 
+  /** where the first blow landed on the flat pane, how far its cracks reach, how wide the hole is, share of pieces gone */
+  get report(): { x: number; y: number; cracks: number; hole: number; gone: number } {
+    const h = this.hits[0].value;
+    return { x: h.x, y: h.y, cracks: h.w, hole: this.fallen.value.x, gone: this.spots.filter((s) => s.gone).length / this.spots.length };
+  }
+
   repair(): void {
     for (const h of this.hits) h.value.set(0, 0, 0, 0);
     this.fallen.value.set(0, 0);
@@ -364,7 +370,7 @@ class BrokenPane implements PaneLook {
   }
 }
 
-export interface CarGlass { cubes: Cubes; carry: THREE.Vector3; update(dt: number): void }
+export interface CarGlass { panes: BrokenPane[]; cubes: Cubes; carry: THREE.Vector3; update(dt: number): void }
 
 /** Give every window and lamp cover of the RX-7 its own way of breaking. */
 export function rx7Glass(damage: DamageModel, web: THREE.Texture, cells: THREE.Texture, env: THREE.Texture | null): CarGlass {
@@ -375,5 +381,5 @@ export function rx7Glass(damage: DamageModel, web: THREE.Texture, cells: THREE.T
     p.look = look;
     return look;
   });
-  return { cubes, carry, update(dt) { for (const p of panes) p.update(dt); cubes.update(dt); } };
+  return { panes, cubes, carry, update(dt) { for (const p of panes) p.update(dt); cubes.update(dt); } };
 }
