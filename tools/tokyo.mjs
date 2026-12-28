@@ -68,11 +68,12 @@ if (mode === 'shot') {
     const cost = {}, wrap = (o, k, name) => { const f = o[k]; o[k] = function (...a) { const t = performance.now(), r = f.apply(this, a); cost[name] = (cost[name] ?? 0) + performance.now() - t; return r; }; };
     wrap(c.sim, 'step', 'sim'); wrap(c.trafficMesh, 'update', 'cars'); wrap(c.trafficMesh, 'work', 'bendWork'); wrap(c.trafficMesh, 'copy', 'copy'); wrap(c.model.damage, 'update', 'myBend'); wrap(c.model.damage, 'hit', 'myHit'); wrap(c.renderer, 'render', 'render'); if (c.effects?.update) wrap(c.effects, 'update', 'effects');
     for (const k of c.trafficMesh.copies) wrap(k.damage, 'hit', 'carHit');
+    const made = []; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createTexture']) { const o = GPUDevice.prototype[k]; GPUDevice.prototype[k] = function (d) { made.push(k.slice(6, 14) + ' ' + (d?.label ?? '').slice(0, 30)); return o.call(this, d); }; }
     c.probe.on = true; c.probe.n = 0;
     const tick = (t) => {
       const ms = was ? t - was : 0; was = t; if (ms) all.push(ms);
-      if (ms > 18) { slow.push([t - ms, t]); rows.push(`${Math.round(c.car.pose.s)} m, ${Math.round(c.car.speed * 2.237)} mph, ${c.sim.tumbling ? 'crash' : 'drive'}: ${ms.toFixed(0)} ms | ${Object.entries(cost).filter((e) => e[1] > 0.7).map(([k, v]) => k + ' ' + v.toFixed(1)).join(', ')} | sharp ${c.quality.scale}, bodies ${[...c.crash.active].filter(Boolean).length}, bent ${c.trafficMesh.copies.filter((x) => x.owner >= 0).length}`); }
-      for (const k in cost) cost[k] = 0;
+      if (ms > 18) { slow.push([t - ms, t]); rows.push(`${Math.round(c.car.pose.s)} m, ${Math.round(c.car.speed * 2.237)} mph, ${c.sim.tumbling ? 'crash' : 'drive'}: ${ms.toFixed(0)} ms | ${Object.entries(cost).filter((e) => e[1] > 0.7).map(([k, v]) => k + ' ' + v.toFixed(1)).join(', ')} | made ${[...new Set(made)].slice(0, 4).join('+') || 0} | sharp ${c.quality.scale}, bodies ${[...c.crash.active].filter(Boolean).length}, bent ${c.trafficMesh.copies.filter((x) => x.owner >= 0).length}`); }
+      for (const k in cost) cost[k] = 0; made.length = 0;
       requestAnimationFrame(tick);
     }; requestAnimationFrame(tick);
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let crashes = 0;
