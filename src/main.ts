@@ -60,6 +60,7 @@ async function boot(): Promise<void> {
   const trafficMesh = new TrafficMesh();
   const skids = new Skids();
   scene.add(roadMesh.group, ...bodies.map((b) => b.root), trafficMesh.group, skids.mesh, effects.group);
+  if (rx7?.glass) scene.add(rx7.glass.cubes.mesh);
   const rig = new Rig();
 
   const resize = (): void => {

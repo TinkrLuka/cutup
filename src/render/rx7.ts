@@ -24,7 +24,7 @@ export async function loadRx7(sun: THREE.Light): Promise<CarModel> {
   // crack pictures, drawn by tools/glass-maps.mjs
   const [web, cells] = await Promise.all(['glass_web', 'glass_cells'].map((n) => new THREE.TextureLoader().loadAsync(`${base}tex/${n}.png`)));
   for (const t of [web, cells]) { t.anisotropy = 8; t.flipY = false; t.wrapS = t.wrapT = t === web ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping; }
-  model.glass = rx7Glass(model.damage, web, cells, (mats.glass_front as THREE.MeshStandardMaterial).envMap);
+  model.glass = rx7Glass(model.damage, web, cells, (mats.glass_front as THREE.MeshPhysicalNodeMaterial).envMap);
   // soft dark patch where the car meets the road, baked from the model
   const map = await new THREE.TextureLoader().loadAsync(`${base}tex/ground_ao.png`);
   const shade = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
