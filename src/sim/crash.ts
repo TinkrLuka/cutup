@@ -76,6 +76,7 @@ export class CrashWorld {
   private shapes: Shape[] = [];
   private cog: Float64Array;
   private bx: Float64Array; private by: Float64Array; private bz: Float64Array; // speed just before a step
+  private bw: Float64Array; // and spin
   private walls: RAPIER.Collider[] = [];
   private wallAt = new Int32Array(WALLS).fill(-1e9);
   private ground: RAPIER.Collider;
@@ -104,13 +105,12 @@ export class CrashWorld {
     this.x = f(); this.y = f(); this.z = f(); this.px = f(); this.py = f(); this.pz = f();
     this.q = f(4); this.pq = f(4);
     this.vx = f(); this.vy = f(); this.vz = f(); this.yawRate = f(); this.tumble = f();
-    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f();
+    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f(); this.bw = f();
     for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0 });
     for (let i = 0; i < 24; i++) this.scrapes.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, power: 0 });
 
     const w = (this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }));
     w.timestep = DT;
-    w.numSolverIterations = 16; w.integrationParameters.numInternalPgsIterations = 8; // enough that a square hit stays square
     this.ground = w.createCollider(RAPIER.ColliderDesc.cuboid(900, 1, 900).setTranslation(0, -1, 0).setFriction(0.62).setRestitution(0.12)
       .setCollisionGroups(groups(GROUND, CAR | PLAYER)));
     for (let i = 0; i < WALLS * 2; i++) {
@@ -215,7 +215,7 @@ export class CrashWorld {
       this.age[i] += DT;
       this.calm[i] += DT;
     }
-    for (let i = 0; i < this.slots; i++) if (this.active[i]) { this.bx[i] = this.vx[i]; this.by[i] = this.vy[i]; this.bz[i] = this.vz[i]; }
+    for (let i = 0; i < this.slots; i++) if (this.active[i]) { this.bx[i] = this.vx[i]; this.by[i] = this.vy[i]; this.bz[i] = this.vz[i]; this.bw[i] = this.yawRate[i]; }
     this.world.step();
     for (let i = 0; i < this.slots; i++) {
       if (!this.active[i]) continue;
@@ -384,6 +384,18 @@ export class CrashWorld {
     // what the car really felt: its change of speed, not every shove the solver made on the way
     const strength = Math.min(J / this.shapes[i].mass, Math.hypot(this.vx[i] - this.bx[i], this.vy[i] - this.by[i], this.vz[i] - this.bz[i]) + 0.1);
     if (strength < 0.7) return;
+    // A box solver picks one corner to carry the whole hit, so even a dead square hit would turn the car.
+    // Metal crumples and shares the load: put the push at the middle of the contact patch instead.
+    // Both cars use the same point and opposite pushes, so the total spin is still conserved.
+    if (strength > 1 && this.upright[i] > 0.5) {
+      const s = this.shapes[i];
+      const px = this.vx[i] - this.bx[i], pz = this.vz[i] - this.bz[i];
+      const ax = this.hx / this.hw - this.x[i], az = this.hz / this.hw - this.z[i];
+      this.yawRate[i] = this.bw[i] + ((ax * pz - az * px) * 12 * TWIST) / (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4);
+      const w = this.bodies[i].angvel(this.b) as V;
+      w.y = -this.yawRate[i];
+      this.bodies[i].setAngvel(w, true);
+    }
     if (strength > 1.5) { this.calm[i] = 0; this.brake[i] = Math.min(1, this.brake[i] + strength * 0.05); }
     if (this.impactCount >= this.impacts.length) return;
     // into the car's own space
