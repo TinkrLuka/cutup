@@ -325,7 +325,7 @@ export class CrashWorld {
     // angle from nose to travel; past sideways, going backwards is just as straight
     const out = Math.atan2(this.vx[i] * -bz + this.vz[i] * bx, -(this.vx[i] * bx + this.vz[i] * bz));
     const slip = Math.abs(out) < 1.9 ? out : 0;
-    const want = Math.max(-16, Math.min(16, slip * 7 + w.y * 5)) * on * much;
+    const want = Math.max(-12, Math.min(12, slip * 7 + w.y * 5)) * on * much;
     this.f.y -= spin * want;
     // roll only: the spin around the car's own length
     const roll = w.x * bx + w.y * by + w.z * bz;
@@ -399,10 +399,12 @@ export class CrashWorld {
         const yaw = this.yaw(i), fx = Math.sin(yaw), fz = -Math.cos(yaw);
         const square = Math.min(1, Math.abs(px * fx + pz * fz) / (Math.hypot(px, pz) + 1e-6));
         const out = ax * -fz + az * fx; // how far to the right of the middle
-        const fold = out * (1 - 1 / (1 + (strength / 8) * square ** 6));
+        const fold = out * (1 - 1 / (1 + (strength / 8) * square ** 12));
         ax -= -fz * fold; az -= fx * fold;
       }
-      this.yawRate[i] = this.bw[i] + ((ax * pz - az * px) * 12 * TWIST) / (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4);
+      let twist = ((ax * pz - az * px) * 12 * TWIST) / (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4);
+      if (this.onWall) twist /= 1 + Math.abs(twist) / 5; // the harder the hit, the more of it goes into folding metal
+      this.yawRate[i] = this.bw[i] + twist;
       const w = this.bodies[i].angvel(this.b) as V;
       w.y = -this.yawRate[i];
       this.bodies[i].setAngvel(w, true);

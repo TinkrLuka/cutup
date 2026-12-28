@@ -110,7 +110,7 @@ if (process.argv[1]?.endsWith('crashlab.ts')) {
   console.log(`${n} crashes`);
   for (const [g, list] of Object.entries(worst)) {
     list.sort((a, b) => b[0] - a[0]);
-    console.log(`${g}: ${list.length}, median turn ${list[list.length >> 1][0].toFixed(0)}`);
+    console.log(`${g}: ${list.length}, median turn ${list[list.length >> 1][0].toFixed(0)}, over 90 deg: ${list.filter((l) => l[0] > 90).length}, rolled over: ${list.filter((l) => / up -/.test(l[1])).length}`);
     for (const [, l] of list.slice(0, 3)) console.log('   ' + l);
   }
 }
