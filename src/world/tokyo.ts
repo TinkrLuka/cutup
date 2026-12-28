@@ -170,7 +170,7 @@ export class Tokyo {
   /** soft glow around one lamp of the player's car */
   flare(c: number[]): THREE.Sprite {
     const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), r: N = length(uv().sub(0.5)).mul(2);
-    m.colorNode = vec4(vec3(c[0], c[1], c[2]).mul(exp(r.mul(-6)).mul(0.9)).mul(smoothstep(1, 0.6, r)), 1) as N;
+    m.colorNode = vec4(vec3(c[0], c[1], c[2]).mul(exp(r.mul(-6)).mul(0.3)).mul(smoothstep(1, 0.6, r)), 1) as N;
     const s = new THREE.Sprite(m as unknown as THREE.SpriteMaterial); s.renderOrder = 4; return s;
   }
 

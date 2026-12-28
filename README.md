@@ -73,3 +73,14 @@ P opens the panel: every number the game uses is a slider, in sections, with sea
 - `node tools/lag.mjs cost|cpu|spikes|slow [phone]` measures speed: what each part of the picture costs, script time per frame, the worst frame around crashes and resets, and whether sharpness drops under load. `phone` slows the processor 4 times.
 - `node tools/drive.mjs shots|perf|gl|near|soak|extras|alive|crash|hits|profile` drives the built game in a hidden Chrome.
 - Add `?webgl` to the address to force the fallback renderer.
+
+## Tokyo night map
+
+Press N in the game, or open `?map=tokyo`. A fixed 2.7 km road (`src/sim/route.ts`): back streets, gate and ramp, a spiral of two turns, raised highway, a 180 degree turn down, city streets. Driving and crashes are still worked out flat; `Tokyo.frame` tilts everything that drives onto the slope for drawing.
+
+- `src/world/night.ts`: light of street lamps, headlamps and tail lamps, worked out per pixel in road coordinates.
+- `src/world/surface.ts`: wet asphalt, concrete, metal. `mirror.ts`: the upside-down picture the road reflects.
+- `src/world/city.ts`: buildings, windows with rooms, balconies, signs (`signs.ts`, all names made up).
+- `src/world/fleet.ts`: everyday cars, shape and drawn doors, lamps, plates.
+- `tools/tokyo/maps.py` makes the surface pictures. Nothing is downloaded or taken from photos.
+- `node tools/tokyo.mjs shot|cost|drive|crash` takes pictures and measures. Only the highway part has final looks so far.

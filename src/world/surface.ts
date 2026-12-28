@@ -82,7 +82,7 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     // the mirror picture: sharp in standing water, smeared on damp stone
     const face: N = clamp(dot(flatN, view.negate()), 0, 1);
     const fres: N = float(1).sub(face).pow(5).mul(0.98).add(0.02);
-    const rough: N = mix(mix(float(0.24), float(0.15), damp), float(0.006), pool.pow(1.5));
+    const rough: N = mix(mix(float(0.22), float(0.115), damp), float(0.006), pool.pow(1.5));
     const ripple: N = grain.mul(mix(float(0.012), float(0.0008), pool)).mul(smoothstep(40, 2, dist)).add(vec2(wide.w.sub(0.5).mul(0.004), 0));
     const seen: N = mirror.seen(rough, ripple);
     const open: N = mix(cars.w, float(1), 0.35);

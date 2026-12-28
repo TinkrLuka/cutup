@@ -83,8 +83,8 @@ async function boot(): Promise<void> {
     const b = new THREE.Box3(), one = new THREE.Box3(); model.root.updateMatrixWorld(true);
     model.root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === model.brakeLamp) { one.setFromObject(o); if (one.min.x > 0) b.union(one); } });
     if (!b.isEmpty()) {
-      const at = b.getCenter(new THREE.Vector3()); street.tail.value.set(at.x, at.y, b.max.z, 0.1);
-      for (const k of [-1, 1]) { const s = tokyo.flare([1, 0.06, 0.03]); s.position.set(k * at.x, at.y, b.max.z + 0.12); s.scale.setScalar(1.5); model.body.add(s); tails.push(s); }
+      const at = b.getCenter(new THREE.Vector3()); street.tail.value.set(at.x, at.y, b.max.z, 0.022);
+      for (const k of [-1, 1]) { const s = tokyo.flare([1, 0.06, 0.03]); s.position.set(k * at.x, at.y, b.max.z + 0.12); s.scale.setScalar(0.75); model.body.add(s); tails.push(s); }
     }
   }
   const effects = new Effects();
@@ -380,7 +380,7 @@ async function boot(): Promise<void> {
     }
     model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? model.brakeGlow[1] : tokyo ? 13 : model.brakeGlow[0];
 
-    if (tails.length) { const on = car.brake > 0.05 && car.gear > 0 ? 1 : 0; street.tail.value.w = 0.1 + on * 0.5; for (const s of tails) s.scale.setScalar(1.5 + on * 1.3); }
+    if (tails.length) { const on = car.brake > 0.05 && car.gear > 0 ? 1 : 0; street.tail.value.w = 0.022 + on * 0.2; for (const s of tails) s.scale.setScalar(0.75 + on * 1.1); }
     road.at(view.s, here);
     street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
