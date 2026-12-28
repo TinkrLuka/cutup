@@ -23,7 +23,7 @@ test('my car: a front hit bends the front, not the back, and repairs fully', (t)
   t.diagnostic(`3 m/s knock ${(small * 100).toFixed(0)} cm, 20 m/s hit ${(damage.deepest * 100).toFixed(0)} cm, ${glass} windows broken, ${lost} parts off, ${ms.toFixed(1)} ms of work`);
   assert.ok(small > 0.02 && small < 0.12);
   assert.ok(damage.deepest > 0.3 && damage.deepest < 0.8);
-  assert.ok(lost >= 1);
+  assert.ok(lost >= 1 && glass >= 1);
   damage.repair();
   assert.equal(damage.deepest, 0);
   assert.ok(damage.panes.every((p) => p.state === 0 && p.skin.mesh.visible));
@@ -66,5 +66,6 @@ test('a detailed 200k vertex model still bends in small slices', (t) => {
   let worst = 0, n = 0;
   while (d.busy) { const a = performance.now(); d.update(2); worst = Math.max(worst, performance.now() - a); n++; }
   t.diagnostic(`${d.vertices} vertices: ${n} slices, longest ${worst.toFixed(1)} ms`);
-  assert.ok(n > 1);
+  assert.ok(n > 5 && worst < 25);
+  assert.ok(d.deepest > 0.15);
 });

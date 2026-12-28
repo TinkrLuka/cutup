@@ -6,7 +6,7 @@ import { CrashWorld } from '../src/sim/crash.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { DEFAULT_TUNE, SPECS } from '../src/sim/params.ts';
 import { COMMUTER, DISTRACTED, MAX_TRAFFIC, NERVOUS, SPEEDER, TRUCK, Traffic } from '../src/sim/traffic.ts';
-import { HALF_WIDTH, LANES, Road } from '../src/sim/road.ts';
+import { HALF_WIDTH, Road } from '../src/sim/road.ts';
 
 const crash = await CrashWorld.create(MAX_TRAFFIC);
 function fresh(seed: number): Traffic {
@@ -43,7 +43,7 @@ for (const density of [0.5, 1]) {
     tr.setEnabled(true, car);
     // A ghost player: moves along at changing speed without touching anything.
     let narrow = 99, bump = 0, changes = 0, silent = 0, count = 0, samples = 0;
-    const lane = new Int8Array(MAX_TRAFFIC), blink = new Float64Array(MAX_TRAFFIC), was = new Float64Array(MAX_TRAFFIC);
+    const lane = new Int8Array(MAX_TRAFFIC), blink = new Float64Array(MAX_TRAFFIC), born = new Uint32Array(MAX_TRAFFIC);
     const kinds = new Set<number>();
     for (let n = 0; n < 120 * 420; n++) {
       const time = n / 120;
@@ -55,9 +55,9 @@ for (const density of [0.5, 1]) {
       tick(tr, road, car);
       for (let i = 0; i < MAX_TRAFFIC; i++) {
         // same car as last step, now in another lane: it must have been blinking for a while
-        if (tr.live[i] && Math.abs(tr.s[i] - was[i]) < 2 && tr.lane[i] !== lane[i]) { changes++; if (blink[i] < 0.6) silent++; }
+        if (tr.live[i] && tr.born[i] === born[i] && tr.lane[i] !== lane[i]) { changes++; if (blink[i] < 0.6) silent++; }
         blink[i] = tr.signal[i] ? blink[i] + 1 / 120 : 0;
-        lane[i] = tr.lane[i]; was[i] = tr.s[i];
+        lane[i] = tr.lane[i]; born[i] = tr.born[i];
         if (tr.live[i]) kinds.add(tr.kind[i]);
       }
       if (n % 30 === 0) {

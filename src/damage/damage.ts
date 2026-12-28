@@ -47,7 +47,7 @@ interface Skin {
 interface Pane { skin: Skin; stress: number; state: 0 | 1 | 2; centre: THREE.Vector3; clear: THREE.Material | THREE.Material[] }
 interface Part { object: THREE.Object3D; stress: number; limit: number; centre: THREE.Vector3; gone: boolean; home: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3; size: number }
 interface Wheel { object: THREE.Object3D; stress: number; centre: THREE.Vector3; gone: boolean; pos: THREE.Vector3; quat: THREE.Quaternion; home: THREE.Object3D }
-interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 }
+interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 | 2 }
 
 const GLASS = /glass|window|windshield|windscreen/i;
 const LOOSE: [RegExp, number][] = [[/bumper/i, 9], [/hood|bonnet/i, 15], [/trunk|boot|tailgate/i, 17], [/mirror/i, 5], [/spoiler|wing/i, 13], [/door/i, 24]];
@@ -197,13 +197,14 @@ export class DamageModel {
     };
     for (const g of this.panes) {
       if (g.state === 2) continue;
-      g.stress += strength * reach(g.centre, 0.8);
-      if (g.stress > 9) {
+      // very hard hits break glass everywhere
+      g.stress += strength * Math.max(reach(g.centre, 0.8), Math.max(0, strength - 9) * 0.035);
+      if (g.stress > 6) {
         g.state = 2;
         g.skin.mesh.visible = false;
         const s = g.skin.box.getSize(this.q);
         this.onShatter(g.centre, Math.min(2.5, Math.max(s.x * s.y, s.z * s.y, s.x * s.z) * 0.8));
-      } else if (g.stress > 3.5 && g.state === 0) {
+      } else if (g.stress > 2 && g.state === 0) {
         g.state = 1;
         if (crackedGlass) g.skin.mesh.material = crackedGlass;
       }
@@ -252,10 +253,25 @@ export class DamageModel {
         if (this.jobs.length) continue;
         this.jobs.push({ ...job, skin: 0, at: 0, phase: 1 });
       } else {
+        // a new hit arrived meanwhile: bend that first, then shade everything together
+        if (this.jobs.length > 1) { this.jobs.shift(); continue; }
         while (job.skin < this.skins.length) {
-          const s = this.skins[job.skin++];
-          if (s.bent) { this.shade(s); s.bent = false; }
-          if (performance.now() > end && job.skin < this.skins.length) return;
+          const s = this.skins[job.skin];
+          if (!s.bent) { job.skin++; continue; }
+          if (job.phase === 1) {
+            const faces = s.index ? s.index.length : s.count;
+            if (job.at === 0) s.sum.fill(0);
+            const to = Math.min(faces, job.at + 12000);
+            this.gather(s, job.at, to);
+            job.at = to;
+            if (to >= faces) { job.phase = 2; job.at = 0; }
+          } else {
+            const to = Math.min(s.count, job.at + 8000);
+            this.write(s, job.at, to);
+            job.at = to;
+            if (to >= s.count) { this.upload(s); s.bent = false; job.skin++; job.at = 0; job.phase = 1; }
+          }
+          if (performance.now() > end) return;
         }
         this.jobs.shift();
       }
@@ -300,16 +316,10 @@ export class DamageModel {
     }
   }
 
-  /** Write bent positions to the model and rebuild normals where metal moved. */
-  private shade(s: Skin): void {
-    const g = s.mesh.geometry;
-    const pos = g.getAttribute('position') as THREE.BufferAttribute;
-    const nor = g.getAttribute('normal') as THREE.BufferAttribute;
-    const P = pos.array as Float32Array, N = nor.array as Float32Array;
-    const { rest, push, sum, group, index, count } = s;
-    sum.fill(0);
-    const faces = index ? index.length : count;
-    for (let f = 0; f < faces; f += 3) {
+  /** Add up the new face directions for each shared normal. Faces from..to only. */
+  private gather(s: Skin, from: number, to: number): void {
+    const { rest, push, sum, group, index } = s;
+    for (let f = from; f < to; f += 3) {
       const a = index ? index[f] : f, b = index ? index[f + 1] : f + 1, c = index ? index[f + 2] : f + 2;
       const A = a * 3, B = b * 3, C = c * 3;
       const ax = rest[A] + push[A], ay = rest[A + 1] + push[A + 1], az = rest[A + 2] + push[A + 2];
@@ -321,8 +331,15 @@ export class DamageModel {
         sum[o] += nx; sum[o + 1] += ny; sum[o + 2] += nz;
       }
     }
+  }
+
+  /** Write bent positions and normals into the model for vertices from..to. */
+  private write(s: Skin, from: number, to: number): void {
+    const { rest, push, sum, group } = s;
+    const P = s.mesh.geometry.getAttribute('position').array as Float32Array;
+    const N = s.mesh.geometry.getAttribute('normal').array as Float32Array;
     const m = s.inverse.elements, t = s.normalInverse.elements;
-    for (let i = 0; i < count; i++) {
+    for (let i = from; i < to; i++) {
       const k = i * 3, o = group[i] * 3;
       const x = rest[k] + push[k], y = rest[k + 1] + push[k + 1], z = rest[k + 2] + push[k + 2];
       P[k] = m[0] * x + m[4] * y + m[8] * z + m[12];
@@ -342,7 +359,11 @@ export class DamageModel {
       const l = Math.hypot(wx, wy, wz) || 1;
       N[k] = wx / l; N[k + 1] = wy / l; N[k + 2] = wz / l;
     }
-    pos.needsUpdate = nor.needsUpdate = true;
+  }
+
+  private upload(s: Skin): void {
+    s.mesh.geometry.getAttribute('position').needsUpdate = true;
+    s.mesh.geometry.getAttribute('normal').needsUpdate = true;
   }
 
   /** Back to new. */
@@ -352,7 +373,8 @@ export class DamageModel {
     for (const s of this.skins) {
       if (!s.push.some((v) => v !== 0)) continue;
       s.push.fill(0);
-      this.shade(s);
+      this.write(s, 0, s.count); // nothing is pushed, so this restores the original shape
+      this.upload(s);
       s.bent = false;
     }
     for (const p of this.panes) { p.stress = 0; p.state = 0; p.skin.mesh.visible = true; p.skin.mesh.material = p.clear; }

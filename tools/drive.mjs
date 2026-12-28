@@ -1,5 +1,5 @@
 // Drives the built game in a hidden Chrome window with fake key presses.
-// node tools/drive.mjs shots | perf | gl | near | soak | extras | alive | crash       (needs `npx vite build` first)
+// node tools/drive.mjs shots | perf | gl | near | soak | extras | alive | profile | crash       (needs `npx vite build` first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -167,6 +167,20 @@ if (mode === 'crash') {
   await stage('c2-wall', 100, 4, [], 0.6);
   await stage('c3-truck', 120, 0.4, [{ d: 0, ahead: 40, v: 23, kind: 1 }]);
   await key.press('KeyR'); await wait(700); await shot('c4-repaired');
+}
+if (mode === 'profile') {
+  // where main-thread time goes: quiet driving, then a run of crashes in heavy traffic
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Profiler.enable');
+  const top = async (name, ms) => {
+    await cdp.send('Profiler.start'); await wait(ms);
+    const { profile } = await cdp.send('Profiler.stop');
+    const self = new Map(), dt = profile.timeDeltas; const by = new Map(profile.nodes.map((n) => [n.id, n]));
+    profile.samples.forEach((id, i) => { const c = by.get(id).callFrame; const k = `${c.functionName || '?'}:${c.lineNumber}:${c.columnNumber}`; self.set(k, (self.get(k) ?? 0) + dt[i] / 1000); });
+    console.log(name, [...self].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([k, v]) => `${k} ${v.toFixed(0)}ms`).join(' | '));
+  };
+  await setSpeed(120); await autopilot(true, 130); await wait(800); await top('quiet', 5000);
+  await key.press('KeyT'); await autopilot(false); await setSpeed(140); await key.down('KeyW'); await top('crashing', 7000);
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');
 await browser.close();
