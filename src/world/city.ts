@@ -242,8 +242,8 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const far: N = smoothstep(0.35, 1.2, wu); // a window only a pixel or two wide: use its average
     const inner: N = mix(mix(room, cloth.mul(0.7), drawn), vec3(0.36, 0.34, 0.3), far).mul(warm).mul(fract(id.mul(389)).pow(2.4).mul(2.7).add(0.14)).mul(1.1);
     // dark glass mirrors the orange city glow
-    const rr: N = vec3(eye.negate()).add(nor.mul(rz.mul(2))), az: N = rr.x.atan(rr.z).mul(24), el: N = rr.y.mul(34), cell2: N = hash(vec2(floor(az), floor(el)));
-    const others: N = step(0.86, cell2).mul(smoothstep(0.5, 0.3, abs(fract(az).sub(0.5)))).mul(smoothstep(0.5, 0.25, abs(fract(el).sub(0.5)))).mul(smoothstep(0.42, 0.1, rr.y)).mul(smoothstep(0.4, 0.05, wu)).mul(vec3(1, 0.85, 0.62)).mul(0.22);
+    const rr: N = vec3(eye.negate()).add(nor.mul(rz.mul(2))), az: N = rr.x.atan(rr.z).mul(70), el: N = rr.y.mul(95), cell2: N = hash(vec2(floor(az), floor(el)));
+    const others: N = step(0.86, cell2).mul(smoothstep(0.5, 0.3, abs(fract(az).sub(0.5)))).mul(smoothstep(0.5, 0.25, abs(fract(el).sub(0.5)))).mul(smoothstep(0.42, 0.1, rr.y)).mul(smoothstep(0.4, 0.05, wu)).mul(vec3(1, 0.85, 0.62)).mul(cell2.sub(0.86).mul(0.9));
     const refl: N = mix(vec3(0.016, 0.018, 0.026), vec3(0.075, 0.053, 0.04), smoothstep(0.35, -0.2, rr.y)).add(others).mul(float(1).sub(rz).pow(3).mul(1.6).add(0.35)).mul(id2.mul(0.7).add(0.6));
     const pane: N = mix(refl, inner, on.mul(0.94)).add(refl.mul(0.4)).mul(float(1).sub(frame.mul(0.88)));
 

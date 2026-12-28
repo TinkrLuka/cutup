@@ -197,7 +197,7 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   }
   // bent and torn-off panels show their inside
   for (const name of ['orange', 'black', 'hoodblack', 'gloss']) { all[name].side = two; all[name].shadowSide = THREE.BackSide; }
-  if (live.cube) { const p = all.plate_rear; p.emissive.set(0xfff0dc); p.emissiveMap = p.map; p.emissiveIntensity = 0.55; }
+  if (live.cube) { const p = all.plate_rear; p.emissive.set(0xfff0dc); p.emissiveMap = p.map; p.emissiveIntensity = 0.16; }
   for (const [name, m] of Object.entries(all)) m.name = name;
   await Promise.all(waiting);
   return all;

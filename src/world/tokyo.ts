@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, float, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
+import { Fn, abs, float, screenCoordinate, step, uniform, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Traffic } from '../sim/traffic.ts';
 import type { Route } from '../sim/route.ts';
@@ -34,6 +34,10 @@ export class Tokyo {
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
   mirrorScale = 0.7;
+  /** share of a frame the shutter is open; 0 switches the speed blur off */
+  readonly shutter = uniform(0.5);
+  private before = uniform(new THREE.Matrix4()); private unproject = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());
+  private wasView = new THREE.Matrix4(); private nowView = new THREE.Matrix4(); private fresh = true;
   cubeFaces = 1;
 
   constructor(route: Route, scene: THREE.Scene) {
@@ -237,15 +241,38 @@ export class Tokyo {
     night.mirrored.value = 0;
     hide.forEach((o, i) => { o.visible = shown[i]; });
     this.wetRoad.visible = true; this.plainRoad.visible = false;
+    // speed blur: where was each spot of the road on the last picture?
+    this.nowView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (this.fresh || this.leap(camera)) this.wasView.copy(this.nowView);
+    this.fresh = false;
+    this.before.value.copy(this.wasView); this.unproject.value.copy(this.nowView).invert(); this.toCar.value.copy(hide[0].matrixWorld).invert();
     this.pipeline(renderer, scene, camera).render();
+    this.wasView.copy(this.nowView);
   }
+
+  private last = new THREE.Vector3(); private here = new THREE.Vector3();
+  /** the camera was put somewhere else, by a reset for example */
+  private leap(camera: THREE.Camera): boolean { this.here.setFromMatrixPosition(camera.matrixWorld); const far = this.here.distanceTo(this.last); this.last.copy(this.here); return far > 6; }
 
   private pipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.RenderPipeline {
     if (this.post) return this.post;
-    const post = new THREE.RenderPipeline(renderer), picture: N = pass(scene, camera, { samples: 4 }).getTextureNode();
+    const post = new THREE.RenderPipeline(renderer), view: N = pass(scene, camera, { samples: 4 }), picture: N = view.getTextureNode(), depth: N = view.getTextureNode('depth');
     const halo: N = bloom(picture.min(vec4(30)), 0.3, 0.7, 1.2);
     post.outputNode = Fn(() => {
-      const c: N = picture.rgb.add(halo.rgb).toVar();
+      const at: N = screenUV, z: N = depth.sample(at).r, clip: N = vec4(at.x.mul(2).sub(1), float(1).sub(at.y).mul(2).sub(1), z, 1);
+      const w0: N = this.unproject.mul(clip), place: N = w0.xyz.div(w0.w), car: N = this.toCar.mul(vec4(place, 1)).xyz;
+      // the car moves along with the camera and stays sharp
+      const mine: N = step(abs(car.x), 1.15).mul(step(abs(car.z), 2.45)).mul(step(0.05, car.y)).mul(step(car.y, 1.7));
+      const p1: N = this.before.mul(vec4(place, 1)), old: N = vec2(p1.x.div(p1.w).mul(0.5).add(0.5), float(0.5).sub(p1.y.div(p1.w).mul(0.5)));
+      const move: N = at.sub(old).mul(this.shutter).mul(float(1).sub(mine)).clamp(-0.035, 0.035).toVar();
+      const jitter: N = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
+      let sum: N = picture.sample(at).rgb, all: N = float(1);
+      for (const i of [-3, -2, -1, 1, 2, 3]) {
+        const q: N = at.add(move.mul(float(i).add(jitter).div(6))), zz: N = depth.sample(q).r, ww: N = this.unproject.mul(vec4(q.x.mul(2).sub(1), float(1).sub(q.y).mul(2).sub(1), zz, 1)), cc: N = this.toCar.mul(ww.div(ww.w)).xyz;
+        const ok: N = float(1).sub(step(abs(cc.x), 1.15).mul(step(abs(cc.z), 2.45)).mul(step(0.05, cc.y)).mul(step(cc.y, 1.7))); // do not smear the car onto the road
+        sum = sum.add(picture.sample(q).rgb.min(40).mul(ok)); all = all.add(ok);
+      }
+      const c: N = sum.div(all).add(halo.rgb).toVar();
       const from: N = screenUV.sub(0.5);
       c.mulAssign(float(1).sub(dot(from, from).mul(0.6)));
       const lum: N = dot(c, vec3(0.3, 0.55, 0.15));
