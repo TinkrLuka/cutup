@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { Fn, abs, float, screenCoordinate, step, uniform, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
+import { Fn, abs, renderOutput, float, screenCoordinate, step, uniform, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Traffic } from '../sim/traffic.ts';
 import type { Route } from '../sim/route.ts';
@@ -12,6 +13,7 @@ import { asphalt, concrete, glow, metal } from './surface.ts';
 import { Rng } from '../sim/rng.ts';
 import { signs, spot, type SignSheet } from './signs.ts';
 
+const SMOOTH = Number(new URLSearchParams(location.search).get('aa') ?? 0);
 const TOP = 0.98; // concrete part of the side wall
 const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
 const lampOf = (k: number): number[] => { const v = Math.floor(k / 5) * 0.618 + 0.31, g = v - Math.floor(v); return g > 0.74 ? [0.84, 1, 0.94] : g < 0.34 ? [1, 0.53, 0.19] : [1, 0.8, 0.58]; };
@@ -261,9 +263,9 @@ export class Tokyo {
 
   private pipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.RenderPipeline {
     if (this.post) return this.post;
-    const post = new THREE.RenderPipeline(renderer), view: N = pass(scene, camera, { samples: 4 }), picture: N = view.getTextureNode(), depth: N = view.getTextureNode('depth');
+    const post = new THREE.RenderPipeline(renderer), view: N = pass(scene, camera, { samples: SMOOTH }), picture: N = view.getTextureNode(), depth: N = view.getTextureNode('depth');
     const halo: N = bloom(picture.min(vec4(30)), 0.3, 0.7, 1.2);
-    post.outputNode = Fn(() => {
+    const film: N = Fn(() => {
       const at: N = screenUV, z: N = depth.sample(at).r, clip: N = vec4(at.x.mul(2).sub(1), float(1).sub(at.y).mul(2).sub(1), z, 1);
       const carAt = (cl: N): N => { const v: N = this.toCar.mul(cl); return v.xyz.div(v.w); }, car: N = carAt(clip).toVar();
       // the car moves along with the camera and stays sharp
@@ -286,6 +288,9 @@ export class Tokyo {
       const g: N = fract(sin(dot(screenUV.mul(vec2(917.3, 613.7)).add(fract(time.mul(7.13))), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       return vec4(c.add(g.mul(c.add(0.004)).mul(0.055)).max(0), 1); // a little sensor noise
     })() as N;
+    // edges: smoothed on the finished picture, a fifth of the cost of drawing every edge four times
+    post.outputColorTransform = SMOOTH > 0;
+    post.outputNode = SMOOTH > 0 ? film : fxaa(renderOutput(film));
     this.post = post;
     return post;
   }
