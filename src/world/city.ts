@@ -231,8 +231,8 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const shelf: N = hash(vec2(floor(hit.x.mul(1.3)), 3).add(id.mul(77)));
     // furniture: darker lumps along the back wall, taller here and shorter there
     const tall: N = hash1(floor(hit.x.mul(1.3)).add(id.mul(77))).mul(1.5).add(0.5), lump: N = smoothstep(tall.add(0.05), tall.sub(0.05), hit.y).mul(float(1).sub(ceil));
-    let room: N = mix(vec3(0.5, 0.47, 0.42), vec3(0.2, 0.165, 0.13).mul(shelf.mul(0.5).add(0.6)), lump);
-    room = room.mul(float(1).sub(ground.mul(0.6))).mul(float(1).sub(t.div(deep).mul(0.35))).add(strip.mul(9));
+    let room: N = mix(vec3(0.34, 0.32, 0.28), vec3(0.11, 0.09, 0.07).mul(shelf.mul(0.5).add(0.6)), lump);
+    room = room.mul(float(1).sub(ground.mul(0.6))).mul(float(1).sub(t.div(deep).mul(0.35))).add(strip.mul(14));
     const warm: N = kind.lessThan(0.5).select(mix(vec3(1, 0.7, 0.4), vec3(1, 0.86, 0.68), id2), mix(vec3(0.86, 0.95, 1), vec3(1, 0.9, 0.74), step(0.62, id2)));
     // curtains and blinds
     // offices let blinds down to any height, flats draw their curtains or leave a gap
@@ -245,7 +245,7 @@ function facade(): THREE.MeshBasicNodeMaterial {
     // dark glass mirrors the orange city glow
     const rr: N = vec3(eye.negate()).add(nor.mul(rz.mul(2))), az: N = rr.x.atan(rr.z).mul(70), el: N = rr.y.mul(95), cell2: N = hash(vec2(floor(az), floor(el)));
     const others: N = step(0.86, cell2).mul(smoothstep(0.5, 0.3, abs(fract(az).sub(0.5)))).mul(smoothstep(0.5, 0.25, abs(fract(el).sub(0.5)))).mul(smoothstep(0.42, 0.1, rr.y)).mul(smoothstep(0.4, 0.05, wu)).mul(vec3(1, 0.85, 0.62)).mul(cell2.sub(0.86).mul(0.9));
-    const refl: N = mix(vec3(0.016, 0.018, 0.026), vec3(0.075, 0.053, 0.04), smoothstep(0.35, -0.2, rr.y)).add(others).mul(float(1).sub(rz).pow(3).mul(1.6).add(0.35)).mul(id2.mul(0.7).add(0.6));
+    const refl: N = mix(vec3(0.016, 0.018, 0.026), vec3(0.075, 0.053, 0.04), smoothstep(0.35, -0.2, rr.y)).add(others.mul(0)).mul(float(1).sub(rz).pow(3).mul(1.6).add(0.35)).mul(id2.mul(0.7).add(0.6));
     const pane: N = mix(refl, inner, on.mul(0.94)).add(refl.mul(0.4)).mul(float(1).sub(frame.mul(0.88)));
 
     // flats: an open corridor on every floor with a parapet, a lamp per door

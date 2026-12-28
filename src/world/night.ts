@@ -56,11 +56,11 @@ export const lampLight = (at: N, n: N, shadow?: (toLamp: N) => N): N => Fn(() =>
     const v: N = vec3(k.add(0.5).mul(LAMP.gap), night.side.mul(LAMP.reach), LAMP.high).sub(at).toVar();
     const r: N = length(v), w: N = v.div(r);
     // street lamps throw their light along the road, little straight down and none above
-    const beam: N = smoothstep(0.02, 0.4, w.z).mul(float(1.75).sub(w.z.mul(0.95)));
+    const beam: N = smoothstep(0.16, 0.74, w.z).mul(float(1.75).sub(w.z.mul(0.95)));
     const e: N = clamp(dot(n, w), 0, 1).mul(beam).mul(LAMP.high * LAMP.high).div(r.mul(r));
     sum.addAssign(lampColor(k).mul(shadow ? e.mul(shadow(v)) : e));
   }
-  return sum.mul(night.lamps).mul(1.35);
+  return sum.mul(night.lamps).mul(1.9);
 })();
 
 const inCar = (at: N, c: N): N => { // place seen from the car: across, ahead

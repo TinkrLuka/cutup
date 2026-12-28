@@ -167,6 +167,13 @@ export class Tokyo {
     this.group.add(this.halos);
   }
 
+  /** soft glow around one lamp of the player's car */
+  flare(c: number[]): THREE.Sprite {
+    const m = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), r: N = length(uv().sub(0.5)).mul(2);
+    m.colorNode = vec4(vec3(c[0], c[1], c[2]).mul(exp(r.mul(-6)).mul(0.9)).mul(smoothstep(1, 0.6, r)), 1) as N;
+    const s = new THREE.Sprite(m as unknown as THREE.SpriteMaterial); s.renderOrder = 4; return s;
+  }
+
   /** Green signs on a steel frame across the road. */
   private gantries(): void {
     const { route } = this, m = new Shape(route), g: number[][] = [];
@@ -288,7 +295,7 @@ export class Tokyo {
       c.assign(mix(vec3(lum), c, 1.13).max(0)); // a little richer
       c.mulAssign(mix(vec3(0.6, 0.78, 0.98), vec3(1.06, 1.0, 0.95), smoothstep(0.004, 0.16, lum))); // shadows cool and deep, lights warm
       const g: N = fract(sin(dot(screenUV.mul(vec2(917.3, 613.7)).add(fract(time.mul(7.13))), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
-      return vec4(c.add(g.mul(c.add(0.004)).mul(0.055)).max(0), 1); // a little sensor noise
+      return vec4(c.add(g.mul(c.add(0.004)).mul(0.1)).max(0), 1); // a little sensor noise
     })() as N;
     // edges: smoothed on the finished picture, a fifth of the cost of drawing every edge four times
     post.outputColorTransform = SMOOTH > 0;

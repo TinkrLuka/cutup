@@ -45,7 +45,7 @@ class Pen {
   box(x: number, y: number, w: number, h: number, what: 'paint' | 'glass' | 'plain' | 'tail' | 'lamp', colour = '#fff', glow = '#000', soft = 0): void { this.fill([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], what, colour, glow, soft); }
   both(x: number, y: number, w: number, h: number, what: 'glass' | 'plain' | 'tail' | 'lamp', colour: string, glow = '#000', soft = 0): void { this.box(x, y, w, h, what, colour, glow, soft); this.box(-x - w, y, w, h, what, colour, glow, soft); }
   plate(y: number, green = false): void {
-    this.box(-0.19, y, 0.38, 0.19, 'plain', green ? '#1d6b3c' : '#d9d9d2', green ? '#04120a' : '#26241f', 0.015);
+    this.box(-0.19, y, 0.38, 0.19, 'plain', green ? '#1d6b3c' : '#d9d9d2', green ? '#010402' : '#0b0a09', 0.015);
     const g = this.c[0]; g.save(); g.translate(0, y + 0.075); g.scale(0.001, -0.001); g.fillStyle = green ? '#eee' : '#1c4a34'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 104px "Helvetica Neue", Arial'; g.fillText('・4 17', 12, 8); g.font = '500 44px "Hiragino Sans", sans-serif'; g.fillText('品川 300', 0, -72); g.restore();
   }
 }

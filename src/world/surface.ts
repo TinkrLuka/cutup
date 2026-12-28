@@ -65,7 +65,7 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     // water: everywhere a little, standing where the road sinks. Stones stick out of thin water.
     const low: N = far.z.mul(0.6).add(wide.y.mul(0.26)).add(track.mul(0.1)).add(gutter.mul(0.2)).add(slow.z.mul(0.12)).add(patch.mul(newer).mul(-0.1));
     const pool: N = smoothstep(0.66, 0.88, low.add(wet.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(0.05))).mul(float(1).sub(steel)).toVar();
-    const damp: N = clamp(smoothstep(0.2, 0.75, low.add(wet.sub(0.7))).mul(0.5).add(0.5), 0, 1).mul(wet.mul(1.3).min(1)).toVar();
+    const damp: N = clamp(track.mul(0.18).add(smoothstep(0.2, 0.75, low.add(wet.sub(0.7))).mul(0.5).add(0.45)), 0, 1).mul(wet.mul(1.3).min(1)).toVar();
     base = base.mul(mix(float(1), float(0.56), max(damp, pool)));
     base = mix(base, base.mul(vec3(0.92, 0.97, 1.04)), damp);
 
@@ -82,11 +82,11 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     // the mirror picture: sharp in standing water, smeared on damp stone
     const face: N = clamp(dot(flatN, view.negate()), 0, 1);
     const fres: N = float(1).sub(face).pow(5).mul(0.98).add(0.02);
-    const rough: N = mix(mix(float(0.2), float(0.11), damp), float(0.006), pool.pow(1.5));
+    const rough: N = mix(mix(float(0.24), float(0.15), damp), float(0.006), pool.pow(1.5));
     const ripple: N = grain.mul(mix(float(0.012), float(0.0008), pool)).mul(smoothstep(40, 2, dist)).add(vec2(wide.w.sub(0.5).mul(0.004), 0));
     const seen: N = mirror.seen(rough, ripple);
     const open: N = mix(cars.w, float(1), 0.35);
-    const shine: N = mix(damp.mul(0.85).mul(h.mul(0.6).add(0.45)), float(1), pool).mul(mix(float(1), float(0.55), paint.mul(float(1).sub(pool))));
+    const shine: N = mix(damp.mul(1.25).mul(h.mul(0.6).add(0.45)), float(1), pool).mul(mix(float(1), float(0.55), paint.mul(float(1).sub(pool))));
     lit.addAssign(seen.mul(fres).mul(shine).mul(open));
     return hazed(lit);
   })() as N;

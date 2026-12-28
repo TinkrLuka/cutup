@@ -18,6 +18,8 @@ export const street = {
   sky: uniform(1),
   /** height of the road under the car */
   floor: uniform(0),
+  /** tail lamps, right one, in the car's own metres; w = strength */
+  tail: uniform(new THREE.Vector4(0.6, 0.8, 2.1, 0)),
   sun: uniform(new THREE.Vector3(0.45, 0.82, 0.34).normalize()),
 };
 /** On the night map the paint mirrors a small live picture of everything around the car instead. */

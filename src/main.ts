@@ -76,7 +76,17 @@ async function boot(): Promise<void> {
   // The player drives the RX-7. The plain car only steps in if its file cannot be loaded.
   const model: CarModel = await loadRx7(tokyo ? tokyo.lights : sun, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62)).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
   if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.transparent) o.renderOrder = -7; });
-  if (tokyo) { model.brakeLamp.emissive.setRGB(1, 0.045, 0.012); model.brakeGlow[1] = 60; }
+  const tails: THREE.Sprite[] = [];
+  if (tokyo) {
+    model.brakeLamp.emissive.setRGB(1, 0.12, 0.05); model.brakeGlow[1] = 60;
+    // where the tail lamps sit, for the red they throw on the bumper and into the wet air
+    const b = new THREE.Box3(), one = new THREE.Box3(); model.root.updateMatrixWorld(true);
+    model.root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === model.brakeLamp) { one.setFromObject(o); if (one.min.x > 0) b.union(one); } });
+    if (!b.isEmpty()) {
+      const at = b.getCenter(new THREE.Vector3()); street.tail.value.set(at.x, at.y, b.max.z, 0.1);
+      for (const k of [-1, 1]) { const s = tokyo.flare([1, 0.06, 0.03]); s.position.set(k * at.x, at.y, b.max.z + 0.12); s.scale.setScalar(1.5); model.body.add(s); tails.push(s); }
+    }
+  }
   const effects = new Effects();
   const trafficMesh = new TrafficMesh(tokyo ? tokyo.cube.texture : null);
   if (tokyo) { quality.capAt(1.75); quality.most = 34; // two frames may be on their way at once; really missed frames decide
@@ -254,7 +264,18 @@ async function boot(): Promise<void> {
   };
 
   /** Finished cars smoke from the front. */
+  // water thrown up by the rear tyres on the wet map
+  let wetAt = 0;
+  const spray = (dt: number): void => {
+    if (!tokyo || sim.tumbling || car.speed < 14) return;
+    wetAt += dt * Math.min(70, car.speed * 1.4);
+    for (; wetAt > 1; wetAt--) {
+      const i = Math.random() < 0.5 ? 2 : 3, v = 0.55 + Math.random() * 0.25;
+      effects.puff(car.wheelX[i] - ox, 0.12, car.wheelZ[i] - oz, car.vx * v + (Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.3, car.vz * v + (Math.random() - 0.5) * 1.5, 0.05, 0.35 + car.speed * 0.006, Math.min(0.09, car.speed * 0.0016), 0.5);
+    }
+  };
   const smoke = (dt: number): void => {
+    spray(dt);
     smokeAt -= dt;
     if (smokeAt > 0) return;
     smokeAt = K.smokeEvery;
@@ -359,6 +380,7 @@ async function boot(): Promise<void> {
     }
     model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? model.brakeGlow[1] : tokyo ? 13 : model.brakeGlow[0];
 
+    if (tails.length) { const on = car.brake > 0.05 && car.gear > 0 ? 1 : 0; street.tail.value.w = 0.1 + on * 0.5; for (const s of tails) s.scale.setScalar(1.5 + on * 1.3); }
     road.at(view.s, here);
     street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);

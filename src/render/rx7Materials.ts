@@ -20,7 +20,8 @@ const paintAtNight = (): Node => {
   const c = output.rgb, ao = attribute<'float'>('_ao', 'float');
   const grey = c.dot(vec3(0.5, 0.4, 0.1));
   // under warm lamps the orange goes brownish and dull; the shine comes from the clear coat above it
-  return mix(c, vec3(grey), 0.1).mul(vec3(0.62, 0.86, 0.5)).mul(mix(float(0.06), float(1), smoothstep(0.1, 0.72, ao))).mul(mix(float(0.45), float(1), smoothstep(0.1, 0.9, positionWorld.y.sub(street.floor))));
+  const p = attribute<'vec3'>('position', 'vec3') as Node, t = street.tail as Node, away = vec3(p.x.abs().sub(t.x), p.y.sub(t.y), p.z.sub(t.z)), glow = vec3(1, 0.06, 0.02).mul(t.w).div(away.dot(away).mul(26).add(0.35)).mul(smoothstep(-0.9, -0.1, away.z));
+  return mix(c, vec3(grey), 0.1).mul(vec3(0.62, 0.86, 0.5)).mul(mix(float(0.06), float(1), smoothstep(0.1, 0.72, ao))).mul(mix(float(0.45), float(1), smoothstep(0.1, 0.9, positionWorld.y.sub(street.floor)))).add(glow.mul(ao));
 };
 const paintLook = (): Node => {
   if (live.cube) return paintAtNight();
