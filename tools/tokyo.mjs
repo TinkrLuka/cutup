@@ -43,6 +43,21 @@ if (mode === 'shot') {
     return res;
   }, Number(rest[0]) || 1390);
   console.log(out.join('\n'));
+} else if (mode === 'crash') {
+  const out = await page.evaluate(async () => {
+    const c = window.cutup, res = [], made = []; let was = 0, now = 'idle';
+    for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createShaderModule', 'createTexture', 'createComputePipeline']) { const o = GPUDevice.prototype[k]; GPUDevice.prototype[k] = function (d) { made.push(`${k} ${d?.label ?? ''}`.slice(0, 70)); return o.call(this, d); }; }
+    const tick = (t) => { if (was && t - was > 22) res.push(`${now}: ${(t - was).toFixed(0)} ms, built ${[...new Set(made)].join(' + ') || 'nothing'} (${made.length})`); made.length = 0; was = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), at = (s, mph) => { c.traffic.setEnabled(false, c.car); c.car.place(c.road, s, 0, mph / 2.237); c.traffic.setEnabled(true, c.car); c.rig.snap(); };
+    for (const [s, mph] of [[1400, 60], [1400, 140], [1650, 150], [1650, 150], [1750, 170], [700, 120], [2150, 120], [2450, 120]]) {
+      now = `at ${s} m`; at(s, mph); await wait(300);
+      // drive into whatever is ahead
+      const pull = setInterval(() => { let best = 1e9, d = 0; for (let i = 0; i < c.traffic.live.length; i++) if (c.traffic.live[i]) { const x = c.traffic.s[i] - c.car.pose.s; if (x > 0 && x < best) { best = x; d = c.traffic.d[i]; } } if (!c.sim.tumbling && best < 200) { const e = d - c.car.pose.d; c.car.vx += Math.cos(c.car.pose.yaw) * Math.sign(e) * Math.min(0.5, Math.abs(e)); c.car.vz += Math.sin(c.car.pose.yaw) * Math.sign(e) * Math.min(0.5, Math.abs(e)); } }, 16);
+      now += ` ${mph} mph crash`; await wait(4500); clearInterval(pull); now += ', reset'; c.act('KeyR'); await wait(600);
+    }
+    return res;
+  });
+  console.log(out.join('\n') || 'no frame over 22 ms');
 } else {
   // follow the middle of the road with real steering, as fast as each bend allows
   const top = Number(rest[0]) || 110;
