@@ -1,5 +1,5 @@
 // Drives the built game in a hidden Chrome window with fake key presses.
-// node tools/drive.mjs shots | perf | gl | soak       (needs `npx vite build` first)
+// node tools/drive.mjs shots | perf | gl | near | soak       (needs `npx vite build` first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -92,17 +92,7 @@ if (mode === 'soak') {
   await setSpeed(120); await key.press('KeyT'); await autopilot(true, 150); await wait(1000);
   await page.evaluate(() => { const c = window.cutup, p = c.probe; p.n = p.g = 0; p.on = true; window.slow = []; let seen = 0;
     const watch = () => { while (seen < p.n) { if (p.dt[seen] > 20 || p.cpu[seen] > 8) window.slow.push(`frame ${seen}: ${p.dt[seen].toFixed(0)}ms cpu ${p.cpu[seen].toFixed(1)} s=${c.car.pose.s.toFixed(0)} shifts=${c.origin().originShifts} res=${c.quality.changes}`); seen++; } requestAnimationFrame(watch); }; watch(); });
-  // Also record what Chrome's main thread was doing during any long task.
-  const cdp = await page.context().newCDPSession(page);
-  const tasks = [];
-  cdp.on('Tracing.dataCollected', (e) => { for (const t of e.value) if (t.dur > 7000 && t.ph === 'X') tasks.push({ name: t.name, ms: Math.round(t.dur / 1000), cpu: t.tdur ? Math.round(t.tdur / 1000) : null, at: t.ts, pid: t.pid, tid: t.tid }); });
-  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'v8,devtools.timeline,toplevel,disabled-by-default-v8.gc' }).catch((e) => console.log('no trace', e.message));
-  await wait(40000);
-  const ended = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
-  await cdp.send('Tracing.end').catch(() => {});
-  await Promise.race([ended, wait(8000)]);
-  const start = Math.min(...tasks.map((t) => t.at));
-  for (const t of tasks.sort((x, y) => x.at - y.at).slice(0, 40)) console.log(`+${((t.at - start) / 1e6).toFixed(2)}s ${t.name} ${t.ms}ms, on cpu ${t.cpu}ms, p${t.pid}/${t.tid}`);
+  await wait(45000);
   console.log(JSON.stringify(await page.evaluate(() => ({ frames: window.cutup.probe.n, slow: window.slow }))), JSON.stringify(await state()));
 }
 if (mode === 'near') {
