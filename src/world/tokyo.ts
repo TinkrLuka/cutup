@@ -32,7 +32,7 @@ export class Tokyo {
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
   mirrorScale = 0.5;
-  cubeFaces = 2;
+  cubeFaces = 1;
 
   constructor(route: Route, scene: THREE.Scene) {
     this.route = route;
@@ -209,6 +209,7 @@ export class Tokyo {
     const was = renderer.getRenderTarget();
     for (let i = 0; i < this.cubeFaces; i++) {
       this.face = (this.face + 1) % 6;
+      this.cube.texture.mipmapsAutoUpdate = this.face === 5; // the soft copies once per round
       renderer.setRenderTarget(this.cube, this.face);
       renderer.render(scene, faces.children[this.face] as THREE.PerspectiveCamera);
     }

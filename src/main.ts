@@ -77,6 +77,7 @@ async function boot(): Promise<void> {
   const model: CarModel = await loadRx7(tokyo ? tokyo.lights : sun, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62)).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
   const effects = new Effects();
   const trafficMesh = new TrafficMesh();
+  if (tokyo) quality.most = 16;
   const skids = new Skids();
   if (roadMesh) scene.add(roadMesh.group);
   flat.add(model.root, trafficMesh.group, skids.mesh, effects.group);
