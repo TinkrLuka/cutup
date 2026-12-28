@@ -247,6 +247,8 @@ export class Tokyo {
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
+    // everything is in place by now: work out positions once, not again for each picture
+    scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
     this.mirror.draw(renderer, scene, camera, this.on, this.up, [this.wetRoad], this.mirrorScale);
     const { faces } = this;

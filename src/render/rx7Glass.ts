@@ -67,7 +67,7 @@ export class Cubes {
   constructor(env: THREE.Texture | null) {
     const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(0.13, 0.25, 0.22), roughness: 0.09, metalness: 0, ior: 2.1, transparent: true, opacity: 0.42 });
     m.envMap = env;
-    m.envMapIntensity = 0.8;
+    m.envMapIntensity = live.cube ? 0.05 : 0.8;
     this.mesh = new THREE.InstancedMesh(chunk(), m, CUBES);
     (this.mesh.instanceMatrix.array as Float32Array).fill(0);
     this.mesh.frustumCulled = false;

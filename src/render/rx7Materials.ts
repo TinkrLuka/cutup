@@ -111,7 +111,7 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   const pane = (tint: number, roughness: number, ior = 1.52): Paint => {
     const m = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness, metalness: 0, ior, transparent: true, opacity: tint, depthWrite: false });
     m.envMap = env;
-    m.envMapIntensity = SKY;
+    m.envMapIntensity = live.cube ? 0.03 : SKY;
     m.lightsNode = lit;
     m.blending = THREE.CustomBlending;
     m.blendSrc = m.blendSrcAlpha = THREE.OneFactor;
@@ -180,7 +180,7 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   for (const [name, strength] of Object.entries({ orange: 1, black: 1.25, hoodblack: 1.1, gloss: 1.3, frit: 1.2, smoke: 1.3 })) {
     const m = all[name], tint = name === 'smoke' ? all.smoke.opacity : 1;
     m.clearcoat = 0;
-    if (name !== 'orange') m.envMapIntensity = SKY * 0.35;
+    if (name !== 'orange') m.envMapIntensity = (live.cube ? 0 : SKY * 0.35);
     if (name === 'smoke') m.specularIntensity = 0;
     m.outputNode = coat(env, name === 'orange' ? paintLook() : name === 'smoke' ? output.rgb : plainLook(), strength, float(tint), name === 'orange');
   }

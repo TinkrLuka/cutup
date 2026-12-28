@@ -386,7 +386,7 @@ async function boot(): Promise<void> {
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
     if (rig.mode === 'chase') {
       if (Math.abs(rig.turnX) > 0.03) { // looking around: stay between the walls
-        const sn = Math.sin(here.psi), cs = Math.cos(here.psi), d = view.d + (camera.position.x - x) * cs + (camera.position.z - z) * sn, most = road.edge(view.s) - 0.35, over = Math.max(-most, Math.min(most, d)) - d;
+        const sn = Math.sin(here.psi), cs = Math.cos(here.psi), d = view.d + (camera.position.x - x) * cs + (camera.position.z - z) * sn, most = road.edge(view.s, 1) - 0.35, over = Math.max(-most, Math.min(most, d)) - d;
         camera.position.x += cs * over; camera.position.z += sn * over;
       }
       trafficMesh.clear(camera, dt);
