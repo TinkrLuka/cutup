@@ -9,7 +9,7 @@ const smooth = (v: number, a: number, b: number): number => {
 };
 
 /** Turn a side view (forward, up) into a solid of the given half width. */
-function solid(shape: THREE.Shape, half: number, bevel: number, bend: (p: THREE.Vector3) => void): THREE.BufferGeometry {
+function solid(shape: THREE.Shape, half: number, bevel: number, edge: number, bend: (p: THREE.Vector3) => void): THREE.BufferGeometry {
   const g = new THREE.ExtrudeGeometry(shape, {
     depth: (half - bevel) * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 14, steps: 1,
   });
@@ -17,7 +17,7 @@ function solid(shape: THREE.Shape, half: number, bevel: number, bend: (p: THREE.
   g.rotateY(Math.PI / 2); // side view x (forward) becomes -z
   g.deleteAttribute('uv');
   // Cut big flat sides into small pieces first, so bending them shades smoothly.
-  const fine = new TessellateModifier(0.16, 7).modify(g);
+  const fine = new TessellateModifier(edge, 7).modify(g);
   const p = fine.getAttribute('position') as THREE.BufferAttribute;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); bend(v); p.setXYZ(i, v.x, v.y, v.z); }
@@ -61,7 +61,7 @@ export function buildCar(): CarModel {
   lower.lineTo(-1.7, 1.0);
   lower.quadraticCurveTo(-2.2, 1.0, -2.27, 0.86);
   lower.quadraticCurveTo(-2.33, 0.55, -2.18, 0.3);
-  const shell = new THREE.Mesh(solid(lower, 0.95, 0.075, (p) => {
+  const shell = new THREE.Mesh(solid(lower, 0.95, 0.075, 0.2, (p) => {
     const f = -p.z;
     p.x *= 1 - 0.13 * smooth(f, 1.75, 2.4) - 0.08 * smooth(-f, 1.75, 2.4); // ends narrower than the middle
     p.x *= 1 - 0.055 * smooth(p.y, 0.62, 1.0); // shoulders lean in
@@ -77,7 +77,7 @@ export function buildCar(): CarModel {
   house.lineTo(1.02, 0.9);
   const lean = (p: THREE.Vector3): void => { p.x *= 1 - 0.23 * smooth(p.y, 0.92, 1.5); };
   const cabin = new THREE.Group();
-  const windows = new THREE.Mesh(solid(house, 0.85, 0.05, lean), glass);
+  const windows = new THREE.Mesh(solid(house, 0.85, 0.05, 0.28, lean), glass);
   const roofShape = new THREE.Shape();
   roofShape.moveTo(0.2, 1.355);
   roofShape.quadraticCurveTo(-0.5, 1.475, -1.3, 1.41);
@@ -86,7 +86,7 @@ export function buildCar(): CarModel {
   roofShape.quadraticCurveTo(-1.7, 1.31, -1.3, 1.35);
   roofShape.quadraticCurveTo(-0.5, 1.41, 0.16, 1.32);
   roofShape.closePath();
-  const roof = new THREE.Mesh(solid(roofShape, 0.845, 0.012, lean), paint);
+  const roof = new THREE.Mesh(solid(roofShape, 0.845, 0.012, 0.34, lean), paint);
   cabin.add(windows, roof);
   // rear pillars break up the glass so it reads as a wagon
   for (const side of [-1, 1]) {

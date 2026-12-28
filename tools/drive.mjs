@@ -1,5 +1,5 @@
 // Drives the built game in a hidden Chrome window with fake key presses.
-// node tools/drive.mjs shots | perf | gl | near | soak | extras | alive | profile | crash       (needs `npx vite build` first)
+// node tools/drive.mjs shots | perf | gl | near | soak | extras | alive | profile | hits | crash       (needs `npx vite build` first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -182,6 +182,16 @@ if (mode === 'profile') {
   };
   await setSpeed(120); await autopilot(true, 130); await wait(800); await top('quiet', 5000);
   await key.press('KeyT'); await autopilot(false); await setSpeed(140); await key.down('KeyW'); await top('crashing', 7000);
+}
+if (mode === 'hits') {
+  // frame times while crashing again and again in heavy traffic at speed
+  await page.evaluate(() => { const c = window.cutup; c.act('KeyT'); });
+  await key.down('KeyW');
+  await page.evaluate(() => { const c = window.cutup, p = c.probe; window.slowFrames = []; let seen = 0, hits = 0, was = 0; p.n = p.g = 0; p.on = true;
+    setInterval(() => { if (c.car.dead || c.car.speed < 8) c.act('KeyR'); }, 1500);
+    const w = () => { while (seen < p.n) { if (p.dt[seen] > 20 || p.cpu[seen] > 12) window.slowFrames.push(`#${seen} ${p.dt[seen].toFixed(0)}ms cpu ${p.cpu[seen].toFixed(0)} bodies ${c.crash.count} crashes ${c.traffic.crashes}`); seen++; } requestAnimationFrame(w); }; w(); });
+  for (let i = 0; i < 10; i++) { await setSpeed(130, (i % 5) * 3.7 - 7.4); await wait(2500); }
+  console.log(await page.evaluate(() => { const p = window.cutup.probe; const s = Array.from(p.cpu.subarray(0, p.n)).sort((a, b) => a - b); return JSON.stringify({ frames: p.n, late: Array.from(p.dt.subarray(0, p.n)).filter((d) => d > 25).length, cpuMedian: s[p.n >> 1].toFixed(1), cpu99: s[Math.floor(p.n * 0.99)].toFixed(1), slow: window.slowFrames.slice(0, 25) }); }), JSON.stringify(await state()));
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');
 await browser.close();
