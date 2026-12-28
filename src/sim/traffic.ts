@@ -358,7 +358,7 @@ export class Traffic {
     const slipX = -h.nz;
     const slipZ = h.nx;
     const slip = rvx * slipX + rvz * slipZ;
-    const jt = -Math.sign(slip) * Math.min(0.3 * j + 700, Math.abs(slip) * car.tune.mass * 0.2);
+    const jt = -Math.sign(slip) * Math.min(0.2 * j + 200, Math.abs(slip) * car.tune.mass * 0.2);
     const jx = -h.nx * j + slipX * jt;
     const jz = -h.nz * j + slipZ * jt;
     car.impulse(h.px, h.pz, jx, jz, turn);

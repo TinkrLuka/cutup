@@ -1,5 +1,5 @@
 // Drives the built game in a hidden Chrome window with fake key presses.
-// node tools/drive.mjs shots | perf | gl       (needs `npx vite build` first)
+// node tools/drive.mjs shots | perf | gl | soak       (needs `npx vite build` first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -9,7 +9,7 @@ mkdirSync('shots', { recursive: true });
 const port = 5300 + Math.floor(Math.random() * 90);
 const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: 2 });
+const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: mode === 'shots' || mode === 'gl' ? 1 : 2 });
 const log = [];
 page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'info') log.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
 page.on('pageerror', (e) => log.push(`pageerror: ${String(e).slice(0, 400)}`));
@@ -49,7 +49,7 @@ const autopilot = (on, cruise = 130) => page.evaluate(([on, cruise]) => {
     send('KeyW', car.speed < vmax); send('KeyS', car.speed > vmax + 4);
   }, 16);
 }, [on, cruise]);
-const shot = (name) => page.screenshot({ path: `shots/${name}.png` }).then(() => state()).then((s) => console.log(name, JSON.stringify(s)));
+const shot = (name) => page.screenshot({ path: `shots/${mode === 'gl' ? 'gl-' : ''}${name}.png` }).then(() => state()).then((s) => console.log(name, JSON.stringify(s)));
 
 const t0 = Date.now();
 await page.goto(`http://127.0.0.1:${port}/?test${mode === 'gl' ? '&webgl' : ''}${extra}`);
@@ -85,6 +85,24 @@ if (mode === 'perf') {
   await page.evaluate(() => { window.cutup.settings.density = 1; window.cutup.traffic.density = 1; });
   await key.press('KeyT'); await wait(1500);
   await measure('traffic on, 40 cars', 10);
+}
+if (mode === 'soak') {
+  // 45 seconds of weaving at full density; lists every slow frame and what the game was doing.
+  await page.evaluate(() => { window.cutup.settings.density = 1; window.cutup.traffic.density = 1; });
+  await setSpeed(120); await key.press('KeyT'); await autopilot(true, 150); await wait(1000);
+  await page.evaluate(() => { const c = window.cutup, p = c.probe; p.n = p.g = 0; p.on = true; window.slow = []; let seen = 0;
+    const watch = () => { while (seen < p.n) { if (p.dt[seen] > 20 || p.cpu[seen] > 8) window.slow.push(`frame ${seen}: ${p.dt[seen].toFixed(0)}ms cpu ${p.cpu[seen].toFixed(1)} s=${c.car.pose.s.toFixed(0)} shifts=${c.origin().originShifts} res=${c.quality.changes}`); seen++; } requestAnimationFrame(watch); }; watch(); });
+  await wait(45000);
+  console.log(JSON.stringify(await page.evaluate(() => ({ frames: window.cutup.probe.n, slow: window.slow }))), JSON.stringify(await state()));
+}
+if (mode === 'near') {
+  // Pass one car with a 0.7 m gap, then sit behind a blinking car, then hit one square.
+  const put = (ds, d, v, sig) => page.evaluate(([ds, d, v, sig]) => { const c = window.cutup, t = c.traffic; t.live.fill(0); t.density = 0.01; t.live[0] = 1; t.s[0] = t.ps[0] = c.car.pose.s + ds; t.d[0] = t.pd[0] = d; t.lane[0] = t.goal[0] = 3; t.speed[0] = t.cruise[0] = v; t.halfLen[0] = 2.3; t.halfWid[0] = 0.92; t.height[0] = 1.5; t.shade[0] = 0.4; t.yaw[0] = t.knocked[0] = 0; t.timer0(); if (sig) { t.signal[0] = sig; t.goal[0] = 2; } }, [ds, d, v, sig]);
+  await key.press('KeyT'); await setSpeed(130, 1.1); await put(45, 3.7, 28, 0);
+  const track = page.evaluate(async () => { const c = window.cutup; let side = 0, roll = 0; const end = performance.now() + 2500; while (performance.now() < end) { await new Promise(requestAnimationFrame); side = Math.max(side, Math.abs(c.rig.nudgeX.x)); roll = Math.max(roll, Math.abs(c.rig.nudgeR.x)); } return `camera moved ${(side * 100).toFixed(1)} cm, rolled ${(roll * 57.3).toFixed(2)} deg`; });
+  console.log(await track, JSON.stringify(await state()));
+  await setSpeed(60, 0); await put(13, 3.7, 26.8, -1); await wait(180); await shot('11-blinker');
+  await setSpeed(130, 3.2); await put(16, 3.7, 24, 0); await wait(900); await shot('12-crash');
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');
 await browser.close();
