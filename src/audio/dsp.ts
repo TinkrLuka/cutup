@@ -1,8 +1,8 @@
 // All sound is made here, sample by sample. Plain code so it can be tested without a browser.
 
-export const PARAMS = ['rpm', 'load', 'speed', 'squeal', 'scrape', 'voice', 'volume'] as const;
+export const PARAMS = ['rpm', 'load', 'speed', 'squeal', 'scrape', 'voice', 'volume', 'boost', 'limiter', 'wet'] as const;
 export type ParamName = (typeof PARAMS)[number];
-export type SoundEvent = { type: 'pop' | 'whoosh' | 'hit' | 'horn' | 'glass'; amount: number; pan: number; tone: number; length: number };
+export type SoundEvent = { type: 'pop' | 'whoosh' | 'hit' | 'horn' | 'glass' | 'shift' | 'blow'; amount: number; pan: number; tone: number; length: number };
 
 const TAU = Math.PI * 2;
 
@@ -46,7 +46,7 @@ export class Synth {
       h.total = h.left = e.length; h.amount = e.amount; h.pan = e.pan; h.tone = e.tone;
     } else if (e.type === 'glass') this.glass = Math.max(this.glass, e.amount);
     else if (e.type === 'hit') { this.crunch = Math.max(this.crunch, e.amount * e.amount); this.hit = Math.max(this.hit, e.amount); this.hitPhase = 0; }
-    else if (e.amount > this.whooshAmt * (this.whoosh > 0 ? this.whoosh / this.whooshLen : 0)) {
+    else if (e.type === 'whoosh' && e.amount > this.whooshAmt * (this.whoosh > 0 ? this.whoosh / this.whooshLen : 0)) {
       this.whooshLen = this.whoosh = 0.34;
       this.whooshAmt = e.amount;
       this.whooshPan = e.pan;

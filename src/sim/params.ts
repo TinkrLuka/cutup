@@ -31,6 +31,8 @@ export interface CarSpec {
   /** overall ratios, final drive included */
   gears: number[];
   shiftTime: number;
+  /** share of the torque that waits for the turbos, 0 = no lag */
+  boostHelp: number;
   brakeDecel: number;
   brakeFront: number;
   dragArea: number;
@@ -79,21 +81,25 @@ export interface CameraTune {
 
 export type PresetId = 'grip' | 'drift';
 
+// Both setups are the same car, a Mazda RX-7 FD: five gears (3.483, 2.015, 1.391, 1.000, 0.719) times the 4.100
+// final drive, 8,000 rpm, rear-wheel drive, two turbos that take turns. Only the setup differs.
+const FD_GEARS = (): number[] => [14.28, 8.26, 5.7, 4.1, 2.95];
+
 export const SPECS: Record<PresetId, CarSpec> = {
   grip: {
     name: 'Grip',
     a: 1.36, b: 1.5, track: 1.66, cgHeight: 0.5,
-    wheelRadius: 0.35, wheelInertia: 1.7, engineInertia: 0.16, yawRadius: 1.36,
+    wheelRadius: 0.35, wheelInertia: 1.2, engineInertia: 0.09, yawRadius: 1.36,
     alphaFront: 0.125, alphaRear: 0.095, slipPeak: 0.1, loadSensitivity: 0.12,
-    frontDrive: 0.4, diffLock: 0.35, centreLock: 0.12,
-    redline: 6800, idle: 750, launchRpm: 2900,
-    torque: [0.3, 0.45, 0.7, 0.95, 1, 1, 1, 0.98, 0.93, 0.86, 0.74],
-    gears: [13.6, 9.2, 6.8, 5.3, 4.3, 3.6, 3.05, 2.62],
-    shiftTime: 0.1,
+    frontDrive: 0, diffLock: 0.35, centreLock: 0,
+    redline: 8000, idle: 800, launchRpm: 4600,
+    torque: [0.3, 0.42, 0.62, 0.86, 0.95, 0.98, 1, 1, 0.96, 0.87, 0.75],
+    gears: FD_GEARS(),
+    shiftTime: 0.2, boostHelp: 0.25,
     brakeDecel: 14, brakeFront: 0.6,
-    dragArea: 0.84, liftArea: 1.15,
+    dragArea: 0.6, liftArea: 1.15,
     rollFront: 0.56, pitchHz: 1.75, rollHz: 1.9, damping: 0.42,
-    maxLock: 0.58, tractionStraight: 1.0, tractionSlide: 1.05, slideAngle: 0.46,
+    maxLock: 0.58, tractionStraight: 1.1, tractionSlide: 1.09, slideAngle: 0.46,
   },
   drift: {
     name: 'Drift',
@@ -101,12 +107,12 @@ export const SPECS: Record<PresetId, CarSpec> = {
     wheelRadius: 0.33, wheelInertia: 1.2, engineInertia: 0.09, yawRadius: 1.16,
     alphaFront: 0.125, alphaRear: 0.112, slipPeak: 0.13, loadSensitivity: 0.08,
     frontDrive: 0, diffLock: 0.8, centreLock: 0,
-    redline: 8200, idle: 950, launchRpm: 4300,
-    torque: [0.25, 0.35, 0.5, 0.68, 0.84, 0.95, 1, 1, 0.98, 0.92, 0.8],
-    gears: [13.2, 8.4, 6.05, 4.8, 3.95, 3.3],
-    shiftTime: 0.17,
+    redline: 8000, idle: 800, launchRpm: 4300,
+    torque: [0.3, 0.42, 0.62, 0.86, 0.95, 0.98, 1, 1, 0.96, 0.87, 0.75],
+    gears: FD_GEARS(),
+    shiftTime: 0.2, boostHelp: 0.25,
     brakeDecel: 13, brakeFront: 0.6,
-    dragArea: 0.72, liftArea: 0.55,
+    dragArea: 0.64, liftArea: 0.55,
     rollFront: 0.5, pitchHz: 1.95, rollHz: 1.75, damping: 0.36,
     maxLock: 0.78, tractionStraight: 1.12, tractionSlide: 9, slideAngle: 0.45,
   },
@@ -115,13 +121,13 @@ export const SPECS: Record<PresetId, CarSpec> = {
 export const DEFAULT_TUNE: Record<PresetId, Tune> = {
   grip: {
     grip: 1.38, rearGrip: 1.05, steerAmount: 1, steerSpeed: 1, straighten: 0.6, stability: 1,
-    mass: 2050, softness: 1, slideGrip: 0.84, driftHelp: 0.6, counterSteer: 0.6, handbrake: 1,
-    power: 620, drag: 1, brakes: 1,
+    mass: 1280, softness: 1, slideGrip: 0.84, driftHelp: 0.8, counterSteer: 0.8, handbrake: 0.9,
+    power: 440, drag: 1, brakes: 1,
   },
   drift: {
     grip: 1.2, rearGrip: 1.03, steerAmount: 1.06, steerSpeed: 1.45, straighten: 0.55, stability: 0.6,
-    mass: 1290, softness: 1.25, slideGrip: 0.9, driftHelp: 1.3, counterSteer: 0.85, handbrake: 1,
-    power: 440, drag: 1, brakes: 1,
+    mass: 1280, softness: 1.25, slideGrip: 0.9, driftHelp: 1.3, counterSteer: 0.85, handbrake: 1,
+    power: 395, drag: 1, brakes: 1,
   },
 };
 

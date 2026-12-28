@@ -21,6 +21,7 @@ const SPEC: [group: string, key: Num<CarSpec>, label: string, min: number, max: 
   ['Tires', 'alphaFront', 'Front slip at best grip (rad)', 0.04, 0.35], ['Tires', 'alphaRear', 'Rear slip at best grip (rad)', 0.04, 0.35], ['Tires', 'slipPeak', 'Wheelspin at best grip', 0.03, 0.4], ['Tires', 'loadSensitivity', 'Grip lost under load', 0, 0.35], ['Tires', 'wheelRadius', 'Wheel radius for gearing (m)', 0.2, 0.6], ['Tires', 'wheelInertia', 'Wheel heaviness', 0.3, 6],
   ['Engine and drive', 'engineInertia', 'Engine heaviness', 0.02, 0.8], ['Engine and drive', 'redline', 'Redline (rpm)', 3000, 12000], ['Engine and drive', 'idle', 'Idle (rpm)', 400, 2000], ['Engine and drive', 'launchRpm', 'Launch revs', 800, 8000],
   ['Engine and drive', 'frontDrive', 'Power to front wheels', 0, 1], ['Engine and drive', 'diffLock', 'Left-right lock', 0, 1], ['Engine and drive', 'centreLock', 'Front-rear lock', 0, 1], ['Engine and drive', 'shiftTime', 'Shift time (s)', 0.01, 1],
+  ['Engine and drive', 'boostHelp', 'Power that waits for the turbos', 0, 0.8],
   ['Engine and drive', 'tractionStraight', 'Wheelspin allowed, straight', 0.2, 10], ['Engine and drive', 'tractionSlide', 'Wheelspin allowed, sliding', 0.2, 10],
   ['Brakes and slides', 'brakeDecel', 'Brake power (m/s2)', 3, 35], ['Brakes and slides', 'brakeFront', 'Brakes on front', 0.1, 0.9], ['Brakes and slides', 'slideAngle', 'Drift angle at full steer (rad)', 0.1, 1.2],
 ];

@@ -63,6 +63,8 @@ export class Car {
   limiter = 0;
   /** counts up on each upshift / downshift so sound and camera can notice */
   upshifts = 0;
+  /** turbo pressure, 1 = full (10 psi). Two turbos take turns: the first builds early, the second joins near 4,500 rpm */
+  boost = 0;
   downshifts = 0;
 
   steerInput = 0;
@@ -461,7 +463,16 @@ export class Car {
     const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 - K.hurtPower * Math.min(1, this.hurt));
     const drag = K.engineBrake * this.torquePeak * tune.power * (this.rpm / spec.redline);
     if (this.rpm <= spec.idle * 1.05 && this.throttle < 0.02) return 0;
-    return full * this.throttle - drag * (1 - this.throttle);
+    return full * (1 - spec.boostHelp * (1 - this.boost)) * this.throttle - drag * (1 - this.throttle);
+  }
+
+  /** The FD's two turbos: pressure up from 1,800 rpm, a dip while the second one is let in, then full again. */
+  private turbos(dt: number): void {
+    const r = (this.rpm / this.spec.redline) * 8000, first = clamp((r - 1400) / 1400, 0, 1), dip = 0.2 * Math.max(0, 1 - Math.abs(r - 4500) / 380);
+    const want = this.dead ? 0 : first * (1 - dip) * clamp(this.throttle * 1.15 - 0.1, 0, 1);
+    // builds in about a quarter second, blown off much faster. A shift only loses a little.
+    const speed = want > this.boost ? 6.5 : this.shifting > 0 ? 1.5 : 14;
+    this.boost += (want - this.boost) * (1 - Math.exp(-speed * dt));
   }
 
   private drivetrain(input: Controls, slide: number, dt: number): void {
@@ -500,6 +511,7 @@ export class Car {
     }
     const cut = this.shifting > 0 || this.limitCut > 0;
     this.load = cut ? 0 : this.throttle;
+    this.turbos(dt);
 
     if (this.gear > 0 && this.shifting <= 0 && this.gearHold <= 0 && !open) {
       const groundRpm = ground * ratio;
@@ -563,7 +575,7 @@ export class Car {
     pose.steer *= 0.97;
     pose.pitch = pose.roll = pose.heave = 0;
     this.sx = this.sxv = this.sy = this.syv = 0;
-    this.throttle = this.load = this.steerInput = 0;
+    this.throttle = this.load = this.steerInput = this.boost = 0;
     this.rpm += ((this.dead ? 0 : this.spec.idle) - this.rpm) * 0.02;
     for (let i = 0; i < 4; i++) { this.wheelW[i] = this.u / this.spec.wheelRadius; pose.spin[i] += this.wheelW[i] * STEP; }
     this.wheelSlip.fill(Math.min(3, Math.abs(this.v) * 0.4));

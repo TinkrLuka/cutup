@@ -261,3 +261,26 @@ test('physics cost', (t) => {
   assert.ok(per < 0.5);
   assert.ok(laneCentre(2) === 0);
 });
+
+test('RX-7 numbers: five gears, 8,000 rpm, rear drive, turbos hand over near 4,500 rpm', (t) => {
+  for (const id of presets) {
+    const car = setup(id, 20), input = { ...idle(), throttle: 1 }, road = new Road(1, true);
+    const ratios = car.spec.gears.map((g) => g / 4.1);
+    [3.483, 2.015, 1.391, 1, 0.719].forEach((g, i) => assert.ok(Math.abs(ratios[i] - g) < 0.005));
+    assert.ok(car.spec.gears.length === 5 && car.spec.redline === 8000 && car.spec.frontDrive === 0);
+    let before = 0, dip = 1, after = 0;
+    run(car, road, 40, input, () => {});
+    const shifts = car.upshifts;
+    // the whole pressure curve shows in a long pull in one gear on three-quarter gas
+    const slow = setup(id, 62), steady = { ...idle(), throttle: 0.8, analog: true };
+    slow.gear = 4; slow.rpm = 3500;
+    run(slow, new Road(1, true), 25, steady, () => {
+      const car = slow; if (car.gear !== 4 || car.shifting > 0) return;
+      if (car.rpm > 3300 && car.rpm < 4100) before = Math.max(before, car.boost);
+      if (car.rpm > 4300 && car.rpm < 4900) dip = Math.min(dip, car.boost);
+      if (car.rpm > 6000) after = Math.max(after, car.boost);
+    });
+    note(t, `${id}: ${shifts} upshifts, pressure ${before.toFixed(2)}, at the handover ${dip.toFixed(2)}, after it ${after.toFixed(2)}`);
+    assert.ok(shifts === 4 && dip < before - 0.03 && after > dip + 0.03);
+  }
+});

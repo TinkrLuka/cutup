@@ -180,7 +180,7 @@ async function boot(): Promise<void> {
       const p = traffic.passes[i];
       const close = Math.max(0, 1 - p.gap / 5);
       const power = Math.min(1, p.closing / 45);
-      sound.play('whoosh', (p.near ? 0.45 + 0.55 * power : 0.4 * power) * (0.3 + 0.7 * close), p.side);
+      sound.play('whoosh', (p.near ? 0.45 + 0.55 * power : 0.4 * power) * (0.3 + 0.7 * close), p.side, p.closing, p.gap);
       if (p.near) {
         rig.nudge(p.side, (0.45 + 0.55 * power) * (1.15 - 0.5 * p.gap));
         input.feel(0.5 * power + 0.2, 0.15, now, true);
@@ -450,7 +450,7 @@ async function boot(): Promise<void> {
     model.damage.update(BUDGET.bend);
     trafficMesh.work(BUDGET.work);
 
-    sound.update(car, preset, settings.camera.volume, dt);
+    sound.update(car, settings.camera.volume, dt, tokyo ? 1 : 0);
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
     input.feel(Math.min(0.5, Math.max(0, slip - 1.1) * 0.25) + car.scrape * 0.4, car.scrape * 0.3, now);
     hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, car.hurt, dt);
