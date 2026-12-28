@@ -84,7 +84,7 @@ export class Quality {
     this.missed = Math.max(0, this.missed - dt * 0.8) + (dt > this.refresh * 1.6 && dt < 0.1 ? 1 : 0);
     this.over = this.busy > limit ? this.over + dt : Math.max(0, this.over - dt * 2);
     // some browsers never say how busy the graphics chip is: then a long run of on-time frames counts as calm
-    this.calm = (this.queue ? this.busy > 0 && this.busy < limit * 0.55 : true) && this.missed < 0.5 ? this.calm + dt : 0;
+    this.calm = (this.queue ? this.busy > 0 && this.busy < limit * (this.most > 11 ? 0.9 : 0.55) : true) && this.missed < 0.5 ? this.calm + dt : 0;
     const slow = this.over > 0.5 || this.missed > (PHONE ? 2.5 : 4);
     if (PHONE && slow && this.level === STEPS.length - 1 && this.relief < 2) { this.onRelief(++this.relief); this.over = this.missed = 0; this.wait = 2; }
     if (slow && this.level < STEPS.length - 1) {

@@ -72,6 +72,7 @@ if (mode === 'shot') {
       const err = Math.atan2(p.x - me.x, -(p.z - me.z)) - me.yaw, e = Math.atan2(Math.sin(err), Math.cos(err));
       const q = c.input.controls; window.drive = { steer: Math.max(-1, Math.min(1, e * 3.2)), throttle: v < want ? 1 : 0, brake: v > want + 2 ? 0.7 : 0 };
       Object.assign(q, window.drive);
+      (window.sharp ??= []).push(c.quality.scale);
       if (c.probe.n) window.where[c.probe.n - 1] = me.s;
     };
     const poll = c.input.poll.bind(c.input); c.input.poll = () => { poll(); window.pilot(); };
@@ -82,7 +83,7 @@ if (mode === 'shot') {
     const { probe: p, road, quality } = window.cutup, n = p.n, dt = [...p.dt.slice(5, n)], w = window.where.slice(5, n), out = {};
     const sum = (a) => { const b = [...a].sort((x, y) => x - y); return { frames: b.length, mean: +(b.reduce((x, y) => x + y, 0) / b.length).toFixed(2), p99: +b[Math.floor(b.length * 0.99)].toFixed(1), worst: +b[b.length - 1].toFixed(1), late: b.filter((x) => x > 20).length }; };
     out.all = sum(dt); for (const k in road.parts) { const [a, b] = road.parts[k], some = dt.filter((_, i) => w[i] >= a && w[i] < b); if (some.length) out[k] = sum(some); }
-    out.cpu = sum(p.cpu.slice(5, n)); out.gpu = sum(p.gpu.slice(5, p.g)); out.sharpness = quality.scale; out.changes = quality.changes;
+    out.cpu = sum(p.cpu.slice(5, n)); out.gpu = sum(p.gpu.slice(5, p.g)); out.sharpness = quality.scale; out.changes = quality.changes; const sh = window.sharp, by = {}; for (const x of sh) by[x] = (by[x] ?? 0) + 1; out.sharpnessShare = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, Math.round(v / sh.length * 100) + '%']));
     out.slowest = dt.map((d, i) => [Math.round(w[i]), +d.toFixed(0)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x.join('m ')).join(', ');
     return out;
   });
