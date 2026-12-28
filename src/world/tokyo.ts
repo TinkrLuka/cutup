@@ -32,6 +32,7 @@ export class Tokyo {
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
   mirrorScale = 0.5;
+  cubeFaces = 2;
 
   constructor(route: Route, scene: THREE.Scene) {
     this.route = route;
@@ -198,20 +199,22 @@ export class Tokyo {
   }
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
-  render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, car: THREE.Object3D): void {
+  render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
     this.mirror.draw(renderer, scene, camera, this.on, this.up, [this.wetRoad], this.mirrorScale);
     const { faces } = this;
     if (faces.coordinateSystem !== renderer.coordinateSystem) { faces.coordinateSystem = renderer.coordinateSystem; faces.updateCoordinateSystem(); }
-    car.getWorldPosition(faces.position); faces.position.y += 0.9; faces.updateMatrixWorld(true);
-    car.visible = false; this.wetRoad.visible = false; this.plainRoad.visible = true;
+    hide[0].getWorldPosition(faces.position); faces.position.y += 0.9; faces.updateMatrixWorld(true);
+    const shown = hide.map((o) => o.visible); for (const o of hide) o.visible = false;
+    this.wetRoad.visible = false; this.plainRoad.visible = true;
     const was = renderer.getRenderTarget();
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < this.cubeFaces; i++) {
       this.face = (this.face + 1) % 6;
       renderer.setRenderTarget(this.cube, this.face);
       renderer.render(scene, faces.children[this.face] as THREE.PerspectiveCamera);
     }
     renderer.setRenderTarget(was);
-    car.visible = true; this.wetRoad.visible = true; this.plainRoad.visible = false;
+    hide.forEach((o, i) => { o.visible = shown[i]; });
+    this.wetRoad.visible = true; this.plainRoad.visible = false;
     this.pipeline(renderer, scene, camera).render();
   }
 
