@@ -63,7 +63,7 @@ if (mode === 'shot') {
   // drive hard into heavy traffic again and again without resets, and say what each slow picture was busy with
   const cdp = await page.context().newCDPSession(page); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start');
   const out = await page.evaluate(async (secs) => {
-    const c = window.cutup, rows = [], all = [], slow = []; let was = 0;
+    const c = window.cutup, rows = [], all = [], slow = [], kinds = {}; let was = 0;
     window.MARKER = function MARKER() { const t = performance.now(); while (performance.now() - t < 30); return t; }; const mark = window.MARKER();
     const cost = {}, wrap = (o, k, name) => { const f = o[k]; o[k] = function (...a) { const t = performance.now(), r = f.apply(this, a); cost[name] = (cost[name] ?? 0) + performance.now() - t; return r; }; };
     wrap(c.sim, 'step', 'sim'); wrap(c.trafficMesh, 'update', 'cars'); wrap(c.trafficMesh, 'work', 'bendWork'); wrap(c.trafficMesh, 'copy', 'copy'); wrap(c.model.damage, 'update', 'myBend'); wrap(c.model.damage, 'hit', 'myHit'); wrap(c.renderer, 'render', 'render'); if (c.effects?.update) wrap(c.effects, 'update', 'effects');
@@ -71,7 +71,7 @@ if (mode === 'shot') {
     const made = []; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createTexture']) { const o = GPUDevice.prototype[k]; GPUDevice.prototype[k] = function (d) { made.push(k.slice(6, 14) + ' ' + (d?.label ?? '').slice(0, 30)); return o.call(this, d); }; }
     c.probe.on = true; c.probe.n = 0;
     const tick = (t) => {
-      const ms = was ? t - was : 0; was = t; if (ms) all.push(ms);
+      const ms = was ? t - was : 0; was = t; if (ms) { all.push(ms); (kinds[c.trafficMesh.copies.some((x) => x.owner >= 0) ? 'with wreck' : 'clean'] ??= []).push([t - ms, t]); }
       if (ms > 18) { slow.push([t - ms, t]); rows.push(`${Math.round(c.car.pose.s)} m, ${Math.round(c.car.speed * 2.237)} mph, ${c.sim.tumbling ? 'crash' : 'drive'}: ${ms.toFixed(0)} ms | ${Object.entries(cost).filter((e) => e[1] > 0.7).map(([k, v]) => k + ' ' + v.toFixed(1)).join(', ')} | made ${[...new Set(made)].slice(0, 4).join('+') || 0} | sharp ${c.quality.scale}, bodies ${[...c.crash.active].filter(Boolean).length}, bent ${c.trafficMesh.copies.filter((x) => x.owner >= 0).length}`); }
       for (const k in cost) cost[k] = 0; made.length = 0;
       requestAnimationFrame(tick);
@@ -88,11 +88,16 @@ if (mode === 'shot') {
       }
     }
     all.sort((a, b) => a - b); const cpu = [...c.probe.cpu.slice(0, c.probe.n)].sort((a, b) => a - b), q = (a, p) => +a[Math.floor((a.length - 1) * p)].toFixed(1);
-    return { rows, slow, mark, line: { pushes: crashes, frames: all.length, late: all.filter((x) => x > 18).length, p99: q(all, 0.99), worst: q(all, 1), cpuP50: q(cpu, 0.5), cpuP99: q(cpu, 0.99), cpuWorst: q(cpu, 1), sharp: c.quality.scale, changes: c.quality.changes } };
+    return { rows, slow, kinds, mark, line: { pushes: crashes, frames: all.length, late: all.filter((x) => x > 18).length, p99: q(all, 0.99), worst: q(all, 1), cpuP50: q(cpu, 0.5), cpuP99: q(cpu, 0.99), cpuWorst: q(cpu, 1), sharp: c.quality.scale, changes: c.quality.changes } };
   }, Number(rest[0]) || 40);
   console.log(JSON.stringify(out.line)); console.log(out.rows.slice(0, 30).join('\n'));
   const { profile } = await cdp.send('Profiler.stop'), names = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map(); for (const n of profile.nodes) for (const k of n.children ?? []) up.set(k, n.id);
   let at = profile.startTime, zero = 0; const list = profile.samples.map((id, i) => { at += profile.timeDeltas[i]; if (!zero && names.get(id).callFrame.functionName === 'MARKER') zero = at / 1000 - out.mark; return [at / 1000, id, profile.timeDeltas[i] / 1000]; });
+  // what a picture costs before and after there is a wreck, by function
+  for (const [name, spans] of Object.entries(out.kinds)) {
+    const own = {}; let j = 0; for (const [t, id, d] of list) { while (j < spans.length && spans[j][1] < t - zero) j++; if (j < spans.length && t - zero >= spans[j][0]) { const f = names.get(id).callFrame, k = `${f.functionName || '?'}:${f.lineNumber}`; own[k] = (own[k] ?? 0) + d; } }
+    console.log(`PER PICTURE ${name} (${spans.length}): ` + Object.entries(own).sort((x, y) => y[1] - x[1]).slice(0, 16).map(([k, v]) => `${(v / spans.length).toFixed(2)} ${k}`).join(' | '));
+  }
   // the slowest pictures: which functions was the processor in, with their callers
   for (const [a, b] of out.slow.sort((x, y) => (y[1] - y[0]) - (x[1] - x[0])).slice(0, 6)) {
     const own = {}; for (const [t, id, d] of list) if (t - zero > a - 2 && t - zero < b + 40) { const path = []; for (let n = id; n && path.length < 5; n = up.get(n)) path.push(names.get(n).callFrame.functionName || '?'); const k = path.join(' < '); own[k] = (own[k] ?? 0) + d; }
