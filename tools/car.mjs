@@ -57,6 +57,27 @@ if (mode === 'crash') {
   await hit(145); await page.waitForTimeout(3000);
   await from('x-hard-front', [-3.2, 1.6, -5], [0, 0.5, -0.4], 34); await from('x-hard-side', [-6.5, 1.3, 0], [0, 0.55, 0]);
 }
+if (mode === 'glass') {
+  // each window up close: whole, lightly hit, hard hit. Hits are metres from the car, +x right, -z ahead.
+  await page.evaluate(() => { const c = window.cutup; if (c.traffic.enabled) c.act('KeyT'); document.querySelectorAll('body > :not(canvas)').forEach((e) => { e.style.visibility = 'hidden'; }); });
+  const only = process.argv[3];
+  const SHOTS = {
+    windshield: [[-0.9, 1.75, -2.6], [0, 0.95, -0.35], 34, [-0.25, 0.95, -0.4, 0, -0.3, 1]],
+    side: [[-2.9, 1.25, -0.3], [-0.65, 0.95, 0.25], 26, [-0.75, 1, 0.2, 1, 0, 0]],
+    rear: [[1, 1.75, 3.2], [0, 1, 1], 28, [0.3, 1.05, 1.1, 0, -0.3, -1]],
+    lamp: [[-1.9, 0.95, -3.2], [-0.62, 0.6, -1.8], 22, [-0.65, 0.6, -1.95, 0, 0, 1]],
+  };
+  const step = (ms) => page.evaluate(async (ms) => { const { model, effects, camera } = window.cutup; for (let t = 0; t < ms; t += 16) { model.damage.update(50); model.glass?.update(0.016); effects.update(0.016, camera); } }, ms);
+  for (const [n, [eye, at, fov, h]] of Object.entries(SHOTS)) {
+    if (only && !n.startsWith(only)) continue;
+    await page.evaluate(() => { window.cutup.model.damage.repair(); window.cutup.effects.clear(); });
+    await from(`g-${n}-0`, eye, at, fov);
+    for (const [k, strength, ms] of [['light', 3.2, 900], ['hard', 14, 60], ['after', 0, 1500]]) {
+      await page.evaluate(([h, strength]) => { if (strength) window.cutup.model.damage.hit(...h, strength, 0.2); }, [h, strength]);
+      await step(ms); await from(`g-${n}-${k}`, eye, at, fov);
+    }
+  }
+}
 if (mode === 'repair') {
   console.log('slowest frame around hit and repair, 5 rounds:', await page.evaluate(async () => {
     const c = window.cutup, out = []; if (c.traffic.enabled) c.act('KeyT');
