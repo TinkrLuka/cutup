@@ -104,6 +104,10 @@ if (mode === 'near') {
   const track = page.evaluate(async () => { const c = window.cutup; let side = 0, roll = 0; const end = performance.now() + 2500; while (performance.now() < end) { await new Promise(requestAnimationFrame); side = Math.max(side, Math.abs(c.rig.nudgeX.x)); roll = Math.max(roll, Math.abs(c.rig.nudgeR.x)); } return `camera moved ${(side * 100).toFixed(1)} cm, rolled ${(roll * 57.3).toFixed(2)} deg`; });
   console.log(await track, JSON.stringify(await state()));
   await setSpeed(60, 0); await put(13, 3.7, 26.8, -1); for (let i = 0; i < 4; i++) { await wait(120); await page.screenshot({ path: `shots/11-blinker-${i}.png`, clip: { x: 780, y: 340, width: 240, height: 140 } }); }
+  await page.evaluate(() => { const c = window.cutup; window.horns = 0; const play = c.sound.play.bind(c.sound); c.sound.play = (t, ...x) => { if (t === 'horn') window.horns++; play(t, ...x); }; });
+  await setSpeed(60, 0); await put(17, 3.7, 26.8, -1); await page.evaluate(() => { const t = window.cutup.traffic; t.kind[0] = 1; t.halfLen[0] = 4.6; t.halfWid[0] = 1.22; t.height[0] = 3.4; }); await wait(250); await shot('17-truck');
+  for (let i = 0; i < 5; i++) { await setSpeed(110, 1.0); await put(25, 3.7, 28, 0); await page.evaluate(() => { window.cutup.traffic.kind[0] = 2; }); await wait(1400); }
+  console.log('horns from 5 close passes on a speeder:', await page.evaluate(() => window.horns));
   await setSpeed(130, 3.2); await put(16, 3.7, 24, 0); await wait(900); await shot('12-crash');
 }
 if (mode === 'extras') {
