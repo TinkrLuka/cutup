@@ -48,7 +48,7 @@ if (mode === 'shot') {
   await page.addStyleTag({ content: 'body > *:not(canvas) { display: none !important }' });
   for (const from of rest.length ? rest.map(Number) : [1590, 1650, 1420]) {
     const shots = [];
-    await page.evaluate(() => { const c = window.cutup; c.traffic.setEnabled(false, c.car); });
+    await page.evaluate(() => { const c = window.cutup; c.traffic.setEnabled(false, c.car); c.tokyo.shutter.value = 0; });
     for (let i = 0; i < 22; i++) { await page.evaluate(async (s) => { const c = window.cutup; c.car.place(c.road, s, 0, 0); c.rig.snap(); for (let k = 0; k < 3; k++) await new Promise(requestAnimationFrame); }, from + i * 0.06); shots.push((await page.screenshot({ clip: { x: 0, y: 330, width: 1470, height: 420 }, scale: 'css' })).toString('base64')); }
     const r = await page.evaluate(async (shots) => {
       const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), L = [];
