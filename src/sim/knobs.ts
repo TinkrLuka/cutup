@@ -41,9 +41,9 @@ export const GROUPS = {
     fishtail: ['Fishtail in hard braking', 0.09, 0, 0.5], fishtailSpeed: ['Fishtail speed', 7, 1, 20],
   },
   'Flips': {
-    flipAt: ['Hit needed to flip you (m/s)', 19, 4, 60], flipAtNpc: ['Hit needed to flip others (m/s)', 11, 3, 60], flipRoll: ['Roll power', 0.62, 0, 3], flipRollMax: ['Fastest roll', 11, 0, 30], flipLift: ['Launch height', 0.3, 0, 1.5], flipLiftMax: ['Biggest launch (m/s)', 6, 0, 20],
+    flipAt: ['Hit needed to flip you (m/s)', 19, 4, 60], flipAtNpc: ['Hit needed to flip others (m/s)', 11, 3, 60], flipRoll: ['Roll power', 0.85, 0, 3], flipRollMax: ['Fastest roll', 13, 0, 30], flipLift: ['Launch height', 0.3, 0, 1.5], flipLiftMax: ['Biggest launch (m/s)', 6, 0, 20],
     flipSide: ['Needs an off-centre hit', 0.3, 0, 1], flipNose: ['Nose-over power', 0.1, 0, 1.5], flipTruck: ['Trucks flip', 0.35, 0, 2], flipLoose: ['Help stays off after (s)', 3, 0, 8],
-    tripFrom: ['Sideways speed that trips (m/s)', 13, 2, 50], tripGrip: ['Trip strength', 1.1, 0, 4], tripRoll: ['Rolls easier when tripped', 2.2, 1, 5], rollKeep: ['Keep rolling', 0.5, 0, 1], roofGrip: ['Metal on road grip', 0.62, 0, 1.5],
+    tripFrom: ['Sideways speed that trips (m/s)', 13, 2, 50], tripGrip: ['Trip strength', 1.1, 0, 4], tripRoll: ['Rolls easier when tripped', 2.2, 1, 5], rollKeep: ['Keep rolling', 0.9, 0, 4], roofGrip: ['Metal on road grip', 0.62, 0, 1.5],
     selfRight: ['Flip back onto wheels (0 off, 1 on)', 1, 0, 1], selfRightWait: ['Wait before flipping back (s)', 1, 0.1, 8], selfRightHop: ['Flip back hop', 4.4, 2, 12],
   },
   'Crash physics': {

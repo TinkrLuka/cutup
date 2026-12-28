@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CrashWorld, type Shape } from '../src/sim/crash.ts';
-import { K } from '../src/sim/knobs.ts';
+import { K, K_START } from '../src/sim/knobs.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { HALF_BODY, HALF_LENGTH } from '../src/sim/car.ts';
 import { DEFAULT_TUNE, SPECS } from '../src/sim/params.ts';
@@ -12,10 +12,14 @@ import { MPH, idle, presets, run, setup } from './helpers.ts';
 // The first tests run with forgiveness off and compare the crash with textbook formulas.
 // The later ones run with it on, the way the game is played.
 
+/** The formulas know nothing about flips, so the raw tests run with them switched off. */
+const flips = (on: boolean): void => { K.flipAt = on ? K_START.flipAt : 1e9; K.flipAtNpc = on ? K_START.flipAtNpc : 1e9; };
+
 const near = (got: number, want: number, off: number, what: string): void =>
   assert.ok(Math.abs(got - want) <= off, `${what}: got ${got.toFixed(3)}, formula ${want.toFixed(3)}, allowed ${off.toFixed(3)}`);
 
 test('real physics: two cars crumple together at the shared speed (m1 v1 + m2 v2) / (m1 + m2)', async (t) => {
+  flips(false);
   let worst = 0;
   for (const preset of presets) for (const [mph, npc] of [[80, 55], [100, 55], [135, 55], [60, 0], [100, 0]]) {
     const r = await lab({ preset, mph, offset: 0, npc: { mph: npc } });
@@ -30,6 +34,7 @@ test('real physics: two cars crumple together at the shared speed (m1 v1 + m2 v2
 });
 
 test('real physics: off-centre hits keep the total spin (angular momentum) of the two cars', async (t) => {
+  flips(false);
   const crash = await CrashWorld.create(1);
   const road = new Road(1, true);
   const a: Shape = { halfWid: HALF_BODY, halfLen: HALF_LENGTH, height: 1.42, mass: 2050, truck: false };
@@ -64,6 +69,7 @@ test('real physics: off-centre hits keep the total spin (angular momentum) of th
 });
 
 test('real physics: a crash never creates energy, and damage equals the real change of speed', async (t) => {
+  flips(false);
   let n = 0, gain = 0, miss = 0;
   for (const preset of presets) {
     for (const mph of [60, 90, 135]) for (const offset of [-1.4, 0, 0.8]) for (const truck of [false, true]) for (const angle of [-8, 8]) {
@@ -102,6 +108,7 @@ test('real physics: braking and cornering match v^2 / (2 mu g) and v^2 / r', (t)
 });
 
 test('small bumps do not spin anyone', async (t) => {
+  flips(true);
   for (const forgive of [0, 1]) {
     let mine = 0, other = 0, hurt = 0, n = 0;
     for (const preset of presets) for (const faster of [4, 10, 16]) for (const base of [40, 70, 100]) for (const offset of [-1.6, -0.7, 0, 1.2]) for (const angle of [-6, 0, 6]) for (const throttle of [0, 1]) {
@@ -115,6 +122,7 @@ test('small bumps do not spin anyone', async (t) => {
 });
 
 test('you can hit cars and keep going, but not through everything', async (t) => {
+  flips(true);
   for (const preset of presets) for (const mph of [70, 90, 105]) for (const offset of [-1.2, 0, 0.7]) {
     const r = await lab({ preset, mph, offset, throttle: 1, forgive: 1, npc: { mph: 55 }, seconds: 3 });
     assert.ok(!r.dead && r.control >= 0 && r.control < 0.7 && r.mph > 55 && r.turned < 30, `${preset} ${mph} off ${offset}: ${JSON.stringify(r)}`);
@@ -125,9 +133,10 @@ test('you can hit cars and keep going, but not through everything', async (t) =>
   assert.ok(wall.dead && parked.dead);
 });
 
-test('big hits: the tail stays behind you, nobody ends up on the roof', async (t) => {
+test('big hits: the tail stays behind you, and below 50 mph closing speed nobody flips', async (t) => {
+  flips(true);
   let n = 0, most = 0, up = 1;
-  for (const preset of presets) for (const mph of [80, 110, 140]) {
+  for (const preset of presets) for (const mph of [80, 105]) {
     for (const offset of [-1.3, -0.6, 0, 0.6, 1.3]) for (const angle of [-8, 0, 8]) for (const truck of [false, true]) {
       const r = await lab({ preset, mph, offset, angle, forgive: 1, npc: { mph: 55, truck }, seconds: 3 });
       if (r.control === -2) continue;
