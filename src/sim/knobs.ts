@@ -5,7 +5,7 @@ type Def = readonly [label: string, start: number, min: number, max: number];
 export const GROUPS = {
   'World': {
     gravity: ['Gravity', 9.81, 1, 30], timeSpeed: ['Game speed', 1, 0.1, 2], airDensity: ['Air thickness', 1.2, 0, 5],
-    rollingDrag: ['Rolling drag', 0.012, 0, 0.1], sideDrag: ['Sideways air drag', 1.6, 0, 6],
+    curves: ['Curve tightness, road ahead', 1, 0, 2.5], rollingDrag: ['Rolling drag', 0.012, 0, 0.1], sideDrag: ['Sideways air drag', 1.6, 0, 6],
     sunLight: ['Sun brightness', 2.9, 0, 8], skyLight: ['Sky brightness', 1.5, 0, 5], exposure: ['Picture brightness', 1.05, 0.2, 3],
   },
   'Pedals': {

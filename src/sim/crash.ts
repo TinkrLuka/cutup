@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { K } from './knobs.ts';
 import { HALF_WIDTH, type Road, type RoadPoint, type RoadPos } from './road.ts';
 
 /**
@@ -15,10 +16,9 @@ const REBASE = 400;
 /**
  * Rigid boxes turn and roll far too easily when a corner touches first. Real noses crumple until
  * the whole front carries the load, which pulls the push in towards the car's centre. The bodies
- * get that by being harder to twist: this is the share of a rigid box's twist that is left.
+ * get that by being harder to twist: K.twist and K.roll are the share of a rigid box's twist that is left.
  * Tires are then given the rest back, so they can turn the car as well as they really do.
  */
-export const TWIST = 0.35, ROLL = 0.4;
 
 /** One dent-worthy contact, in the car's own space: +x right, +y up, -z forward, y = 0 at the road. */
 export interface Impact {
@@ -91,6 +91,16 @@ export class CrashWorld {
   private reading = 0;
   private lean = 0;
   private onWall = false;
+  private onGround = false; // touching nothing but the road
+  /** the player's car may still be put back on its wheels */
+  canRight = true;
+  /** seconds in which nothing holds the car level, so it can roll */
+  readonly loose: Float64Array;
+  /** how far it has rolled since it crashed, in full turns */
+  readonly rolled: Float64Array;
+  private stuck: Float64Array;
+  /** sliding speed of each wheel, 4 per slot, for marks and smoke; 0 when off the road */
+  readonly slide: Float64Array;
   private other!: RAPIER.Collider;
   private self!: RAPIER.Collider;
 
@@ -106,11 +116,11 @@ export class CrashWorld {
     this.x = f(); this.y = f(); this.z = f(); this.px = f(); this.py = f(); this.pz = f();
     this.q = f(4); this.pq = f(4);
     this.vx = f(); this.vy = f(); this.vz = f(); this.yawRate = f(); this.tumble = f();
-    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f(); this.bw = f();
+    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f(); this.bw = f(); this.loose = f(); this.rolled = f(); this.stuck = f(); this.slide = f(4);
     for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0 });
     for (let i = 0; i < 24; i++) this.scrapes.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, power: 0 });
 
-    const w = (this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }));
+    const w = (this.world = new RAPIER.World({ x: 0, y: -K.gravity, z: 0 }));
     w.timestep = DT;
     this.ground = w.createCollider(RAPIER.ColliderDesc.cuboid(900, 1, 900).setTranslation(0, -1, 0).setFriction(0.62).setRestitution(0.12)
       .setCollisionGroups(groups(GROUND, CAR | PLAYER)));
@@ -140,7 +150,7 @@ export class CrashWorld {
     if (this.count === 0) { this.ox = x; this.oz = z; this.wallAt.fill(-1e9); this.placeGround(); }
     Object.assign(this.shapes[slot], shape);
     const { halfWid: w, halfLen: l, height: h, truck } = shape;
-    const c = (this.cog[slot] = truck ? h * 0.36 : h * 0.4);
+    const c = (this.cog[slot] = truck ? h * K.middleTruck : h * K.middle);
     const r = 0.07;
     const set = (col: RAPIER.Collider, hw: number, y0: number, y1: number, hl: number, back: number): void => {
       col.setHalfExtents({ x: hw - r, y: (y1 - y0) / 2 - r, z: hl - r });
@@ -151,16 +161,16 @@ export class CrashWorld {
     const m = shape.mass;
     const body = this.bodies[slot];
     body.setEnabled(true);
-    body.setAdditionalMassProperties(m, vec(), { x: (m * (l * l * 4 + h * h)) / 13 / ROLL, y: (m * (l * l * 4 + w * w * 4)) / 12 / TWIST, z: (m * (w * w * 4 + h * h)) / 11 / ROLL }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    body.setAdditionalMassProperties(m, vec(), { x: (m * (l * l * 4 + h * h)) / 13 / K.roll, y: (m * (l * l * 4 + w * w * 4)) / 12 / K.twist, z: (m * (w * w * 4 + h * h)) / 11 / K.roll }, { x: 0, y: 0, z: 0, w: 1 }, true);
     body.setTranslation({ x: x - this.ox, y: c, z: z - this.oz }, true);
     body.setRotation({ x: 0, y: Math.sin(-yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
     body.setLinvel({ x: vx, y: 0, z: vz }, true);
     body.setAngvel({ x: 0, y: -yawRate, z: 0 }, true);
     this.active[slot] = 1;
     this.count++;
-    this.age[slot] = 0;
+    this.age[slot] = this.loose[slot] = this.rolled[slot] = this.stuck[slot] = 0;
     this.calm[slot] = 0;
-    this.brake[slot] = 0.3;
+    this.brake[slot] = K.startBrake;
     this.read(slot);
     this.remember(slot);
   }
@@ -222,13 +232,45 @@ export class CrashWorld {
       if (!this.active[i]) continue;
       this.read(i);
       if (!Number.isFinite(this.x[i] + this.y[i] + this.z[i])) throw new Error('crash physics lost a body');
-      if (!this.bodies[i].isSleeping()) this.contacts(i);
+      if (!this.bodies[i].isSleeping()) { this.contacts(i); this.after(i); } else if (i === 0) this.after(i);
     }
   }
 
   private remember(i: number): void {
     this.px[i] = this.x[i]; this.py[i] = this.y[i]; this.pz[i] = this.z[i];
     for (let k = i * 4; k < i * 4 + 4; k++) this.pq[k] = this.q[k];
+  }
+
+  private after(i: number): void {
+    const w = this.bodies[i].angvel(this.b) as V;
+    const q = i * 4, x = this.q[q], y = this.q[q + 1], z = this.q[q + 2], w0 = this.q[q + 3];
+    const bx = 2 * (x * z + w0 * y), by = 2 * (y * z - w0 * x), bz = 1 - 2 * (x * x + y * y);
+    const roll = w.x * bx + w.y * by + w.z * bz;
+    this.rolled[i] += Math.abs(roll) * DT * 0.15915;
+    if (this.upright[i] < 0.3) for (let n = 0; n < 4; n++) this.slide[q + n] = 0;
+    // round corners and momentum carry a rolling car further than two plain boxes would
+    if (this.loose[i] > 0 && Math.abs(roll) > 2 && this.upright[i] < 0.8) {
+      const add = Math.min(K.rollKeep * 1.5, Math.hypot(this.vx[i], this.vz[i]) * 0.1) * Math.sign(roll) * DT;
+      w.x += bx * add; w.y += by * add; w.z += bz * add;
+      this.bodies[i].setAngvel(w, true);
+    }
+    if (i === 0 && K.selfRight >= 0.5 && this.canRight && this.upright[0] < 0.5 && this.tumble[0] < 1) {
+      this.stuck[0] += DT;
+      if (this.stuck[0] > K.selfRightWait) this.right(0);
+    } else this.stuck[i] = 0;
+  }
+
+  /** Copy slider values into the physics engine. Call after they change. */
+  retune(): void {
+    const w = this.world;
+    w.gravity.y = -K.gravity;
+    w.integrationParameters.contact_natural_frequency = K.stiff;
+    this.ground.setFriction(K.roofGrip); this.ground.setRestitution(K.groundBounce);
+    for (let i = 0; i < this.walls.length; i += 2) { this.walls[i].setFriction(K.wallGrip); this.walls[i].setRestitution(K.wallBounce); }
+    for (let i = 0; i < this.slots; i++) {
+      for (const c of [this.low[i], this.top[i]]) { c.setFriction(K.carGrip); c.setRestitution(K.carBounce); }
+      this.bodies[i].setLinearDamping(K.crashDrag); this.bodies[i].setAngularDamping(K.spinDrag);
+    }
   }
 
   private read(i: number): void {
@@ -257,6 +299,7 @@ export class CrashWorld {
     if (body.isSleeping()) return;
     body.resetForces(false);
     body.resetTorques(false);
+    if (this.loose[i] > 0) this.loose[i] -= DT;
     if (this.upright[i] < 0.3) return;
     const s = this.shapes[i];
     const q = i * 4, qx = this.q[q], qy = this.q[q + 1], qz = this.q[q + 2], qw = this.q[q + 3];
@@ -264,26 +307,31 @@ export class CrashWorld {
     const p = body.translation(this.a) as V;
     const w = body.angvel(this.b) as V;
     const quarter = s.mass / 4;
-    const weight = quarter * 9.81;
-    const travel = 0.1;
+    const weight = quarter * K.gravity;
+    const travel = K.crashTravel;
     const k = weight / travel;
-    const damp = 0.7 * Math.sqrt(k * quarter) * 2 * 0.5;
+    const damp = K.crashDamp * Math.sqrt(k * quarter) * 2 * 0.5;
     // car axes in the world
     const rx = 1 - 2 * (qy * qy + qz * qz), ry = 2 * (qx * qy + qw * qz), rz = 2 * (qx * qz - qw * qy);
     const ux = 2 * (qx * qy - qw * qz), uy = 1 - 2 * (qx * qx + qz * qz), uz = 2 * (qy * qz + qw * qx);
     const bx = 2 * (qx * qz + qw * qy), by = 2 * (qy * qz - qw * qx), bz = 1 - 2 * (qx * qx + qy * qy);
-    let twist = 0;
+    // Sliding sideways fast enough, rims and flat tires dig in and trip the car over its own wheels.
+    const across = Math.abs(this.vx[i] * rx + this.vz[i] * rz);
+    const trip = this.loose[i] > 0 ? Math.max(0, Math.min(1, (across - K.tripFrom) / 6)) : 0;
+    const grip = K.crashTire * (1 + trip * K.tripGrip);
+    let twist = 0, tip = 0;
     this.lean = Math.asin(Math.max(-1, Math.min(1, ry)));
     for (let n = 0; n < 4; n++) {
       const lx = (n & 1 ? 1 : -1) * s.halfWid * 0.84;
       const lz = (n < 2 ? -0.61 : 0.61) * s.halfLen;
       const ox = rx * lx - ux * c + bx * lz, oy = ry * lx - uy * c + by * lz, oz = rz * lx - uz * c + bz * lz;
       const y = p.y + oy;
+      this.slide[i * 4 + n] = 0;
       if (y > travel) continue;
       const vx = this.vx[i] + w.y * oz - w.z * oy;
       const vy = this.vy[i] + w.z * ox - w.x * oz;
       const vz = this.vz[i] + w.x * oy - w.y * ox;
-      const N = Math.min(weight * 5, Math.max(0, weight - y * k - vy * damp));
+      const N = Math.min(weight * K.springMax, Math.max(0, weight - y * k - vy * damp));
       if (N <= 0) continue;
       // flat road: slide speed split along and across the wheel
       let sx = rx, sz = rz, lx1 = bx, lz1 = bz;
@@ -292,7 +340,7 @@ export class CrashWorld {
         // does this by itself (caster), and it is what pulls a sliding car straight again.
         const out = vx * rx + vz * rz, on = -(vx * bx + vz * bz);
         if (on > 1) {
-          const turn = Math.max(-0.6, Math.min(0.6, Math.atan2(out, on)));
+          const turn = Math.max(-K.caster, Math.min(K.caster, Math.atan2(out, on)));
           const cs = Math.cos(turn), sn = Math.sin(turn);
           sx = rx * cs + bx * sn; sz = rz * cs + bz * sn;
           lx1 = bx * cs - rx * sn; lz1 = bz * cs - rz * sn;
@@ -300,37 +348,95 @@ export class CrashWorld {
       }
       const side = vx * sx + vz * sz;
       const along = vx * lx1 + vz * lz1;
+      this.slide[i * 4 + n] = Math.hypot(side, along * this.brake[i]);
       let fs = -side * quarter * 28;
       let fa = -along * quarter * 28;
       // Front wheels brake or jam; rear wheels keep rolling, which is what holds a car's tail behind it.
-      const roll = N * (n < 2 ? 0.02 + 0.6 * this.brake[i] : 0.02 + 0.22 * this.brake[i]);
+      const roll = N * (n < 2 ? K.freeRoll + K.jamFront * this.brake[i] : K.freeRoll + K.jamRear * this.brake[i]);
       fa = Math.max(-roll, Math.min(roll, fa));
-      const max = Math.sqrt(Math.max(0, (N * 1.02) ** 2 - fa * fa));
+      const max = Math.sqrt(Math.max(0, (N * grip * (n < 2 ? 1 : K.crashRear)) ** 2 - fa * fa));
       fs = Math.max(-max, Math.min(max, fs));
       this.f.x = sx * fs + lx1 * fa; this.f.y = N; this.f.z = sz * fs + lz1 * fa;
       this.t.x = p.x + ox; this.t.y = y; this.t.z = p.z + oz;
       body.addForceAtPoint(this.f, this.t, false);
       twist += oz * this.f.x - ox * this.f.z;
+      if (trip > 0) tip += bx * (oy * this.f.z - oz * this.f.y) + by * (oz * this.f.x - ox * this.f.z) + bz * (ox * this.f.y - oy * this.f.x);
     }
-    this.f.x = this.f.z = 0; this.f.y = twist * (1 / TWIST - 1);
-    if (this.forgive > 0) this.help(i, this.forgive * (i ? 0.5 : 1), s, bx, by, bz, w);
+    this.f.x = this.f.z = 0; this.f.y = twist * (1 / K.twist - 1);
+    if (trip > 0) { const more = tip * (K.tripRoll - 1); this.f.x += bx * more; this.f.y += by * more; this.f.z += bz * more; }
+    if (this.forgive > 0) this.help(i, this.forgive * (i ? K.othersHelp : 1), s, bx, by, bz, w);
     body.addTorque(this.f, false);
+  }
+
+  /**
+   * The very worst hits throw a car: the nose climbs or a corner digs in and it goes over.
+   * The energy for it is taken out of the car's own speed, so a crash still never makes energy.
+   */
+  private flip(i: number, strength: number): void {
+    if (this.onGround) return;
+    const from = i ? K.flipAtNpc : K.flipAt;
+    if (strength < from || this.upright[i] < 0.5 || this.loose[i] > K.flipLoose - 0.4) return;
+    this.loose[i] = K.flipLoose;
+    const s = this.shapes[i], body = this.bodies[i];
+    const yaw = this.yaw(i), fx = Math.sin(yaw), fz = -Math.cos(yaw);
+    const side = Math.max(-1, Math.min(1, ((this.hx / this.hw - this.x[i]) * -fz + (this.hz / this.hw - this.z[i]) * fx) / s.halfWid));
+    // where the push went, seen from the car: a shove from the left rolls it to the right
+    const pr = ((this.vx[i] - this.bx[i]) * -fz + (this.vz[i] - this.bz[i]) * fx) / strength;
+    const off = Math.abs(pr) > 0.35 ? pr : -side;
+    const how = Math.max(0, (Math.abs(off) - K.flipSide) / (1 - Math.min(0.95, K.flipSide)));
+    const power = (strength - from + 3) * (s.truck ? K.flipTruck : 1);
+    let rate = Math.min(K.flipRollMax, power * K.flipRoll) * how * Math.sign(off);
+    let up = Math.min(K.flipLiftMax, power * K.flipLift) * (0.35 + 0.65 * how);
+    let nose = -Math.min(3, power * K.flipNose * Math.max(0, 1 - how * 2)); // square hits only lift the tail
+    // pay for it with forward speed
+    const roll2 = (s.halfWid ** 2 * 4 + s.height ** 2) / 11 / K.roll, pitch2 = (s.halfLen ** 2 * 4 + s.height ** 2) / 13 / K.roll;
+    const v2 = this.vx[i] ** 2 + this.vz[i] ** 2;
+    let cost = up * up + rate * rate * roll2 + nose * nose * pitch2;
+    if (cost > v2 * 0.4) { const k = Math.sqrt((v2 * 0.4) / cost); rate *= k; up *= k; nose *= k; cost = v2 * 0.4; }
+    if (cost < 0.5) return;
+    const keep = Math.sqrt(1 - cost / v2);
+    this.vx[i] *= keep; this.vz[i] *= keep; this.vy[i] += up;
+    this.a.x = this.vx[i]; this.a.y = this.vy[i]; this.a.z = this.vz[i];
+    body.setLinvel(this.a, true);
+    const w = body.angvel(this.b) as V;
+    w.x += fx * rate - fz * nose; w.z += fz * rate + fx * nose;
+    body.setAngvel(w, true);
+  }
+
+  /** Stuck on its roof or side but still in one piece: hop and turn back onto the wheels. */
+  private right(i: number): void {
+    const body = this.bodies[i];
+    const yaw = this.q, q = i * 4;
+    const x = yaw[q], y = yaw[q + 1], z = yaw[q + 2], w0 = yaw[q + 3];
+    // car's long axis and its right side, in the world
+    const bx = 2 * (x * z + w0 * y), by = 2 * (y * z - w0 * x), bz = 1 - 2 * (x * x + y * y);
+    const ry = 2 * (x * y + w0 * z);
+    const angle = Math.atan2(ry, this.upright[i]);
+    const rate = -angle / Math.max(0.2, (2 * K.selfRightHop) / K.gravity);
+    const v = body.linvel(this.a) as V;
+    v.y = K.selfRightHop;
+    body.setLinvel(v, true);
+    const w = body.angvel(this.b) as V;
+    w.x = bx * rate; w.y = by * rate; w.z = bz * rate;
+    body.setAngvel(w, true);
+    this.stuck[i] = 0; this.loose[i] = 1.2;
   }
 
   /** Playable crashes: turn a car towards where it is going, and lean it back onto its wheels. */
   private help(i: number, much: number, s: Shape, bx: number, by: number, bz: number, w: V): void {
     const speed = Math.hypot(this.vx[i], this.vz[i]);
-    const spin = (s.mass * (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4)) / 12 / TWIST;
+    const spin = (s.mass * (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4)) / 12 / K.twist;
     const on = Math.min(1, speed / 8);
     // angle from nose to travel; past sideways, going backwards is just as straight
     const out = Math.atan2(this.vx[i] * bz - this.vz[i] * bx, -(this.vx[i] * bx + this.vz[i] * bz));
     const slip = Math.abs(out) < 1.9 ? out : 0;
-    const want = Math.max(-12, Math.min(12, slip * 7 + w.y * 5)) * on * much;
+    const want = Math.max(-K.crashHelpMax, Math.min(K.crashHelpMax, slip * K.crashAlign + w.y * K.crashCalm)) * on * much;
     this.f.y -= spin * want;
     // roll only: the spin around the car's own length
     const roll = w.x * bx + w.y * by + w.z * bz;
     const tilt = this.lean;
-    const lift = Math.max(-14, Math.min(14, -tilt * 16 - roll * 5)) * much * ((s.mass * (s.halfWid ** 2 * 4 + s.height ** 2)) / 11 / ROLL);
+    const lift = Math.max(-K.levelMax, Math.min(K.levelMax, -tilt * K.level - roll * K.levelCalm)) * much * ((s.mass * (s.halfWid ** 2 * 4 + s.height ** 2)) / 11 / K.roll);
+    if (this.loose[i] > 0) return;
     this.f.x += bx * lift; this.f.y += by * lift; this.f.z += bz * lift;
   }
 
@@ -369,12 +475,15 @@ export class CrashWorld {
   private onPair = (other: RAPIER.Collider): void => {
     this.other = other;
     if (other !== this.ground && !this.owner.has(other.handle)) this.onWall = true;
+    const had = this.hw;
     this.world.contactPair(this.self, other, this.onManifold);
+    if (this.hw > had && other !== this.ground) this.onGround = false;
   };
 
   private contacts(i: number): void {
     this.reading = i;
     this.onWall = false;
+    this.onGround = true;
     this.hx = this.hy = this.hz = this.hw = this.nx = this.ny = this.nz = 0;
     this.lx0 = this.ly0 = this.lz0 = 1e12;
     this.lx1 = this.ly1 = this.lz1 = -1e12;
@@ -399,17 +508,18 @@ export class CrashWorld {
         const yaw = this.yaw(i), fx = Math.sin(yaw), fz = -Math.cos(yaw);
         const square = Math.min(1, Math.abs(px * fx + pz * fz) / (Math.hypot(px, pz) + 1e-6));
         const out = ax * -fz + az * fx; // how far to the right of the middle
-        const fold = out * (1 - 1 / (1 + (strength / 8) * square ** 12));
+        const fold = out * (1 - 1 / (1 + (strength / K.foldAt) * square ** K.foldSharp));
         ax -= -fz * fold; az -= fx * fold;
       }
-      let twist = ((ax * pz - az * px) * 12 * TWIST) / (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4);
-      if (this.onWall) twist /= 1 + Math.abs(twist) / 5; // the harder the hit, the more of it goes into folding metal
+      let twist = ((ax * pz - az * px) * 12 * K.twist) / (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4);
+      if (this.onWall) twist /= 1 + Math.abs(twist) / K.wallTwistMax; // the harder the hit, the more of it goes into folding metal
       this.yawRate[i] = this.bw[i] + twist;
       const w = this.bodies[i].angvel(this.b) as V;
       w.y = -this.yawRate[i];
       this.bodies[i].setAngvel(w, true);
     }
-    if (strength > 1.5) { this.calm[i] = 0; this.brake[i] = Math.min(1, this.brake[i] + strength * 0.05); }
+    this.flip(i, strength);
+    if (strength > 1.5) { this.calm[i] = 0; this.brake[i] = Math.min(1, this.brake[i] + strength * K.hitBrake); }
     if (this.impactCount >= this.impacts.length) return;
     // into the car's own space
     const q = i * 4, qx = -this.q[q], qy = -this.q[q + 1], qz = -this.q[q + 2], qw = this.q[q + 3];

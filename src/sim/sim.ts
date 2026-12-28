@@ -1,3 +1,4 @@
+import { K } from './knobs.ts';
 import { Car, HALF_BODY, HALF_LENGTH, type Controls } from './car.ts';
 import { CrashWorld, type Shape } from './crash.ts';
 import type { CarSpec, Tune } from './params.ts';
@@ -16,6 +17,8 @@ export class Sim {
   forgive = 1;
   /** speed change of the biggest hit to the player this step, m/s */
   shock = 0;
+  /** biggest hit of the crash going on now */
+  private worst = 0;
   private jolt: Float64Array;
   private shape: Shape = { halfWid: HALF_BODY, halfLen: HALF_LENGTH, height: 1.42, mass: 0, truck: false };
 
@@ -55,9 +58,12 @@ export class Sim {
       this.shape.mass = car.tune.mass;
       crash.activate(0, this.shape, car.pose.x, car.pose.z, car.pose.yaw, car.vx, car.vz, car.yawRate);
     }
+    crash.canRight = car.hurt < 1 && !car.dead;
     crash.step(road, car.pose.s);
     traffic.spread(road);
     this.hurt();
+    if (!crash.active[0]) this.worst = 0;
+    this.worst = Math.max(this.worst, this.shock);
   }
 
   private tumble(input: Controls): void {
@@ -66,26 +72,26 @@ export class Sim {
     const age = crash.age[0];
     // your brake pedal still works while the crash plays out
     crash.brake[0] = Math.max(crash.brake[0], input.brake);
-    const straight = car.speed < 6 || Math.abs(Math.atan2(car.v, car.u)) < 0.6;
+    const straight = car.speed < 6 || Math.abs(Math.atan2(car.v, car.u)) < K.backSlide;
     const wheelsDown = crash.upright[0] > 0.96 && Math.abs(crash.y[0]) < 0.12;
-    if (!car.dead && age > 0.45 - 0.2 * this.forgive && crash.calm[0] > 0.3 - 0.15 * this.forgive && wheelsDown && straight && crash.tumble[0] < 1.2) { crash.release(0); car.steady = 1.3; }
-    else if (age > 2.5 && crash.upright[0] < 0.5 && crash.tumble[0] < 0.4) car.dead = true; // on its roof or side
+    if (!car.dead && age > K.backAge - K.backEase * this.forgive && crash.calm[0] > K.backCalm - K.backCalmEase * this.forgive && wheelsDown && straight && crash.tumble[0] < K.backSpin) { crash.release(0); car.steady = K.hitHelpTime; if (this.worst > K.slowAt * 0.6) car.loose = K.afterTime; }
+    else if (age > K.roofDead && (K.selfRight < 0.5 || car.hurt >= 1) && crash.upright[0] < 0.5 && crash.tumble[0] < 0.4) car.dead = true; // on its roof or side
   }
 
   /** Add up damage. Several small knocks in a row count as one bigger hit. */
   private hurt(): void {
     const { car, crash, traffic, jolt } = this;
-    for (let i = 0; i < jolt.length; i++) jolt[i] *= 0.955;
+    for (let i = 0; i < jolt.length; i++) jolt[i] *= K.joltFade;
     for (let n = 0; n < crash.impactCount; n++) {
       const h = crash.impacts[n];
       const old = jolt[h.slot];
       jolt[h.slot] += h.strength;
-      const limit = h.slot ? 15 : 21 * (1 + 0.3 * this.forgive);
-      const add = ((jolt[h.slot] / limit) ** 1.7 - (old / limit) ** 1.7) * this.damage;
+      const limit = h.slot ? K.lifeNpc : K.lifeYou * (1 + K.lifeEase * this.forgive);
+      const add = ((jolt[h.slot] / limit) ** K.hurtCurve - (old / limit) ** K.hurtCurve) * this.damage;
       if (h.slot === 0) {
         car.hurt += add;
         this.shock = Math.max(this.shock, h.strength);
-        if (h.z < -1) car.pull = Math.max(-1, Math.min(1, car.pull + h.dx * h.strength * 0.05 * this.damage));
+        if (h.z < -1) car.pull = Math.max(-1, Math.min(1, car.pull + h.dx * h.strength * K.bentWheel * this.damage));
         if (car.hurt >= 1) car.dead = true;
       } else traffic.hurt[h.slot - 1] += add;
     }

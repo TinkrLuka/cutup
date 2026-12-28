@@ -1,3 +1,4 @@
+import { K } from './knobs.ts';
 import { Rng } from './rng.ts';
 
 export const LANES = 5;
@@ -69,8 +70,8 @@ export class Road {
     if (Math.abs(psi + side * angle) > 1.1) side = -side;
     if (Math.abs(psi + side * angle) > 1.1) angle = 0.3;
     this.ease = tight ? 0.32 : 0.28;
-    this.segK = side / radius;
-    this.segLen = (angle * radius) / (1 - this.ease);
+    this.segK = (side / radius) * K.curves;
+    this.segLen = (angle * radius) / Math.max(1, K.curves) / (1 - this.ease);
   }
 
   private curvatureAt(s: number): number {
