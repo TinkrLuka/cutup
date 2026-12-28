@@ -85,6 +85,7 @@ async function boot(): Promise<void> {
   // ---- controls, sound, screen text
   const input = new Input();
   const sound = new Sound();
+  const soundReady = sound.prepare();
   const hud = new Hud();
   if (PHONE) { input.touch = new Touch(); input.touch.onAction = (code) => act(code); }
   const sky = scene.children.find((o) => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight;
@@ -465,6 +466,7 @@ async function boot(): Promise<void> {
     input.clear();
     sound.setPaused(document.hidden);
   });
+  await soundReady;
   progress('Ready', 1);
   if (PHONE && !query.has('test')) {
     // the tap that starts the game also switches the sound on

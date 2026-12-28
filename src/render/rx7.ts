@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PHONE } from '../device.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DamageModel } from '../damage/damage.ts';
 import type { CarModel } from './carMesh.ts';
 import { texture, uv } from 'three/tsl';
@@ -51,6 +52,28 @@ function unpack(g: THREE.BufferGeometry): void {
     for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) out[i * n + k] = a.getComponent(i, k);
     g.setAttribute(name, new THREE.BufferAttribute(out, n));
   }
+}
+
+/** The same car with everything of one material joined together. */
+function whole(car: THREE.Object3D, into: THREE.Object3D): THREE.Group {
+  into.updateMatrixWorld(true);
+  const back = into.matrixWorld.clone().invert(), sets = new Map<THREE.Material, { list: THREE.BufferGeometry[]; like: THREE.Mesh }>();
+  car.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const g = new THREE.BufferGeometry(), from = o.geometry as THREE.BufferGeometry;
+    for (const n of ['position', 'normal', 'uv', '_ao']) g.setAttribute(n, from.getAttribute(n).clone());
+    g.setIndex(from.index!.clone());
+    g.applyMatrix4(back.clone().multiply(o.matrixWorld));
+    const m = o.material as THREE.Material, s = sets.get(m);
+    if (s) s.list.push(g); else sets.set(m, { list: [g], like: o });
+  });
+  const group = new THREE.Group();
+  for (const [m, s] of sets) {
+    const mesh = new THREE.Mesh(mergeGeometries(s.list)!, m);
+    mesh.castShadow = s.like.castShadow; mesh.receiveShadow = s.like.receiveShadow; mesh.renderOrder = s.like.renderOrder;
+    group.add(mesh);
+  }
+  return group;
 }
 
 /** Sort the loaded model into the pieces the game moves: body, turning wheels, damage parts. */
@@ -118,6 +141,12 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   body.add(car);
 
   const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false });
+  // An undamaged car is drawn as one piece per material: a quarter of the work for the processor.
+  // The first hit swaps in the separate parts, which can bend and fall off.
+  const intact = whole(car, body);
+  body.add(intact);
+  car.visible = false;
+  damage.onTouched = (hurt) => { car.visible = hurt; intact.visible = !hurt; };
   // hood camera: the driver's view starts at the windshield, so nothing behind it is drawn
   const inside = ['windshield', 'interior', 'steering'].map(get);
   let shown = true;

@@ -88,6 +88,7 @@ if (mode === 'spikes') {
   await during('piled crashes', async () => { for (let i = 0; i < 4; i++) { await place(140); await page.waitForTimeout(1500); } }, 500);
   const f = await page.evaluate(() => window.f), names = [...new Set(f.map((x) => x[0]))];
   for (const n of names) { const l = f.filter((x) => x[0] === n), d = l.map((x) => x[1]).sort((a, b) => a - b); console.log(`${n}: ${d.length} frames, worst ${d.at(-1).toFixed(0)} ms, over 20 ms: ${d.filter((x) => x > 20).length}, shaders built ${l.at(-1)[2] - l[0][2]}`); }
+  await R(); await page.waitForTimeout(600);
   // from a real key event to the first frame whose picture already uses it
   console.log('steering:', await page.evaluate(async () => { const c = window.cutup, out = []; for (let i = 0; i < 12; i++) { dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD' })); await new Promise((r) => setTimeout(r, 180 + i * 7)); const before = c.model.wheels[0].rotation.y; let n = 0; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD' })); do { await new Promise(requestAnimationFrame); await Promise.resolve(); n++; await new Promise((r) => queueMicrotask(r)); } while (Math.abs(c.model.wheels[0].rotation.y - before) < 1e-5 && n < 10); out.push(n); } return `answers after ${Math.min(...out)} to ${Math.max(...out)} frames`; }));
 }

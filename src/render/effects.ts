@@ -145,6 +145,7 @@ export class Effects {
 
   private box = new THREE.Box3();
   update(dt: number, camera: THREE.Camera): void {
+    this.smoke.mesh.visible = this.sparks.mesh.visible = this.shards.visible = this.live;
     if (!this.live || dt <= 0) return;
     let any = false;
     const e = camera.matrixWorld.elements;

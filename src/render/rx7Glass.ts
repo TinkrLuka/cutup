@@ -98,6 +98,7 @@ export class Cubes {
   }
 
   update(dt: number): void {
+    this.mesh.visible = this.live > 0; // nothing in the air or on the road: nothing to draw
     if (this.live <= 0 || dt <= 0) return;
     this.live -= dt;
     const m = this.mesh.instanceMatrix.array as Float32Array;
@@ -191,6 +192,7 @@ class Clumps {
       this.m.compose(c.p, c.q, this.s.setScalar(c.on ? c.size : 0));
       this.m.toArray(this.mesh.instanceMatrix.array as Float32Array, i * 16);
     }
+    this.mesh.visible = any;
     if (any) this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
@@ -256,6 +258,7 @@ class Crumbs {
   }
 
   update(): void {
+    this.mesh.visible = this.shown + this.out > 0;
     if (!this.stale || this.damage.busy) return; // wait until the metal has finished bending
     this.stale = false;
     const root = this.damage.root, out = this.mesh.instanceMatrix.array as Float32Array;

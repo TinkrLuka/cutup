@@ -78,6 +78,9 @@ export class DamageModel {
   onShatter: (centre: THREE.Vector3, area: number, pane: Pane) => void = () => {};
   /** a part or wheel came off. The object is still where it was; move it into the scene. */
   onDetach: (object: THREE.Object3D, push: THREE.Vector3) => void = () => {};
+  /** first hit since new, or back to new */
+  onTouched: (hurt: boolean) => void = () => {};
+  private touched = false;
   /** worst bend so far at each end, 0..1 */
   front = 0; rear = 0;
   vertices = 0;
@@ -211,6 +214,7 @@ export class DamageModel {
    */
   hit(x: number, y: number, z: number, dx: number, dy: number, dz: number, strength: number, spread = 0.5): void {
     if (strength < 0.8) return;
+    if (!this.touched) { this.touched = true; this.onTouched(true); }
     const b = this.bounds;
     // contacts are found on simple boxes; bring the point onto the real shape
     x = Math.max(b.min.x, Math.min(b.max.x, x));
@@ -434,6 +438,7 @@ export class DamageModel {
       w.object.position.copy(w.pos); w.object.quaternion.copy(w.quat);
       w.object.visible = true;
     }
+    if (this.touched) { this.touched = false; this.onTouched(false); }
   }
 
   /** How far the furthest vertex has moved, metres. */

@@ -16,22 +16,22 @@ export class Sound {
   private lastLoad = 0;
   private ups = 0;
 
-  /** Must be called from a key press or click. */
-  async start(): Promise<void> {
-    if (this.ctx) return;
+  /** Slow part, done while loading: about a tenth of a second that would otherwise freeze the first key press. */
+  async prepare(): Promise<void> {
     try {
       const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
-      void ctx.resume(); // must happen inside the tap itself on a phone
       await ctx.audioWorklet.addModule(workletUrl);
       const node = new AudioWorkletNode(ctx, 'car-sound', { numberOfInputs: 0, outputChannelCount: [2] });
       this.params = PARAMS.map((n) => node.parameters.get(n) as AudioParam);
       node.connect(ctx.destination);
       this.node = node;
-      await ctx.resume();
     } catch (e) {
       console.warn('Sound is off:', e);
     }
   }
+
+  /** Must be called from a key press or click. */
+  async start(): Promise<void> { await this.ctx?.resume().catch(() => {}); }
 
   get state(): string { return this.ctx?.state ?? 'none'; }
 

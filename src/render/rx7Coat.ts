@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraPosition, dot, equirectUV, float, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cameraPosition, dot, equirectUV, float, mix, mod, normalWorldGeometry, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { HALF_WIDTH, LANE_WIDTH } from '../sim/road.ts';
 
 // The clear coat of the RX-7. A still picture of a sky cannot show that the car moves, so each glossy pixel
@@ -37,7 +37,7 @@ const seen = (env: THREE.Texture): N => Fn(() => {
   // lower sky a little bluer and darker than the light it gives, as in the photos
   const clouds: N = (texture(env, equirectUV(r)) as N).level(float(0)).rgb.mul(vec3(0.62, 0.7, 0.8)).mul(smoothstep(-0.1, 0.75, up).mul(0.35).add(0.72));
   // uneven far hills and trees along the horizon
-  const hill: N = mx_noise_float((vec2(rx, rz) as N).normalize().mul(9)).mul(0.022).add(0.05);
+  const hill: N = sin(rx.mul(7).add(rz.mul(4))).mul(sin(rz.mul(9).sub(rx.mul(5)))).mul(0.018).add(0.05);
   const col: N = mix(vec3(0.17, 0.185, 0.19), clouds, smoothstep(hill.sub(0.012), hill.add(0.012), up)).toVar();
 
   // road
