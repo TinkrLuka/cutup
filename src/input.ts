@@ -1,4 +1,5 @@
 import type { Controls } from './sim/car.ts';
+import type { Touch } from './touch.ts';
 
 const WATCHED = ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'];
 
@@ -9,6 +10,8 @@ export class Input {
   onAction: (code: string) => void = () => {};
   /** first key press or click: the browser allows sound from here on */
   onFirst: () => void = () => {};
+
+  touch: Touch | null = null;
 
   private down = new Map<string, boolean>();
   // a tap shorter than one frame still counts for that frame
@@ -34,7 +37,8 @@ export class Input {
       } else if (!e.repeat) this.onAction(e.code);
     });
     addEventListener('keyup', (e) => { if (this.down.has(e.code)) this.down.set(e.code, false); });
-    addEventListener('pointerdown', () => this.first());
+    // phones only allow sound once a finger has lifted
+    for (const n of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(n, (e) => { if (n !== 'pointerdown' || (e as PointerEvent).pointerType === 'mouse') this.first(); });
     addEventListener('blur', () => this.clear());
     addEventListener('gamepadconnected', () => { this.pads++; });
     addEventListener('gamepaddisconnected', () => { this.pads = Math.max(0, this.pads - 1); this.pad = null; });
@@ -47,6 +51,7 @@ export class Input {
   }
 
   clear(): void {
+    this.touch?.clear();
     for (const c of WATCHED) { this.down.set(c, false); this.tapped.set(c, false); }
   }
 
@@ -66,6 +71,7 @@ export class Input {
     c.brake = this.key('KeyS', 'ArrowDown');
     c.handbrake = this.key('Space', 'Space');
     c.analog = false;
+    this.touch?.read(c);
     if (this.pads > 0) this.readPad(c);
   }
 

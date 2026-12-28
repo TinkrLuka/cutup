@@ -1,4 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
+import { BUDGET } from '../device.ts';
 
 const STEPS = [2, 1.75, 1.5, 1.25, 1, 0.8, 0.65];
 
@@ -34,10 +35,10 @@ export class Quality {
     this.renderer = renderer;
     const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean; device?: { queue: GpuQueue } };
     this.queue = backend.isWebGPUBackend && backend.device ? backend.device.queue : null;
-    const native = Math.min(devicePixelRatio || 1, 2);
+    const native = Math.min(devicePixelRatio || 1, BUDGET.topScale);
     this.top = STEPS.findIndex((s) => s <= native + 0.01);
     if (this.top < 0) this.top = 4;
-    this.level = this.top;
+    this.level = Math.max(this.top, STEPS.findIndex((s) => s <= BUDGET.startScale));
     this.scale = Math.min(native, STEPS[this.level]);
     renderer.setPixelRatio(this.scale);
   }
@@ -69,7 +70,8 @@ export class Quality {
     const limit = Math.min(11, this.refresh * 1000 * 0.8);
     this.missed = Math.max(0, this.missed - dt * 0.8) + (dt > this.refresh * 1.6 && dt < 0.1 ? 1 : 0);
     this.over = this.busy > limit ? this.over + dt : Math.max(0, this.over - dt * 2);
-    this.calm = this.busy > 0 && this.busy < limit * 0.55 && this.missed < 0.5 ? this.calm + dt : 0;
+    // some browsers never say how busy the graphics chip is: then a long run of on-time frames counts as calm
+    this.calm = (this.queue ? this.busy > 0 && this.busy < limit * 0.55 : true) && this.missed < 0.5 ? this.calm + dt : 0;
     if ((this.over > 0.5 || this.missed > 4) && this.level < STEPS.length - 1) {
       if (this.triedUp < 6) this.patience = Math.min(120, this.patience * 2); // going up was a mistake
       this.set(this.level + 1);

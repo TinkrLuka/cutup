@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
+import { BUDGET } from '../device.ts';
 import { K } from '../sim/knobs.ts';
 import { attribute, float, length, mx_noise_float, mx_worley_noise_vec2, positionLocal, smoothstep, uv, vec3, vec4 } from 'three/tsl';
 
-const SMOKE = 280, SPARK = 220, SHARD = 420, CHUNK = 40;
+const SMOKE = BUDGET.smoke, SPARK = BUDGET.sparks, SHARD = BUDGET.shards, CHUNK = 40;
 
 /** Glass full of cracks, for any window of any car. */
 export function crackedGlassMaterial(): THREE.Material {

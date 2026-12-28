@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cos, exp, float, length, max, mx_noise_float, normalView, positionViewDirection, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { BUDGET } from '../device.ts';
 import { K } from '../sim/knobs.ts';
 import { BEND, type DamageModel, type Pane, type PaneLook } from '../damage/damage.ts';
 
@@ -14,7 +15,7 @@ type Kind = 'laminated' | 'tempered' | 'cover';
 const WEB = 2.4, CELLS = 1.4; // width of the two crack pictures in metres, see tools/glass-maps.mjs
 const DEEP = 0.12; // the edge picture stores distances up to this
 const GRID_W = 160, GRID_H = 80;
-const CUBES = 2400;
+const CUBES = BUDGET.cubes;
 
 // The node types in three/tsl do not describe mixed vector maths well; the shader below is checked by running it.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -208,7 +209,7 @@ export class BrokenPane implements PaneLook {
         if (area > 1e-7) { total += area; list.push([k, a, b, c, total]); }
       }
     });
-    const n = this.kind === 'tempered' ? 900 : this.kind === 'cover' ? 90 : 120;
+    const n = this.kind === 'tempered' ? Math.round(900 * BUDGET.spots) : this.kind === 'cover' ? 90 : 120;
     for (let i = 0, t = 0; i < n; i++) {
       while (t < list.length - 1 && list[t][4] < ((i + 0.5) / n) * total) t++;
       const [skin, a, b, c] = list[t], q = flats[skin];

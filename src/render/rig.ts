@@ -38,6 +38,7 @@ export class Rig {
   private kick = new Spring();
   private time = 0;
   private fresh = true;
+  private shown = 60;
   private path = 0;
   private high = 0;
 
@@ -104,6 +105,8 @@ export class Rig {
       const down = Math.atan2(tune.height - K.camLookAt, tune.distance + K.camLookFar);
       cam.rotation.set(-down + push * 0.02 + sy, -yaw + sx, -lean * K.camTilt + nr, 'YXZ');
     }
+    // a tall narrow screen would only show one lane: open the view until the road fits
+    if (cam.aspect < 1.2) this.shown = (Math.atan(Math.max(Math.tan((this.fov * Math.PI) / 360), 0.5 / cam.aspect)) * 360) / Math.PI; else this.shown = this.fov;
     if (Math.abs(cam.fov - this.fov) > 0.002) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
   }
 }

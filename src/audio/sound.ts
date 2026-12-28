@@ -21,6 +21,7 @@ export class Sound {
     if (this.ctx) return;
     try {
       const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
+      void ctx.resume(); // must happen inside the tap itself on a phone
       await ctx.audioWorklet.addModule(workletUrl);
       const node = new AudioWorkletNode(ctx, 'car-sound', { numberOfInputs: 0, outputChannelCount: [2] });
       this.params = PARAMS.map((n) => node.parameters.get(n) as AudioParam);

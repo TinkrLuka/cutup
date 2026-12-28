@@ -112,6 +112,9 @@ export class Traffic {
   enabled = false;
   /** 0..1, share of the pool in use */
   density = 0.9;
+  /** a phone gets fewer cars on a shorter stretch of road, packed just as tight */
+  limit = MAX_TRAFFIC; reach = 1;
+  private get ahead(): number { return K.ahead * this.reach; }
 
   private rng: Rng;
   private tick = 0;
@@ -135,7 +138,7 @@ export class Traffic {
   /** Drivers sit closer together in heavy traffic. */
   private get squeeze(): number { return 1 - K.crowd * this.density; }
 
-  get target(): number { return Math.max(4, Math.round(this.density * MAX_TRAFFIC)); }
+  get target(): number { return Math.max(4, Math.round(this.density * this.limit)); }
 
   setEnabled(on: boolean, car: Car): void {
     this.enabled = on;
@@ -156,7 +159,7 @@ export class Traffic {
   timer0(): void { this.timer[0] = 1e9; this.moveT[0] = 0; this.signal[0] = 0; }
 
   private fill(at: number): void {
-    for (let i = 0; i < this.target; i++) this.spawn(i, at + 60 + ((K.ahead - 90) * i) / this.target, 45);
+    for (let i = 0; i < this.target; i++) this.spawn(i, at + 60 + ((this.ahead - 90) * i) / this.target, 45);
   }
 
   /** Lanes taken within `reach` of s, counting both ends of a lane change. */
@@ -247,13 +250,13 @@ export class Traffic {
         // refill far away, a few tries per second, never in view up close
         if (i < target && (this.tick + i * 7) % 16 === 0) {
           const faster = car.speed < this.cruise[i] - 3 && this.rng.next() < 0.6;
-          this.spawn(i, faster ? me.s - K.behind + 25 : me.s + K.ahead - 110, faster ? 20 : 100);
+          this.spawn(i, faster ? me.s - K.behind + 25 : me.s + this.ahead - 110, faster ? 20 : 100);
         }
         continue;
       }
       this.ps[i] = this.s[i]; this.pd[i] = this.d[i]; this.pyaw[i] = this.yaw[i];
       const rel = this.s[i] - me.s;
-      if (rel < -K.behind - 25 || rel > K.ahead + 60 || (i >= target && Math.abs(rel) > 250)) { this.remove(i); continue; }
+      if (rel < -K.behind - 25 || rel > this.ahead + 60 || (i >= target && Math.abs(rel) > 250)) { this.remove(i); continue; }
 
       const before = this.speed[i];
       if (this.crash.active[i + 1]) this.follow(i, road);

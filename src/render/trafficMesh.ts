@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BUDGET } from '../device.ts';
 import { DamageModel } from '../damage/damage.ts';
 import type { CrashWorld } from '../sim/crash.ts';
 import { MAX_TRAFFIC, TRUCK, type Traffic } from '../sim/traffic.ts';
@@ -109,7 +110,7 @@ export class TrafficMesh {
       this.group.add(m);
     }
     for (let i = 0; i < MAX_TRAFFIC; i++) for (const m of [this.cars, this.trucks, this.tails]) m.setColorAt(i, colour);
-    for (let i = 0; i < 17; i++) { const c = breakable(i < 13 ? car : truck, i >= 13); this.copies.push(c); this.group.add(c.root); }
+    for (let i = 0; i < BUDGET.copies; i++) { const big = i >= BUDGET.copies - BUDGET.trucks, c = breakable(big ? truck : car, big); this.copies.push(c); this.group.add(c.root); }
   }
 
   /** The breakable copy for a traffic car, swapped in the first time it is hit. */

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { abs, clamp, color, fog, float, fwidth, max, min, mix, mod, normalWorldGeometry, positionWorld, rangeFogFactor, smoothstep, texture, uv, vec2 } from 'three/tsl';
+import { BUDGET } from '../device.ts';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
 import { Rng } from '../sim/rng.ts';
 
@@ -13,9 +14,9 @@ export function lightScene(scene: THREE.Scene): THREE.DirectionalLight {
   scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x6d6a66, 1.5));
   const sun = new THREE.DirectionalLight(0xfff4e6, 2.9);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(BUDGET.shadow, BUDGET.shadow);
   const c = sun.shadow.camera;
-  c.left = c.bottom = -34; c.right = c.top = 34; c.near = 1; c.far = 160;
+  c.left = c.bottom = -BUDGET.shadowSize / 2; c.right = c.top = BUDGET.shadowSize / 2; c.near = 1; c.far = 160;
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
