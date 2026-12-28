@@ -69,7 +69,7 @@ test('RX-7 glass: windshield cracks and stays, side and rear burst into cubes, t
   assert.deepEqual([of('laminated').length, of('tempered').length, of('cover').length], [1, 4, 4]);
   const ws = of('laminated')[0], run = (s: number): void => { while (d.busy) d.update(50); for (let k = 0; k < s * 60; k++) glass.update(1 / 60); };
   const clean = d.panes.map((p) => p.skins.map((s) => s.mesh.material));
-  const blow = (x: number, y: number, z: number, dx: number, dz: number, strength: number): void => { d.repair(); d.hit(x, y, z, dx, 0, dz, strength, 0.2); run(1.5); };
+  const blow = (x: number, y: number, z: number, dx: number, dz: number, strength: number, wait = 1.5): void => { d.repair(); d.hit(x, y, z, dx, 0, dz, strength, 0.2); run(wait); };
 
   blow(-0.4, 1, -0.4, 0, 1, 3.2);
   const left = { ...glass.panes[ws].report };
@@ -88,12 +88,14 @@ test('RX-7 glass: windshield cracks and stays, side and rear burst into cubes, t
   const side = of('tempered').find((i) => d.panes[i].centre.x < 0 && d.panes[i].centre.z < 0.6)!;
   blow(-0.8, 1, 0.2, 1, 0, 4);
   assert.equal(d.panes[side].state, 0, 'tempered glass takes a small knock');
-  blow(-0.8, 1, 0.2, 1, 0, 8);
+  blow(-0.8, 1, 0.2, 1, 0, 8, 0.15);
   const some = glass.panes[side].report.gone;
+  run(2.5);
+  const later = glass.panes[side].report.gone;
   blow(-0.8, 1, 0.2, 1, 0, 20);
   const most = glass.panes[side].report.gone;
-  t.diagnostic(`side window: ${(some * 100).toFixed(0)}% of the cubes fall after a medium hit, ${(most * 100).toFixed(0)}% after a hard one, the rest stays at the edge`);
-  assert.ok(some > 0.02 && some < 0.75 && most > 0.8 && most < 1);
+  t.diagnostic(`side window: ${(some * 100).toFixed(0)}% of the cubes fall at once after a medium hit, ${(later * 100).toFixed(0)}% within seconds, ${(most * 100).toFixed(0)}% after a hard one, the rest stays at the edge`);
+  assert.ok(some > 0.02 && some < 0.6 && later > some && later < 1 && most > 0.8 && most < 1);
 
   d.repair();
   assert.ok(glass.panes.every((p) => p.report.cracks === 0 && p.report.gone === 0));
