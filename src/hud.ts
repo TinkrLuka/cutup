@@ -17,6 +17,7 @@ export class Hud {
   private revs = el('revs');
   private toastEl = el('toast');
   private help = el('help');
+  private title = document.createElement('p');
   private toastFor = 0;
   private helpFor = 9;
   private last = { mph: -1, gear: -9, rev: -1, hot: false, fps: -1, worst: -1 };
@@ -25,7 +26,7 @@ export class Hud {
   constructor() {
     for (const id of ['mph', 'gear', 'fps', 'worst']) el(id).firstChild?.remove();
     el('mph').append(this.mph); el('gear').append(this.gear); el('fps').append(this.fps); el('worst').append(this.worst);
-    const p = document.createElement('p');
+    const p = this.title;
     p.textContent = 'Press any key to drive';
     this.help.append(p);
     for (const [k, v] of HELP) {
@@ -36,6 +37,8 @@ export class Hud {
     }
     this.help.classList.add('on');
   }
+
+  start(): void { this.title.textContent = 'Keys'; }
 
   toast(text: string): void {
     this.toastEl.textContent = text;

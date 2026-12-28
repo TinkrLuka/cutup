@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const smooth = (v: number, a: number, b: number): number => {
@@ -13,10 +14,13 @@ function solid(shape: THREE.Shape, half: number, bevel: number, bend: (p: THREE.
   });
   g.translate(0, 0, -(half - bevel));
   g.rotateY(Math.PI / 2); // side view x (forward) becomes -z
-  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  g.deleteAttribute('uv');
+  // Cut big flat sides into small pieces first, so bending them shades smoothly.
+  const fine = new TessellateModifier(0.16, 7).modify(g);
+  const p = fine.getAttribute('position') as THREE.BufferAttribute;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); bend(v); p.setXYZ(i, v.x, v.y, v.z); }
-  const out = toCreasedNormals(g, 0.6);
+  const out = toCreasedNormals(fine, 0.6);
   out.computeBoundingSphere();
   return out;
 }
@@ -57,7 +61,7 @@ export function buildCar(): CarModel {
   lower.quadraticCurveTo(-2.33, 0.55, -2.18, 0.3);
   const shell = new THREE.Mesh(solid(lower, 0.95, 0.075, (p) => {
     const f = -p.z;
-    p.x *= 1 - 0.13 * smooth(f, 1.5, 2.35) - 0.09 * smooth(-f, 1.6, 2.35); // ends narrower than the middle
+    p.x *= 1 - 0.13 * smooth(f, 1.75, 2.4) - 0.08 * smooth(-f, 1.75, 2.4); // ends narrower than the middle
     p.x *= 1 - 0.055 * smooth(p.y, 0.62, 1.0); // shoulders lean in
     p.x *= 1 - 0.03 * smooth(0.42, 0.2, p.y);
   }), paint);
@@ -144,7 +148,7 @@ export function buildCar(): CarModel {
       spinner.add(s);
     }
     wheel.add(spinner);
-    wheel.position.set(side * 0.82, WHEEL_R, i < 2 ? -axleF : -axleR);
+    wheel.position.set(side * 0.795, WHEEL_R, i < 2 ? -axleF : -axleR);
     root.add(wheel);
     wheels.push(wheel);
     spinners.push(spinner);

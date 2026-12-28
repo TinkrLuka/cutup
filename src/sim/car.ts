@@ -384,7 +384,7 @@ export class Car {
       // Nose against the wall at low speed: throttle swings the car back down the road.
       if (this.pressed > 0) {
         this.pressed -= dt;
-        if (this.speed < 14 && this.dazed <= 0 && this.throttle > 0.2 && this.gear > 0) {
+        if (this.speed < 22 && this.dazed <= 0 && (this.throttle > 0.2 || this.speed > 5) && this.gear > 0) {
           road.at(pose.s, this.pt);
           const turnTo = clamp(wrap(this.pt.psi - pose.yaw) * 3, -2, 2);
           this.yawRate += (turnTo - this.yawRate) * Math.min(1, 14 * dt);

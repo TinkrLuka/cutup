@@ -9,7 +9,7 @@ export const HAZE = 0xb9bec4;
 export function lightScene(scene: THREE.Scene): THREE.DirectionalLight {
   const up = normalWorldGeometry.y;
   scene.backgroundNode = mix(color(HAZE), color(0x7f8b99), smoothstep(0.02, 0.6, up));
-  scene.fogNode = fog(color(HAZE), rangeFogFactor(350, 1500));
+  scene.fogNode = fog(color(HAZE), rangeFogFactor(90, 1250));
   scene.add(new THREE.HemisphereLight(0xdfe6ee, 0x6d6a66, 1.5));
   const sun = new THREE.DirectionalLight(0xfff4e6, 2.9);
   sun.castShadow = true;

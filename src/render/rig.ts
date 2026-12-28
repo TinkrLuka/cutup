@@ -83,7 +83,7 @@ export class Rig {
     const yaw = hood ? pose.yaw + pose.steer * 0.06 : this.yaw;
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     if (hood) {
-      const f = 0.42 - push * 0.05;
+      const f = 0.62 - push * 0.05;
       const side = nx * 0.18;
       cam.position.set(x + sn * f + cs * side, 1.13 + pose.heave + pose.pitch * 0.42 + kick * 0.12, z - cs * f + sn * side);
       cam.rotation.set(-0.035 + pose.pitch * 0.55 + sy, -yaw + sx, pose.roll * 0.45 + nr * 0.6, 'YXZ');

@@ -94,7 +94,7 @@ async function boot(): Promise<void> {
     }
   };
   input.onAction = act;
-  input.onFirst = () => { driving = true; void sound.start(); };
+  input.onFirst = () => { driving = true; hud.start(); void sound.start(); };
 
   // ---- one frame
   const view: Pose = { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, heave: 0, steer: 0, s: 0, d: 0, spin: new Float64Array(4) };
