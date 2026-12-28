@@ -44,7 +44,7 @@ interface Skin {
   glass: boolean;
 }
 
-interface Pane { skin: Skin; stress: number; state: 0 | 1 | 2; centre: THREE.Vector3; clear: THREE.Material | THREE.Material[] }
+interface Pane { skins: Skin[]; box: THREE.Box3; stress: number; state: 0 | 1 | 2; centre: THREE.Vector3; clear: (THREE.Material | THREE.Material[])[] }
 interface Part { object: THREE.Object3D; stress: number; limit: number; centre: THREE.Vector3; gone: boolean; home: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3; size: number }
 interface Wheel { object: THREE.Object3D; stress: number; centre: THREE.Vector3; gone: boolean; pos: THREE.Vector3; quat: THREE.Quaternion; home: THREE.Object3D }
 interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 | 2 }
@@ -113,18 +113,36 @@ export class DamageModel {
       meshes = meshes.concat(extra).filter((m) => m.geometry.getAttribute('position').count > 0);
     }
 
+    const skinOf = new Map<THREE.Mesh, Skin>();
     for (const m of meshes) {
       const skin = this.skin(m, toCar);
       this.skins.push(skin);
       this.vertices += skin.count;
-      const centre = skin.box.getCenter(new THREE.Vector3());
-      if (skin.glass) this.panes.push({ skin, stress: 0, state: 0, centre, clear: m.material });
-      const rule = LOOSE.find(([r]) => r.test(m.name));
-      if (rule && !skin.glass) {
-        const d = skin.box.getSize(new THREE.Vector3());
-        this.parts.push({ object: m, stress: 0, limit: rule[1], centre, gone: false, home: m.parent!, pos: m.position.clone(), quat: m.quaternion.clone(), scale: m.scale.clone(), size: d.length() });
-      }
+      skinOf.set(m, skin);
     }
+    // A window is one mesh, or every mesh of an object named like one (glass, its painted edge, stickers).
+    const windows = new Map<THREE.Object3D, Skin[]>();
+    for (const [m, skin] of skinOf) {
+      let top: THREE.Object3D = m;
+      for (let p: THREE.Object3D | null = m.parent; p && p !== root; p = p.parent) if (GLASS.test(p.name)) top = p;
+      if (top === m && !skin.glass) continue;
+      const l = windows.get(top);
+      if (l) l.push(skin); else windows.set(top, [skin]);
+    }
+    for (const skins of windows.values()) {
+      const box = new THREE.Box3();
+      for (const s of skins) box.union(s.box);
+      this.panes.push({ skins, box, stress: 0, state: 0, centre: box.getCenter(new THREE.Vector3()), clear: skins.map((s) => s.mesh.material) });
+    }
+    // A loose part is one mesh, or a whole named object with everything on it.
+    root.traverse((o) => {
+      const rule = LOOSE.find(([r]) => r.test(o.name));
+      if (!rule || GLASS.test(o.name) || (o.parent && o.parent !== root && LOOSE.some(([r]) => r === rule[0] && r.test(o.parent!.name)))) return;
+      const box = new THREE.Box3();
+      o.traverse((c) => { const s = skinOf.get(c as THREE.Mesh); if (s) box.union(s.box); });
+      if (box.isEmpty() || skinOf.get(o as THREE.Mesh)?.glass) return;
+      this.parts.push({ object: o, stress: 0, limit: rule[1], centre: box.getCenter(new THREE.Vector3()), gone: false, home: o.parent!, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone(), size: box.getSize(new THREE.Vector3()).length() });
+    });
     for (const w of wheelRoots) {
       this.wheels.push({ object: w, stress: 0, centre: w.getWorldPosition(new THREE.Vector3()).applyMatrix4(toCar), gone: false, pos: w.position.clone(), quat: w.quaternion.clone(), home: w.parent! });
     }
@@ -207,12 +225,12 @@ export class DamageModel {
       g.stress += strength * Math.max(reach(g.centre, 0.8), Math.max(0, strength - BEND.glassFar) * 0.035);
       if (g.stress > BEND.glassBreak) {
         g.state = 2;
-        g.skin.mesh.visible = false;
-        const s = g.skin.box.getSize(this.q);
+        for (const s of g.skins) s.mesh.visible = false;
+        const s = g.box.getSize(this.q);
         this.onShatter(g.centre, Math.min(2.5, Math.max(s.x * s.y, s.z * s.y, s.x * s.z) * 0.8));
       } else if (g.stress > BEND.glassCrack && g.state === 0) {
         g.state = 1;
-        if (crackedGlass) g.skin.mesh.material = crackedGlass;
+        if (crackedGlass) for (const s of g.skins) if (s.glass) s.mesh.material = crackedGlass;
       }
     }
     const push = this.q.set(dx, dy, dz);
@@ -383,7 +401,7 @@ export class DamageModel {
       this.upload(s);
       s.bent = false;
     }
-    for (const p of this.panes) { p.stress = 0; p.state = 0; p.skin.mesh.visible = true; p.skin.mesh.material = p.clear; }
+    for (const p of this.panes) { p.stress = 0; p.state = 0; p.skins.forEach((s, i) => { s.mesh.visible = true; s.mesh.material = p.clear[i]; }); }
     for (const p of this.parts) {
       p.stress = 0; p.gone = false;
       if (p.object.parent !== p.home) p.home.add(p.object);
