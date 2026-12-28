@@ -268,7 +268,7 @@ export class Tokyo {
       const jitter: N = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       let sum: N = picture.sample(at).rgb, all: N = float(1);
       for (const i of [-3, -2, -1, 1, 2, 3]) {
-        const q: N = at.add(move.mul(float(i).add(jitter).div(6))), zz: N = depth.sample(q).r, ww: N = this.unproject.mul(vec4(q.x.mul(2).sub(1), float(1).sub(q.y).mul(2).sub(1), zz, 1)), cc: N = this.toCar.mul(ww.div(ww.w)).xyz;
+        const q: N = at.add(move.mul(float(i).add(jitter).div(6))), zz: N = depth.sample(q).r, ww: N = this.unproject.mul(vec4(q.x.mul(2).sub(1), float(1).sub(q.y).mul(2).sub(1), zz, 1)) as N, cc: N = this.toCar.mul(ww.div(ww.w)).xyz;
         const ok: N = float(1).sub(step(abs(cc.x), 1.15).mul(step(abs(cc.z), 2.45)).mul(step(0.05, cc.y)).mul(step(cc.y, 1.7))); // do not smear the car onto the road
         sum = sum.add(picture.sample(q).rgb.min(40).mul(ok)); all = all.add(ok);
       }

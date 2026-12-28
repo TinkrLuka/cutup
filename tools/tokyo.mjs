@@ -32,10 +32,12 @@ if (mode === 'shot') {
     c.car.place(c.road, s, 0, 0); c.rig.snap(); c.quality.auto = false; c.quality.scale = 2; renderer.setPixelRatio(2);
     await new Promise((r) => setTimeout(r, 900)); renderer.setAnimationLoop(null);
     const time = async (f) => { for (let i = 0; i < 4; i++) f(); await q.onSubmittedWorkDone(); let best = 1e9; for (let k = 0; k < 4; k++) { const t = performance.now(); for (let i = 0; i < 12; i++) f(); await q.onSubmittedWorkDone(); best = Math.min(best, (performance.now() - t) / 12); } return best.toFixed(2); };
-    const all = () => tokyo.render(renderer, scene, camera, [model.root]), res = [];
+    const all = () => tokyo.render(renderer, scene, camera, c.notInPaint), res = [];
     res.push(`everything ${await time(all)} ms at ${renderer.domElement.width}x${renderer.domElement.height}`);
     const mir = tokyo.mirror.draw; tokyo.mirror.draw = () => {}; res.push(`without mirror ${await time(all)}`); tokyo.mirror.draw = mir;
     const n = tokyo.cubeFaces; tokyo.cubeFaces = 0; res.push(`without paint reflections ${await time(all)}`); tokyo.cubeFaces = n;
+    const sh = tokyo.shutter.value; res.push(`sharpness 1.5: ${await (async () => { renderer.setPixelRatio(1.5); const t = await time(all); renderer.setPixelRatio(2); return t; })()}`); void sh;
+    tokyo.mirrorScale = 0.4; res.push(`smaller mirror ${await time(all)}`); tokyo.mirrorScale = 0.7;
     for (const [name, o] of [['road', tokyo.wetRoad], ['city', tokyo.city.group], ['RX-7', model.root], ['traffic', trafficMesh.group], ['halos', tokyo.halos]]) { o.visible = false; if (name === 'RX-7') { const v = Object.getOwnPropertyDescriptor(o, 'visible'); Object.defineProperty(o, 'visible', { get: () => false, set() {}, configurable: true }); res.push(`without ${name} ${await time(all)}`); Object.defineProperty(o, 'visible', v); } else if (name === 'road') { const m = o.scale.x; o.geometry.drawRange.count = 0; res.push(`without ${name} ${await time(all)}`); o.geometry.drawRange.count = Infinity; } else res.push(`without ${name} ${await time(all)}`); o.visible = true; }
     return res;
   }, Number(rest[0]) || 1390);

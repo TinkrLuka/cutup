@@ -436,6 +436,7 @@ async function boot(): Promise<void> {
 
   // ---- warm up: build every road piece and draw every kind of object once, before driving
   applyTune();
+  const show = (): void => { if (tokyo) for (let i = 0; i < 6; i++) tokyo.render(renderer, scene, camera, notInPaint); else renderer.render(scene, camera); };
   roadMesh?.update(car.pose.s, ox, oz, 99);
   if (route) {
     const m = { x: 0, z: 0, psi: 0, k: 0 };
@@ -450,7 +451,7 @@ async function boot(): Promise<void> {
   progress('Preparing the graphics', 0.74);
   await breathe();
   model.apart?.(true);
-  await renderer.compileAsync(scene, camera);
+  if (!tokyo) await renderer.compileAsync(scene, camera);
   progress('Practice crash', 0.9);
   await breathe();
   // every kind of thing that can appear in a crash is drawn once now, so nothing compiles mid-crash
@@ -470,7 +471,7 @@ async function boot(): Promise<void> {
     effects.spark(sample.position.x, 1, sample.position.z, 0, 1, 0);
     effects.glass(sample.position.x, 1, sample.position.z, 0, 0, 0, 0.1);
     effects.update(1 / 120, camera);
-    renderer.render(scene, camera);
+    show();
     await new Promise(requestAnimationFrame);
   }
   model.apart?.(false);
@@ -484,7 +485,7 @@ async function boot(): Promise<void> {
       while (d.busy) d.update(50);
     }
     effects.update(1 / 120, camera);
-    renderer.render(scene, camera);
+    show();
     await new Promise(requestAnimationFrame);
   }
   const shape = { halfWid: 0.95, halfLen: 2.3, height: 1.4, mass: 1500, truck: false };
@@ -524,7 +525,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { tokyo, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { tokyo, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 
