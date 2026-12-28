@@ -27,9 +27,8 @@ class Puffs {
     this.n = n;
     const g = new THREE.PlaneGeometry(1, 1);
     this.look = new Float32Array(n * 4);
-    g.setAttribute('aLook', new THREE.InstancedBufferAttribute(this.look, 4).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aLook', new THREE.InstancedBufferAttribute(this.look, 4));
     this.mesh = new THREE.InstancedMesh(g, material, n);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     (this.mesh.instanceMatrix.array as Float32Array).fill(0);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 3;
@@ -75,7 +74,6 @@ export class Effects {
     tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, -0.4, 0.5, 0, -0.3, 0.1, 0, 0.6]), 3));
     tri.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
     this.shards = new THREE.InstancedMesh(tri, new THREE.MeshStandardMaterial({ color: 0xa9c2c4, roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide }), SHARD);
-    this.shards.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     (this.shards.instanceMatrix.array as Float32Array).fill(0);
     this.shards.frustumCulled = false;
     this.group.add(this.smoke.mesh, this.sparks.mesh, this.shards);

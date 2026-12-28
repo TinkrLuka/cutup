@@ -88,8 +88,6 @@ export class RoadMesh {
   private attributes(g: THREE.BufferGeometry, pos: Float32Array, nor: Float32Array, idx: number[]): void {
     const p = new THREE.BufferAttribute(pos, 3);
     const n = new THREE.BufferAttribute(nor, 3);
-    p.setUsage(THREE.DynamicDrawUsage);
-    n.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', p);
     g.setAttribute('normal', n);
     g.setIndex(idx);

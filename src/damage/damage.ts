@@ -163,8 +163,8 @@ export class DamageModel {
       group[i] = id;
     }
     // plain float buffers we can write to, whatever the file format used
-    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, k) => pos.getComponent(Math.floor(k / 3), k % 3)), 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, k) => nor.getComponent(Math.floor(k / 3), k % 3)), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, k) => pos.getComponent(Math.floor(k / 3), k % 3)), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, k) => nor.getComponent(Math.floor(k / 3), k % 3)), 3));
     g.computeBoundingSphere();
     if (g.boundingSphere) g.boundingSphere.radius += 0.6;
     return {

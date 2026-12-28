@@ -71,6 +71,7 @@ if (mode === 'shots' || mode === 'gl') {
   await key.up('KeyD'); await wait(1200); await shot('9-recovered'); await key.up('KeyW'); await key.press('KeyP'); await wait(300); await shot('10-panel');
 }
 if (mode === 'perf') {
+  const cars = await page.evaluate(() => window.cutup.traffic.live.length);
   const measure = async (name, seconds) => {
     await page.evaluate(() => { const p = window.cutup.probe; p.n = p.g = 0; p.on = true; });
     await wait(seconds * 1000);
@@ -86,7 +87,7 @@ if (mode === 'perf') {
   await measure('traffic off', 10);
   await page.evaluate(() => { window.cutup.settings.density = 1; window.cutup.traffic.density = 1; });
   await key.press('KeyT'); await wait(1500);
-  await measure('traffic on, 40 cars', 10);
+  await measure(`traffic on, pool of ${cars}`, 10);
 }
 if (mode === 'soak') {
   // 45 seconds of weaving at full density; lists every slow frame and what the game was doing.

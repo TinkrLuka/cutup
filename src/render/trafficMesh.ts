@@ -105,7 +105,6 @@ export class TrafficMesh {
       new THREE.MeshBasicMaterial({ color: 0xffa21a, side: THREE.DoubleSide }), MAX_TRAFFIC);
     const colour = new THREE.Color().setScalar(0.4);
     for (const m of [this.cars, this.trucks, this.tails, this.blinks]) {
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;
       this.group.add(m);
     }
