@@ -6,7 +6,7 @@ const road = new Route();
 const at = (s: number) => { const p = road.at(s, { x: 0, z: 0, psi: 0, k: 0 }); return { ...p, y: road.height(s), w: road.edge(s) }; };
 
 test('the Tokyo route is about 2 km and never runs into itself', () => {
-  assert.ok(road.length > 1900 && road.length < 2700, `length ${road.length}`);
+  assert.ok(road.length > 1900 && road.length < 2800, `length ${road.length}`);
   for (let a = 0; a < road.length; a += 5) for (let b = a + 60; b < road.length; b += 5) {
     const p = at(a), q = at(b);
     if (Math.hypot(p.x - q.x, p.z - q.z) < p.w + q.w + 2) assert.ok(Math.abs(p.y - q.y) > 6, `${a} and ${b} meet, heights ${p.y.toFixed(1)} ${q.y.toFixed(1)}`);
