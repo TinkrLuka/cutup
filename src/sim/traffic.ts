@@ -187,6 +187,12 @@ export class Traffic {
       const lane = truck ? 3 + Math.floor(r.next() * 2) : Math.min(LANES - 1, Math.floor(r.next() * (kind === SPEEDER ? 4 : LANES)));
       const mask = this.lanesTaken(s, ABREAST_GAP + 2, i);
       if (mask & (1 << lane) || this.bits(mask) >= this.abreast) continue;
+      let rushed = false; // never appear in front of someone who could not stop
+      for (let j = 0; j < MAX_TRAFFIC; j++) {
+        const back = s - this.s[j];
+        if (j !== i && this.live[j] && back > 0 && back < 90 && (this.lane[j] === lane || this.goal[j] === lane) && back < 24 + Math.max(0, this.speed[j] - style.slow) * 3) { rushed = true; break; }
+      }
+      if (rushed) continue;
       const big = !truck && r.next() < 0.14;
       this.halfLen[i] = truck ? r.range(4.1, 5) : big ? r.range(3, 4.2) : r.range(2.1, 2.5);
       this.halfWid[i] = truck ? 1.22 : big ? 1.08 : r.range(0.88, 0.97);
