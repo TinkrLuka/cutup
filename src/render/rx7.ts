@@ -62,36 +62,93 @@ function simpleCabin(mats: Record<string, THREE.Material>): THREE.Material {
   return m;
 }
 
-/** The same car with everything of one material joined together. */
-function whole(car: THREE.Object3D, into: THREE.Object3D, cabin: THREE.Material | null = null): THREE.Group {
-  into.updateMatrixWorld(true);
-  const back = into.matrixWorld.clone().invert(), sets = new Map<THREE.Material, { list: THREE.BufferGeometry[]; like: THREE.Mesh }>();
-  car.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const g = new THREE.BufferGeometry(), from = o.geometry as THREE.BufferGeometry;
-    for (const n of ['position', 'normal', 'uv', '_ao']) g.setAttribute(n, from.getAttribute(n).clone());
-    g.setIndex(from.index!.clone());
-    g.applyMatrix4(back.clone().multiply(o.matrixWorld));
-    let m = o.material as THREE.Material;
-    if (cabin) {
-      let inside = false;
+/**
+ * Draws the car as one mesh per material instead of about a hundred small ones: a third less work for the
+ * processor in every frame. The small ones still exist, bend, and are copied in when their shape changes.
+ * Only what breaks or falls off is drawn by itself.
+ */
+class Joined {
+  private place = new Map<THREE.Mesh, { into: THREE.Mesh; at: number }>();
+  private hidden: THREE.Mesh[] = [];
+  private changed = new Set<THREE.Mesh>();
+  private alone = new Set<THREE.Mesh>();
+  private body: THREE.Object3D;
+  private m = new THREE.Matrix4(); private n = new THREE.Matrix3(); private v = new THREE.Vector3();
+
+  constructor(car: THREE.Object3D, body: THREE.Object3D, cabin: THREE.Material | null) {
+    this.body = body;
+    body.updateMatrixWorld(true);
+    const sets = new Map<THREE.Material, { list: THREE.BufferGeometry[]; from: THREE.Mesh[] }>();
+    car.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      this.hidden.push(o);
+      let m = o.material as THREE.Material, inside = false;
       for (let p: THREE.Object3D | null = o; p && p !== car; p = p.parent) if (p.name === 'interior' || p.name === 'steering') inside = true;
-      const c = (m as THREE.MeshStandardMaterial).color;
-      if (inside && m.transparent) return; // stitching and logos, too small to see on a phone
-      if (inside) m = cabin;
-      const n = g.getAttribute('position').count, tone = new Float32Array(n * 3);
-      if (inside) { for (let i = 0; i < n; i++) tone.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(tone, 3)); }
+      if (cabin && inside && m.transparent) return; // stitching and logos, too small to see on a phone
+      const g = new THREE.BufferGeometry(), from = o.geometry as THREE.BufferGeometry;
+      for (const k of ['position', 'normal', 'uv', '_ao']) g.setAttribute(k, from.getAttribute(k).clone());
+      g.setIndex(from.index!.clone());
+      if (cabin && inside) {
+        const c = (m as THREE.MeshStandardMaterial).color, tone = new Float32Array(g.getAttribute('position').count * 3);
+        for (let i = 0; i < tone.length; i += 3) tone.set([c.r, c.g, c.b], i);
+        g.setAttribute('color', new THREE.BufferAttribute(tone, 3));
+        m = cabin;
+      }
+      const s = sets.get(m);
+      if (s) { s.list.push(g); s.from.push(o); } else sets.set(m, { list: [g], from: [o] });
+    });
+    for (const [m, s] of sets) {
+      const mesh = new THREE.Mesh(mergeGeometries(s.list)!, m), like = s.from[0];
+      mesh.castShadow = like.castShadow; mesh.receiveShadow = like.receiveShadow; mesh.renderOrder = like.renderOrder;
+      mesh.frustumCulled = false;
+      body.add(mesh);
+      let at = 0;
+      s.from.forEach((o, i) => { this.place.set(o, { into: mesh, at }); at += s.list[i].getAttribute('position').count; });
+      for (const o of s.from) this.shape(o);
     }
-    const s = sets.get(m);
-    if (s) s.list.push(g); else sets.set(m, { list: [g], like: o });
-  });
-  const group = new THREE.Group();
-  for (const [m, s] of sets) {
-    const mesh = new THREE.Mesh(mergeGeometries(s.list)!, m);
-    mesh.castShadow = s.like.castShadow; mesh.receiveShadow = s.like.receiveShadow; mesh.renderOrder = s.like.renderOrder;
-    group.add(mesh);
+    this.apart(false);
   }
-  return group;
+
+  /** Draw every small piece by itself. Used once while loading, so none is new to the graphics chip later. */
+  apart(on: boolean): void { for (const o of this.hidden) o.layers.mask = on || this.alone.has(o) ? 1 : 0; }
+
+  /** Copy one piece in as it is now. */
+  shape(o: THREE.Mesh): void {
+    const to = this.place.get(o);
+    if (!to || this.alone.has(o)) return;
+    o.updateWorldMatrix(true, false);
+    this.m.copy(this.body.matrixWorld).invert().multiply(o.matrixWorld);
+    this.n.getNormalMatrix(this.m);
+    const p = o.geometry.getAttribute('position'), q = o.geometry.getAttribute('normal');
+    const P = to.into.geometry.getAttribute('position') as THREE.BufferAttribute, Q = to.into.geometry.getAttribute('normal') as THREE.BufferAttribute;
+    for (let i = 0, k = to.at * 3; i < p.count; i++, k += 3) {
+      this.v.fromBufferAttribute(p, i).applyMatrix4(this.m).toArray(P.array, k);
+      this.v.fromBufferAttribute(q, i).applyMatrix3(this.n).normalize().toArray(Q.array, k);
+    }
+    this.send(P, to.at, p.count); this.send(Q, to.at, p.count);
+  }
+  private send(a: THREE.BufferAttribute, at: number, count: number): void { a.addUpdateRange(at * 3, count * 3); a.needsUpdate = true; }
+
+  moved(object: THREE.Object3D, gone: boolean): void {
+    object.traverse((x) => {
+      const o = x as THREE.Mesh, to = this.place.get(o);
+      if (!to || this.alone.has(o)) return;
+      this.changed.add(o);
+      if (!gone) { this.shape(o); return; }
+      // take it out of the joined mesh: all its corners in one point draw nothing
+      const P = to.into.geometry.getAttribute('position') as THREE.BufferAttribute, n = o.geometry.getAttribute('position').count;
+      (P.array as Float32Array).fill(0, to.at * 3, (to.at + n) * 3);
+      this.send(P, to.at, n);
+      this.alone.add(o);
+      o.layers.mask = 1;
+    });
+  }
+
+  restore(): void {
+    this.alone.clear();
+    for (const o of this.changed) { o.layers.mask = 0; this.shape(o); }
+    this.changed.clear();
+  }
 }
 
 /** Sort the loaded model into the pieces the game moves: body, turning wheels, damage parts. */
@@ -159,17 +216,10 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   body.add(car);
 
   const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false });
-  // An undamaged car is drawn as one piece per material: a quarter of the work for the processor.
-  // The first hit swaps in the separate parts, which can bend and fall off.
-  const intact = whole(car, body, PHONE ? simpleCabin(mats) : null);
-  body.add(intact);
-  if (PHONE) {
-    // the simple cabin stays when the car is hurt, so the many small interior pieces are never drawn
-    const cabin = intact.children.find((o) => (o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).name === 'cabin');
-    if (cabin) { body.add(cabin); get('interior').visible = get('steering').visible = false; }
-  }
-  car.visible = false;
-  damage.onTouched = (hurt) => { car.visible = hurt; intact.visible = !hurt; };
+  const joined = new Joined(car, body, PHONE ? simpleCabin(mats) : null);
+  damage.onShape = (mesh) => joined.shape(mesh);
+  damage.onMoved = (object, gone) => joined.moved(object, gone);
+  damage.onTouched = (hurt) => { if (!hurt) joined.restore(); };
   // hood camera: the driver's view starts at the windshield, so nothing behind it is drawn
   const inside = ['windshield', 'interior', 'steering'].map(get);
   let shown = true;
@@ -177,5 +227,5 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     get visible() { return shown; },
     set visible(on: boolean) { shown = on; for (const o of inside) o.visible = on; },
   };
-  return { root, body, cabin, wheels, spinners, struts, turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.9, 16], damage };
+  return { root, body, cabin, wheels, spinners, struts, apart: (on) => joined.apart(on), turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.9, 16], damage };
 }

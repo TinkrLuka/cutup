@@ -34,6 +34,8 @@ export interface CarModel {
   cabin: { visible: boolean };
   wheels: THREE.Group[];
   spinners: THREE.Group[];
+  /** draw every small piece by itself, for warming up */
+  apart?: (on: boolean) => void;
   /** hang down when the car is in the air */
   struts?: THREE.Group[];
   /** wheel i turns this many radians per 60th of a second: spokes blur when fast */

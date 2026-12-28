@@ -80,6 +80,10 @@ export class DamageModel {
   onDetach: (object: THREE.Object3D, push: THREE.Vector3) => void = () => {};
   /** first hit since new, or back to new */
   onTouched: (hurt: boolean) => void = () => {};
+  /** this mesh has a new shape */
+  onShape: (mesh: THREE.Mesh) => void = () => {};
+  /** this object hangs crooked now, or (gone) is about to be drawn or to move on its own */
+  onMoved: (object: THREE.Object3D, gone: boolean) => void = () => {};
   private touched = false;
   /** worst bend so far at each end, 0..1 */
   front = 0; rear = 0;
@@ -239,7 +243,7 @@ export class DamageModel {
         if (more < 0.3) continue;
         const was = g.state;
         g.state = g.look.hit(g.stress, x, y, z, dx, dy, dz);
-        if (g.state > was) this.onShatter(g.centre, 0, g);
+        if (g.state > was) { for (const s of g.skins) if (s.glass) this.onMoved(s.mesh, true); this.onShatter(g.centre, 0, g); }
         continue;
       }
       if (g.stress > BEND.glassBreak) {
@@ -257,8 +261,8 @@ export class DamageModel {
       if (part.gone) continue;
       part.stress += strength * reach(part.centre, part.size);
       const sag = Math.min(1, part.stress / (part.limit * BEND.partHold));
-      if (sag >= 1) { part.gone = true; this.onDetach(part.object, push); }
-      else if (sag > BEND.sagAt && /bumper/i.test(part.object.name)) part.object.rotation.z = (part.centre.x + x > 0 ? 1 : -1) * (sag - BEND.sagAt) * 0.16;
+      if (sag >= 1) { part.gone = true; this.onMoved(part.object, true); this.onDetach(part.object, push); }
+      else if (sag > BEND.sagAt && /bumper/i.test(part.object.name)) { part.object.rotation.z = (part.centre.x + x > 0 ? 1 : -1) * (sag - BEND.sagAt) * 0.16; this.onMoved(part.object, false); }
     }
     for (const w of this.wheels) {
       if (w.gone) continue;
@@ -412,6 +416,7 @@ export class DamageModel {
   private upload(s: Skin): void {
     s.mesh.geometry.getAttribute('position').needsUpdate = true;
     s.mesh.geometry.getAttribute('normal').needsUpdate = true;
+    this.onShape(s.mesh);
   }
 
   /** Back to new. */
