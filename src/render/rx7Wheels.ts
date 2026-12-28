@@ -106,7 +106,7 @@ export function wheelBlur(hub: THREE.Object3D): WheelLook {
   smear.roughness = 0.62;
   smear.color.setRGB(0.72, 0.73, 0.75);
   smear.transparent = true; smear.depthWrite = false; smear.side = THREE.DoubleSide;
-  smear.opacityNode = attribute<'float'>('aCover', 'float').mul(fade).mul(0.92);
+  smear.opacityNode = attribute<'float'>('aCover', 'float').mul(fade).mul(0.74);
   const disc = new THREE.Mesh(g, smear);
   disc.name = 'spoke blur';
   disc.renderOrder = 1;
