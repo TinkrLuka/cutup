@@ -1,0 +1,59 @@
+// Pictures and speed of the Tokyo map in a hidden Chrome. Needs `npx vite build` first.
+// node tools/tokyo.mjs shot 1390 1450,2,60 ...   car at metre, across, mph    node tools/tokyo.mjs drive   whole route, frame times
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+import { mkdirSync } from 'node:fs';
+const [mode = 'shot', ...rest] = process.argv.slice(2);
+mkdirSync('shots', { recursive: true });
+const port = 5700 + Math.floor(Math.random() * 90);
+const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal'] });
+const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: mode === 'shot' ? 1.5 : 2 });
+const log = [];
+page.on('console', (m) => { if (!['log', 'info'].includes(m.type())) log.push(`${m.type()}: ${m.text().slice(0, 500)}`); });
+page.on('pageerror', (e) => log.push(`pageerror: ${String(e.stack ?? e).slice(0, 700)}`));
+await page.goto(`http://127.0.0.1:${port}/?test&map=tokyo${mode === 'shot' ? '&scale=1.5' : ''}`);
+const t0 = Date.now();
+await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }).catch(() => {});
+console.log('ready in', Date.now() - t0, 'ms');
+await page.waitForTimeout(700);
+if (mode === 'shot') {
+  await page.addStyleTag({ content: '#hud, #help, #perf, #keys, .hud { display: none !important } body > *:not(canvas) { display: none !important }' });
+  for (const a of rest) {
+    const [s, d = 0, mph = 0, free = 0] = a.split(',').map(Number);
+    await page.evaluate(([s, d, mph]) => { const c = window.cutup; c.traffic.setEnabled(false, c.car); c.car.place(c.road, s, d, mph / 2.237); c.traffic.setEnabled(true, c.car); c.rig.snap(); }, [s, d, mph]);
+    await page.waitForTimeout(free ? free * 1000 : 260);
+    await page.screenshot({ path: `shots/t-${s}.png` });
+  }
+} else {
+  // follow the middle of the road with real steering, as fast as each bend allows
+  const top = Number(rest[0]) || 110;
+  await page.evaluate((top) => {
+    const c = window.cutup, p = { x: 0, z: 0, psi: 0, k: 0 }; c.probe.on = true; window.where = [];
+    c.car.place(c.road, 12, 0, 10);
+    window.pilot = () => {
+      const me = c.car.pose, v = c.car.speed;
+      let want = top / 2.237;
+      for (let a = 0; a < 90; a += 6) { const k = Math.abs(c.road.at(me.s + a, p).k); if (k > 0.002) want = Math.min(want, Math.sqrt(6 / k + 2 * 6 * a)); }
+      c.road.at(me.s + 6 + v * 0.35, p);
+      const err = Math.atan2(p.x - me.x, -(p.z - me.z)) - me.yaw, e = Math.atan2(Math.sin(err), Math.cos(err));
+      const q = c.input.controls; window.drive = { steer: Math.max(-1, Math.min(1, e * 3.2)), throttle: v < want ? 1 : 0, brake: v > want + 2 ? 0.7 : 0 };
+      Object.assign(q, window.drive);
+      if (c.probe.n) window.where[c.probe.n - 1] = me.s;
+    };
+    const poll = c.input.poll.bind(c.input); c.input.poll = () => { poll(); window.pilot(); };
+  }, top);
+  const until = Date.now() + 150000; let s = 0, was = 0;
+  while (Date.now() < until) { await page.waitForTimeout(1000); s = await page.evaluate(() => window.cutup.car.pose.s); if (s < was - 500) break; was = Math.max(was, s); }
+  const r = await page.evaluate(() => {
+    const { probe: p, road, quality } = window.cutup, n = p.n, dt = [...p.dt.slice(5, n)], w = window.where.slice(5, n), out = {};
+    const sum = (a) => { const b = [...a].sort((x, y) => x - y); return { frames: b.length, mean: +(b.reduce((x, y) => x + y, 0) / b.length).toFixed(2), p99: +b[Math.floor(b.length * 0.99)].toFixed(1), worst: +b[b.length - 1].toFixed(1), late: b.filter((x) => x > 20).length }; };
+    out.all = sum(dt); for (const k in road.parts) { const [a, b] = road.parts[k], some = dt.filter((_, i) => w[i] >= a && w[i] < b); if (some.length) out[k] = sum(some); }
+    out.cpu = sum(p.cpu.slice(5, n)); out.gpu = sum(p.gpu.slice(5, p.g)); out.sharpness = quality.scale; out.changes = quality.changes;
+    out.slowest = dt.map((d, i) => [Math.round(w[i]), +d.toFixed(0)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x.join('m ')).join(', ');
+    return out;
+  });
+  console.log('reached metre', Math.round(was)); for (const k in r) console.log(k, JSON.stringify(r[k]));
+}
+console.log(log.length ? [...new Set(log)].slice(0, 6).join('\n') : 'console clean');
+await browser.close(); await server.close?.(); process.exit(0);
