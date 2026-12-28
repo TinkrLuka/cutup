@@ -53,7 +53,7 @@ if (mode === 'cpu') {
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
   const parts = { 'physics, player': /^step$/, };
   const run = async (name, ms) => {
-    const n0 = await page.evaluate(() => { window.count = 0; const f = () => { window.count++; requestAnimationFrame(f); }; f(); return 0; });
+    const n0 = await page.evaluate(() => { window.count = 0; cancelAnimationFrame(window.counting); const f = () => { window.count++; window.counting = requestAnimationFrame(f); }; f(); return 0; });
     await cdp.send('Profiler.start'); await page.waitForTimeout(ms);
     const { profile } = await cdp.send('Profiler.stop'), frames = await page.evaluate(() => window.count);
     const by = new Map(profile.nodes.map((n) => [n.id, n])), up = new Map(); for (const n of profile.nodes) for (const c of n.children ?? []) up.set(c, n.id);
