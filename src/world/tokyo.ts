@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { caught, streetSize } from '../render/rx7Coat.ts';
 import { Fn, abs, renderOutput, float, screenCoordinate, step, uniform, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -26,12 +27,14 @@ export class Tokyo {
   /** what the paint of the player's car reflects, redrawn a side or two every frame */
   readonly cube = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   readonly city: City;
-  readonly lights: THREE.DirectionalLight[];
-  private route: Route;
+  /** the four nearest street lamps, standing where the real ones stand, and the headlamps of the car behind */
+  readonly lights: THREE.PointLight[];
+  private tail = { who: -1, power: 0 };
+  private route: Route; private shape: Shape;
   private sheet: SignSheet = signs();
   private wetRoad!: THREE.Mesh; private plainRoad!: THREE.Mesh;
   private faces = new THREE.CubeCamera(0.3, 900, this.cube);
-  private face = 0; private turn = false; private filled = false;
+  private way = new THREE.Vector3(); private face = 0; private turn = false; private filled = false;
   private on = new THREE.Vector3(); private up = new THREE.Vector3();
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
@@ -45,9 +48,9 @@ export class Tokyo {
   plain = false;
 
   constructor(route: Route, scene: THREE.Scene) {
-    this.route = route;
+    this.route = route; this.shape = new Shape(route);
     loadMaps();
-    this.lights = [0, 1].map(() => { const l = new THREE.DirectionalLight(0xffffff, 0); scene.add(l, l.target); return l; });
+    this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
     this.city = buildCity(route, this.sheet);
     // near things first, so what they cover is never worked out
     this.city.group.children.forEach((o) => { o.renderOrder = -1; });
@@ -62,7 +65,7 @@ export class Tokyo {
     scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy).add(mix(vec3(0.036, 0.024, 0.019), vec3(0.012, 0.01, 0.011), smoothstep(0, 0.7, y)).mul(smoothstep(0.38, 0.8, cloud)).mul(smoothstep(-0.02, 0.1, y)));
   }
   /** world position of a place on the road */
-  spot(p: number[]): number[] { return new Shape(this.route).world(p[0], p[1], p[2]); }
+  spot(p: number[]): number[] { return this.shape.world(p[0], p[1], p[2]); }
   ready(): Promise<unknown> { return mapsReady(); }
 
   private keep(m: THREE.Mesh, order = 0): THREE.Mesh { m.renderOrder = order; this.group.add(m); return m; }
@@ -223,15 +226,23 @@ export class Tokyo {
       sizes[n++].set(traffic.halfLen[i], traffic.halfWid[i], traffic.height[i], 0.85);
     }
     night.count.value = n;
-    const base = Math.floor(view.s / LAMP.gap - 0.5);
-    for (let j = 0; j < 2; j++) {
-      const k = base + j, ds = (k + 0.5) * LAMP.gap - view.s, dd = -LAMP.reach - view.d, h = LAMP.high - 0.8, r2 = ds * ds + dd * dd + h * h;
-      const l = this.lights[(k % 2 + 2) % 2], c = lampOf(k), sn = Math.sin(me.psi), cs = Math.cos(me.psi), fade = 1 - Math.min(1, Math.abs(ds) / LAMP.gap);
-      l.color.setRGB(c[0], c[1], c[2]);
-      l.intensity = 2.3 * (LAMP.high ** 2 / r2) * Math.min(1, fade * 3);
-      l.position.set(sn * ds + cs * dd, h, -cs * ds + sn * dd); l.target.position.set(0, 0, 0);
-      l.updateMatrixWorld(); l.target.updateMatrixWorld();
+    streetSize.value.set(route.edge(view.s), LAMP.high);
+    // seen from the car, in its own flat road axes: along, across, up. World place from the same lamp numbers the road uses
+    const base = Math.floor(view.s / LAMP.gap - 0.5), shape = this.shape;
+    for (let j = -1; j < 3; j++) {
+      const k = base + j, l = this.lights[((k % 4) + 4) % 4], s = (k + 0.5) * LAMP.gap, ds = s - view.s, dd = -LAMP.reach - view.d, h = LAMP.high - 0.8, r = Math.hypot(ds, dd, h), up = h / r;
+      if (s < 0 || s > route.length) { l.intensity = 0; continue; }
+      const t = Math.min(1, Math.max(0, (up - 0.16) / 0.58)), beam = t * t * (3 - 2 * t) * (1.75 - up * 0.95), c = lampOf(k);
+      l.color.setRGB(c[0], c[1], c[2]); l.intensity = 2.3 * LAMP.high ** 2 * beam;
+      l.position.fromArray(shape.world(s, -LAMP.reach, LAMP.high)); l.updateMatrixWorld();
     }
+    // headlamps of whoever is closest behind light your tail
+    let who = -1, near = 26;
+    for (let i = 0; i < traffic.live.length; i++) { const gap = view.s - traffic.s[i] - traffic.halfLen[i]; if (traffic.live[i] && gap > 1.5 && gap < near && Math.abs(traffic.d[i] - view.d) < 4.5) { near = gap; who = i; } }
+    const f = this.tail, same = who === f.who;
+    f.power += ((same && who >= 0 ? 1 : 0) - f.power) * 0.08; if (!same && f.power < 0.03) f.who = who;
+    const l = this.lights[4];
+    if (f.who >= 0 && traffic.live[f.who]) { l.position.fromArray(shape.world(traffic.s[f.who] + traffic.halfLen[f.who], traffic.d[f.who], 0.7)); l.color.setRGB(1, 0.93, 0.82); l.intensity = 26 * f.power; l.updateMatrixWorld(); } else l.intensity = 0;
   }
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
@@ -248,6 +259,8 @@ export class Tokyo {
     if (this.turn || !this.filled) for (let i = 0; i < this.cubeFaces; i++) {
       if (this.face === 5) this.filled = true;
       this.face = (this.face + 1) % 6;
+      const look = faces.children[this.face].getWorldDirection(this.way), ax = Math.abs(look.x), ay = Math.abs(look.y), az = Math.abs(look.z), flip = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? -1 : 1;
+      (caught.array as THREE.Vector3[])[ax > ay && ax > az ? (look.x * flip > 0 ? 0 : 1) : ay > az ? (look.y > 0 ? 2 : 3) : look.z > 0 ? 4 : 5].copy(faces.position);
       this.cube.texture.mipmapsAutoUpdate = this.face === 5; // the soft copies once per round
       renderer.setRenderTarget(this.cube, this.face);
       renderer.render(scene, faces.children[this.face] as THREE.PerspectiveCamera);

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, lights, mix, output, positionWorld, smoothstep, vec3 } from 'three/tsl';
-import { coat, live, street } from './rx7Coat.ts';
+import { attribute, cameraPosition, cubeTexture, float, lights, materialColor, materialEmissive, materialMetalness, materialRoughness, mix, normalWorld, output, positionWorld, reflect, smoothstep, vec3 } from 'three/tsl';
+import { around, coat, live, street } from './rx7Coat.ts';
 
 // The look of the RX-7. Same surfaces and numbers as the model's own viewer
 // (~/Games/rx7-model/viewer/src/materials.ts), rebuilt for the game's WebGPU renderer.
@@ -75,30 +75,19 @@ function reflections(): THREE.DataTexture {
   return t;
 }
 
-/** Night: dark sky with brown city glow at the horizon, lit windows, and street lamps overhead. */
-function nightReflections(): THREE.DataTexture {
-  const W = 512, H = 256, data = new Uint16Array(W * H * 4), half = THREE.DataUtils.toHalfFloat;
-  const hash = (x: number, y: number): number => { const q = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return q - Math.floor(q); };
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const up = Math.PI / 2 - ((y + 0.5) / H) * Math.PI, az = (x / W) * Math.PI * 2;
-    let c = up > 0 ? [0.006 + 0.05 * Math.exp(-up * 6), 0.006 + 0.034 * Math.exp(-up * 6), 0.01 + 0.024 * Math.exp(-up * 6)] : [0.03, 0.026, 0.022];
-    const block = Math.floor(x / 14), roof = 0.05 + 0.3 * hash(block, 3) ** 2;
-    if (up > 0 && up < roof) { c = [0.012, 0.01, 0.01]; if (hash(Math.floor(x / 2), Math.floor(y / 2)) > 0.8) { const w = 0.5 + hash(x >> 1, 9); c = [w, w * 0.8, w * 0.58]; } }
-    for (const [a, e] of [[0.5, 0.95], [2.65, 0.95], [0.2, 0.42], [2.95, 0.42], [3.6, 0.6]]) { const d = Math.hypot((Math.atan2(Math.sin(az - a), Math.cos(az - a))) * Math.cos(e), up - e); if (d < 0.045) c = [30, 24, 17]; }
-    const o = (y * W + x) * 4;
-    for (let k = 0; k < 3; k++) data[o + k] = half(c[k]);
-    data[o + 3] = half(1);
-  }
-  const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
-  t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true;
-  return t;
-}
+/** Night: every part mirrors, and is softly lit by, what really stands around the car right now. */
+const nightAround = (): Node => {
+  const eye = positionWorld.sub(cameraPosition).normalize() as Node, n = normalWorld as Node, r = reflect(eye, n), cube = (d: Node, l: Node): Node => (cubeTexture(live.cube!, d) as Node).level(l).rgb;
+  const metal = materialMetalness as Node, tone = materialColor as Node, f0 = mix(vec3(0.04), tone, metal) as Node, edge = float(1).sub(n.dot(eye.negate()).clamp(0, 1)).pow(5) as Node, rough = materialRoughness as Node;
+  const open = attribute<'float'>('_ao', 'float').clamp(0, 1) as Node, shiny = f0.add(vec3(1).sub(f0).mul(edge).mul(float(1).sub(rough))), mirror = cube(around(r), rough.sqrt().mul(6)).min(25);
+  return mirror.mul(shiny).add(cube(n, float(6)).min(3).mul(tone).mul(float(1).sub(metal)).mul(0.9)).mul(open);
+};
 
 /** `sun`: the car is lit by the sun and by the sky it reflects. The game's flat sky light would light it twice. */
 export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[]): Promise<Record<string, Paint>> {
   const loader = new THREE.TextureLoader();
   const waiting: Promise<unknown>[] = [];
-  const env = live.cube ? nightReflections() : reflections();
+  const env = reflections();
   const lit = lights(Array.isArray(sun) ? sun : [sun]);
   const v = (a: number): THREE.Vector2 => new THREE.Vector2(a, a);
   const tex = (name: string, srgb = false, repeat = 1): THREE.Texture => {
@@ -113,8 +102,7 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   };
   const solid = (p: P): Paint => {
     const m = new THREE.MeshPhysicalNodeMaterial(p);
-    m.envMap = env;
-    m.envMapIntensity = SKY;
+    if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround()); else { m.envMap = env; m.envMapIntensity = SKY; }
     m.lightsNode = lit;
     m.aoNode = attribute<'float'>('_ao', 'float').clamp(0, 1); // baked shading, stored in the model
     return m;

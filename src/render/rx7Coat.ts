@@ -1,12 +1,15 @@
 import { PHONE } from '../device.ts';
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, int, min, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { HALF_WIDTH, LANE_WIDTH } from '../sim/road.ts';
 
 // The clear coat of the RX-7. A still picture of a sky cannot show that the car moves, so each glossy pixel
 // follows its mirrored ray by hand: into the clouds, the far hills, the barrier with its posts, or the road
 // with its lane lines, all at the place where the car really is. This replaces the standard clear coat, so
 // it costs about the same.
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
 
 /** Where the car is on the road, set every frame. */
 export const street = {
@@ -24,12 +27,23 @@ export const street = {
 };
 /** On the night map the paint mirrors a small live picture of everything around the car instead. */
 export const live: { cube: THREE.CubeTexture | null } = { cube: null };
+/** where the car was when each side of that picture was drawn, and the street around it: half width, lamp height */
+export const caught = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector3())) as N;
+export const streetSize = uniform(new THREE.Vector2(6.2, 9.2)) as N;
+
+/** Light coming back along ray `r` from the picture around the car. The picture is a few frames old, so the ray is
+ *  followed to the wall, road or lamp row it hits, and that spot is looked up: lights slide past instead of turning with the car. */
+export const around = (r: N): N => Fn(() => {
+  const across: N = vec2(street.ahead.y.negate(), street.ahead.x), side: N = r.x.mul(across.x).add(r.z.mul(across.y)), d: N = street.at.x.add(dot(positionWorld.xz.sub(street.car), across)), h: N = positionWorld.y.sub(street.floor);
+  const toWall: N = streetSize.x.sub(d.mul(side.sign())).max(0.3).div(side.abs().max(0.002)), toTop: N = r.y.greaterThan(0).select(streetSize.y.sub(h), h.max(0.1)).div(r.y.abs().max(0.002));
+  const hit: N = positionWorld.add(r.mul(min(min(toWall, toTop), 140)));
+  const a: N = r.abs(), k: N = a.x.greaterThan(a.y).and(a.x.greaterThan(a.z)).select(r.x.greaterThan(0).select(0, 1), a.y.greaterThan(a.z).select(r.y.greaterThan(0).select(2, 3), r.z.greaterThan(0).select(4, 5)));
+  return hit.sub(caught.element(int(k)));
+})();
 /** how bright things that are only painted bright are: smoke, broken glass. 1 by day */
 export const daylight = uniform(1);
 const POSTS = 24, WALL = 0.86;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type N = any;
 
 const seenAtNight = (): N => Fn(() => {
   const nor: N = normalWorldGeometry, eye: N = positionWorld.sub(cameraPosition).normalize();
@@ -37,8 +51,8 @@ const seenAtNight = (): N => Fn(() => {
   const p: N = attribute('position', 'vec3').mul(38), id: N = p.floor(), jit: N = (k: number) => sin(dot(id, vec3(12.99 + k, 78.23 - k, 37.72 + k * 2))).mul(43758.5).fract();
   const q: N = p.fract().sub(0.5).sub(vec3(jit(0), jit(1), jit(2)).sub(0.5).mul(0.5)), big: N = jit(3).mul(0.2).add(0.06);
   const drop: N = smoothstep(big, big.mul(0.6), q.length()).mul(smoothstep(0.42, 0.5, jit(4))).mul(smoothstep(16, 6, positionWorld.sub(cameraPosition).length()));
-  const n0: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), n: N = n0.add(q.mul(drop).mul(3.4)).normalize(), r: N = reflect(eye, n);
-  const sharp: N = (cubeTexture(live.cube!, r) as N).level(float(0.4)).rgb.min(40), wide: N = (cubeTexture(live.cube!, r) as N).level(float(3.6)).rgb.min(12);
+  const n0: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), n: N = n0.add(q.mul(drop).mul(3.4)).normalize(), r: N = reflect(eye, n), way: N = around(r).toVar();
+  const sharp: N = (cubeTexture(live.cube!, way) as N).level(float(0.4)).rgb.min(40), wide: N = (cubeTexture(live.cube!, way) as N).level(float(3.6)).rgb.min(12);
   const c: N = sharp.mul(0.8).add(wide.mul(0.45));
   return vec4(c, float(1).sub(dot(n, eye.negate()).clamp(0, 1)).pow(5));
 })();
