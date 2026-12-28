@@ -34,7 +34,7 @@ export class Tokyo {
   private sheet: SignSheet = signs();
   private wetRoad!: THREE.Mesh; private plainRoad!: THREE.Mesh;
   private faces = new THREE.CubeCamera(0.3, 900, this.cube);
-  private way = new THREE.Vector3(); private face = 0; private turn = false; private filled = false;
+  private way = new THREE.Vector3(); private seenFrom = new THREE.Vector3(); private face = 0; private turn = false; private filled = false;
   private on = new THREE.Vector3(); private up = new THREE.Vector3();
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
@@ -258,7 +258,8 @@ export class Tokyo {
     this.wetRoad.visible = false; this.plainRoad.visible = true;
     const was = renderer.getRenderTarget();
     this.turn = !this.turn; // one side every other picture: twelve pictures for a full round
-    if (this.turn || !this.filled) for (let i = 0; i < this.cubeFaces; i++) {
+    const jumped = !this.filled || faces.position.distanceTo(this.seenFrom) > 12; this.seenFrom.copy(faces.position); // put somewhere else: all sides at once
+    if (this.turn || jumped) for (let i = 0; i < (jumped ? 6 : this.cubeFaces); i++) {
       if (this.face === 5) this.filled = true;
       this.face = (this.face + 1) % 6;
       const look = faces.children[this.face].getWorldDirection(this.way), ax = Math.abs(look.x), ay = Math.abs(look.y), az = Math.abs(look.z), flip = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? -1 : 1;
