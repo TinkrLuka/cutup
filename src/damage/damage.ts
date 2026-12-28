@@ -1,0 +1,447 @@
+import * as THREE from 'three/webgpu';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
+
+/**
+ * Damage kit. Works on any car model:
+ *
+ *   const damage = new DamageModel(carObject);
+ *   damage.hit(point, push, strength);   // car space: +x right, +y up, -z forward
+ *   damage.update(2);                    // each frame, up to 2 ms of bending work
+ *   damage.repair();
+ *
+ * It bends the real vertices of the model, so nothing has to be prepared by hand.
+ * Parts are found by name when the model has them (bumper, hood or bonnet, trunk,
+ * door, mirror, spoiler, wheel, glass, window, windshield, light). A one-piece
+ * body gets bumpers, a hood and separate windows cut out of it automatically.
+ */
+export interface DamageOptions {
+  /** wheel objects, if they are not named "wheel" */
+  wheels?: THREE.Object3D[];
+  /** longest edge allowed, metres. Smaller bends finer and costs more. 0 = leave the mesh alone */
+  maxEdge?: number;
+  /** cut bumpers, hood and windows out of one-piece bodies */
+  carve?: boolean;
+  /** upper limit of vertices to add detail to; denser models are used as they are */
+  maxVertices?: number;
+}
+
+interface Skin {
+  mesh: THREE.Mesh;
+  count: number;
+  /** resting positions in car space, and how far each has been pushed */
+  rest: Float32Array;
+  push: Float32Array;
+  normal0: Float32Array;
+  /** vertices that share one smooth normal */
+  group: Uint32Array;
+  groups: number;
+  sum: Float32Array;
+  index: Uint32Array | null;
+  inverse: THREE.Matrix4;
+  normalInverse: THREE.Matrix3;
+  box: THREE.Box3;
+  bent: boolean;
+  glass: boolean;
+}
+
+interface Pane { skin: Skin; stress: number; state: 0 | 1 | 2; centre: THREE.Vector3; clear: THREE.Material | THREE.Material[] }
+interface Part { object: THREE.Object3D; stress: number; limit: number; centre: THREE.Vector3; gone: boolean; home: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3; size: number }
+interface Wheel { object: THREE.Object3D; stress: number; centre: THREE.Vector3; gone: boolean; pos: THREE.Vector3; quat: THREE.Quaternion; home: THREE.Object3D }
+interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 }
+
+const GLASS = /glass|window|windshield|windscreen/i;
+const LOOSE: [RegExp, number][] = [[/bumper/i, 9], [/hood|bonnet/i, 15], [/trunk|boot|tailgate/i, 17], [/mirror/i, 5], [/spoiler|wing/i, 13], [/door/i, 24]];
+
+const smooth = (t: number): number => { const v = t < 0 ? 0 : t > 1 ? 1 : t; return v * v * (3 - 2 * v); };
+/** cheap repeatable bumps, -1..1 */
+const bump = (x: number, y: number, z: number): number => Math.sin(x * 7.1 + 1.3 * Math.sin(y * 5.3 + z * 3.1)) * Math.sin(z * 6.3 + 1.7 * Math.sin(x * 4.7 + y * 2.9)) + 0.4 * Math.sin(x * 17 + y * 13 + z * 19);
+
+let crackedGlass: THREE.Material | null = null;
+/** shared look for cracked glass, set by the renderer */
+export function setCrackedGlass(m: THREE.Material): void { crackedGlass = m; }
+
+export class DamageModel {
+  readonly root: THREE.Object3D;
+  /** glass gave way: pane middle in car space, and its rough area in m² */
+  onShatter: (centre: THREE.Vector3, area: number) => void = () => {};
+  /** a part or wheel came off. The object is still where it was; move it into the scene. */
+  onDetach: (object: THREE.Object3D, push: THREE.Vector3) => void = () => {};
+  /** worst bend so far at each end, 0..1 */
+  front = 0; rear = 0;
+  vertices = 0;
+  readonly panes: Pane[] = [];
+  readonly parts: Part[] = [];
+  readonly wheels: Wheel[] = [];
+  private skins: Skin[] = [];
+  private jobs: Job[] = [];
+  private bounds = new THREE.Box3();
+  private p = new THREE.Vector3();
+  private q = new THREE.Vector3();
+
+  constructor(root: THREE.Object3D, options: DamageOptions = {}) {
+    this.root = root;
+    const { maxEdge = 0.15, carve = true, maxVertices = 60000 } = options;
+    const wheelRoots = new Set<THREE.Object3D>(options.wheels ?? []);
+    if (!options.wheels) root.traverse((o) => { if (/wheel/i.test(o.name) && ![...wheelRoots].some((w) => isInside(o, w))) wheelRoots.add(o); });
+
+    root.updateMatrixWorld(true);
+    const toCar = root.matrixWorld.clone().invert();
+    let meshes: THREE.Mesh[] = [];
+    root.traverse((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && ![...wheelRoots].some((w) => isInside(o, w))) meshes.push(o); });
+    let total = 0;
+    for (const m of meshes) total += m.geometry.getAttribute('position').count;
+    for (const m of meshes) this.bounds.expandByObject(m);
+    this.bounds.applyMatrix4(toCar);
+
+    if (carve) {
+      const named = meshes.some((m) => LOOSE[0][0].test(m.name));
+      const extra: THREE.Mesh[] = [];
+      let biggest: THREE.Mesh | null = null;
+      for (const m of meshes) if (!isGlass(m) && (!biggest || size(m) > size(biggest))) biggest = m;
+      for (const m of meshes) {
+        if (Array.isArray(m.material)) continue;
+        if (maxEdge > 0 && total < maxVertices) refine(m, maxEdge);
+        if (isGlass(m)) extra.push(...split(m, toCar, paneOf));
+        else if (m === biggest && !named) extra.push(...split(m, toCar, this.partOf));
+      }
+      meshes = meshes.concat(extra).filter((m) => m.geometry.getAttribute('position').count > 0);
+    }
+
+    for (const m of meshes) {
+      const skin = this.skin(m, toCar);
+      this.skins.push(skin);
+      this.vertices += skin.count;
+      const centre = skin.box.getCenter(new THREE.Vector3());
+      if (skin.glass) this.panes.push({ skin, stress: 0, state: 0, centre, clear: m.material });
+      const rule = LOOSE.find(([r]) => r.test(m.name));
+      if (rule && !skin.glass) {
+        const d = skin.box.getSize(new THREE.Vector3());
+        this.parts.push({ object: m, stress: 0, limit: rule[1], centre, gone: false, home: m.parent!, pos: m.position.clone(), quat: m.quaternion.clone(), scale: m.scale.clone(), size: d.length() });
+      }
+    }
+    for (const w of wheelRoots) {
+      this.wheels.push({ object: w, stress: 0, centre: w.getWorldPosition(new THREE.Vector3()).applyMatrix4(toCar), gone: false, pos: w.position.clone(), quat: w.quaternion.clone(), home: w.parent! });
+    }
+  }
+
+  /** which panel of a one-piece body a small face belongs to */
+  private partOf = (c: THREE.Vector3, n: THREE.Vector3): string => {
+    const b = this.bounds;
+    const len = b.max.z - b.min.z, tall = b.max.y - b.min.y;
+    const f = (c.z - b.min.z) / len, h = (c.y - b.min.y) / tall;
+    if (f < 0.075 && h < 0.42) return 'bumper front';
+    if (f > 0.93 && h < 0.42) return 'bumper rear';
+    if (f > 0.05 && f < 0.29 && n.y > 0.75 && Math.abs(c.x) < (b.max.x - b.min.x) * 0.41) return 'hood';
+    return '';
+  };
+
+  private skin(mesh: THREE.Mesh, toCar: THREE.Matrix4): Skin {
+    mesh.updateMatrixWorld(true);
+    // own copy, so cars that share a model do not share dents
+    const g = (mesh.geometry = mesh.geometry.clone());
+    const pos = g.getAttribute('position');
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    const nor = g.getAttribute('normal');
+    const count = pos.count;
+    const local = toCar.clone().multiply(mesh.matrixWorld);
+    const nm = new THREE.Matrix3().getNormalMatrix(local);
+    const rest = new Float32Array(count * 3), normal0 = new Float32Array(count * 3);
+    const p = this.p;
+    const keys = new Map<string, number>();
+    const group = new Uint32Array(count);
+    const box = new THREE.Box3();
+    for (let i = 0; i < count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(local);
+      box.expandByPoint(p);
+      p.toArray(rest, i * 3);
+      let key = `${Math.round(p.x * 2000)},${Math.round(p.y * 2000)},${Math.round(p.z * 2000)}`;
+      p.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+      p.toArray(normal0, i * 3);
+      key += `|${Math.round(p.x * 6)},${Math.round(p.y * 6)},${Math.round(p.z * 6)}`;
+      let id = keys.get(key);
+      if (id === undefined) keys.set(key, (id = keys.size));
+      group[i] = id;
+    }
+    // plain float buffers we can write to, whatever the file format used
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, k) => pos.getComponent(Math.floor(k / 3), k % 3)), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, k) => nor.getComponent(Math.floor(k / 3), k % 3)), 3).setUsage(THREE.DynamicDrawUsage));
+    g.computeBoundingSphere();
+    if (g.boundingSphere) g.boundingSphere.radius += 0.6;
+    return {
+      mesh, count, rest, push: new Float32Array(count * 3), normal0, group, groups: keys.size, sum: new Float32Array(keys.size * 3),
+      index: g.index ? new Uint32Array(g.index.array) : null, inverse: local.clone().invert(), normalInverse: new THREE.Matrix3().getNormalMatrix(local.clone().invert()),
+      box, bent: false, glass: isGlass(mesh),
+    };
+  }
+
+  /**
+   * Bend the car. `strength` is the change of speed in m/s: 3 is a parking knock, 12 a bad
+   * crash, 25 a wreck. `spread` is how wide the contact was in metres.
+   */
+  hit(x: number, y: number, z: number, dx: number, dy: number, dz: number, strength: number, spread = 0.5): void {
+    if (strength < 0.8) return;
+    const b = this.bounds;
+    // contacts are found on simple boxes; bring the point onto the real shape
+    x = Math.max(b.min.x, Math.min(b.max.x, x));
+    y = Math.max(b.min.y + 0.1, Math.min(b.max.y, y));
+    z = Math.max(b.min.z, Math.min(b.max.z, z));
+    const depth = Math.min(0.62, 0.02 * strength + 0.0007 * strength * strength);
+    const radius = Math.min(1.5, 0.42 + strength * 0.022 + spread * 0.35);
+    if (this.jobs.length < 24) this.jobs.push({ x, y, z, dx, dy, dz, depth, radius, skin: 0, at: 0, phase: 0 });
+    const mid = (b.min.z + b.max.z) / 2;
+    if (z < mid) this.front = Math.min(1, this.front + depth); else this.rear = Math.min(1, this.rear + depth);
+
+    const reach = (c: THREE.Vector3, size: number): number => {
+      const d = Math.hypot(c.x - x, c.y - y, c.z - z);
+      return Math.max(0, 1 - Math.max(0, d - size * 0.35) / (radius + 0.75));
+    };
+    for (const g of this.panes) {
+      if (g.state === 2) continue;
+      g.stress += strength * reach(g.centre, 0.8);
+      if (g.stress > 9) {
+        g.state = 2;
+        g.skin.mesh.visible = false;
+        const s = g.skin.box.getSize(this.q);
+        this.onShatter(g.centre, Math.min(2.5, Math.max(s.x * s.y, s.z * s.y, s.x * s.z) * 0.8));
+      } else if (g.stress > 3.5 && g.state === 0) {
+        g.state = 1;
+        if (crackedGlass) g.skin.mesh.material = crackedGlass;
+      }
+    }
+    const push = this.q.set(dx, dy, dz);
+    for (const part of this.parts) {
+      if (part.gone) continue;
+      part.stress += strength * reach(part.centre, part.size);
+      const sag = Math.min(1, part.stress / part.limit);
+      if (sag >= 1) { part.gone = true; this.onDetach(part.object, push); }
+      else if (sag > 0.45 && /bumper/i.test(part.object.name)) part.object.rotation.z = (part.centre.x + x > 0 ? 1 : -1) * (sag - 0.45) * 0.16;
+    }
+    for (const w of this.wheels) {
+      if (w.gone) continue;
+      const near = reach(w.centre, 0.7);
+      if (near < 0.45) continue;
+      w.stress += strength * near;
+      if (w.stress > 21) { w.gone = true; this.onDetach(w.object, push); continue; }
+      const bend = Math.min(0.32, Math.max(0, w.stress - 4) * 0.02);
+      w.object.position.set(w.pos.x + dx * bend * 0.35, w.pos.y, w.pos.z + dz * bend * 0.5);
+      // camber stays put while the wheel keeps steering and rolling
+      w.object.rotation.z = Math.sign(w.centre.x) * bend;
+    }
+  }
+
+  get busy(): boolean { return this.jobs.length > 0; }
+
+  /** Do pending bending work for about `budget` ms. Big models spread over several frames. */
+  update(budget = 2): void {
+    if (!this.jobs.length) return;
+    const end = performance.now() + budget;
+    while (this.jobs.length) {
+      const job = this.jobs[0];
+      if (job.phase === 0) {
+        while (job.skin < this.skins.length) {
+          const s = this.skins[job.skin];
+          if (job.at === 0 && !this.near(s, job)) { job.skin++; continue; }
+          const to = Math.min(s.count, job.at + 4000);
+          this.bend(s, job, job.at, to);
+          job.at = to;
+          if (to >= s.count) { job.skin++; job.at = 0; }
+          if (performance.now() > end) return;
+        }
+        this.jobs.shift();
+        // several hits often arrive together: rebuild shading once, after the last
+        if (this.jobs.length) continue;
+        this.jobs.push({ ...job, skin: 0, at: 0, phase: 1 });
+      } else {
+        while (job.skin < this.skins.length) {
+          const s = this.skins[job.skin++];
+          if (s.bent) { this.shade(s); s.bent = false; }
+          if (performance.now() > end && job.skin < this.skins.length) return;
+        }
+        this.jobs.shift();
+      }
+    }
+  }
+
+  private near(s: Skin, j: Job): boolean {
+    return j.x > s.box.min.x - j.radius && j.x < s.box.max.x + j.radius && j.y > s.box.min.y - j.radius && j.y < s.box.max.y + j.radius && j.z > s.box.min.z - j.radius && j.z < s.box.max.z + j.radius;
+  }
+
+  private bend(s: Skin, j: Job, from: number, to: number): void {
+    const { rest, push } = s;
+    const b = this.bounds;
+    const len = b.max.z - b.min.z, tall = b.max.y - b.min.y;
+    const { x, y, z, dx, dy, dz, depth, radius } = j;
+    const zoneZ = (b.min.z + b.max.z) / 2 + len * 0.03;
+    for (let i = from; i < to; i++) {
+      const k = i * 3;
+      const rx = rest[k], ry = rest[k + 1], rz = rest[k + 2];
+      const ex = rx + push[k] - x, ey = ry + push[k + 1] - y, ez = rz + push[k + 2] - z;
+      const into = ex * dx + ey * dy + ez * dz; // how far behind the struck surface
+      const lx = ex - dx * into, ly = ey - dy * into, lz = ez - dz * into;
+      const side = Math.sqrt(lx * lx + ly * ly + lz * lz);
+      if (side >= radius || into > radius * 1.6) continue;
+      const w = smooth(1 - side / radius) * smooth(1 - Math.max(0, into) / (radius * 1.6));
+      // the passenger cell is much stiffer than the ends
+      const cell = 1 - 0.62 * smooth(1.35 - Math.abs(rz - zoneZ) / (len * 0.2)) * (0.6 + 0.4 * smooth((ry - b.min.y) / (tall * 0.6)));
+      const n = bump(rx, ry, rz);
+      let move = depth * w * cell * (0.8 + 0.3 * n);
+      // surfaces that stick out are reached first and pushed furthest
+      move = Math.max(0, move - Math.max(0, into) * 0.18);
+      if (move < 0.0008) continue;
+      const fold = move * 0.42; // metal buckles sideways in waves
+      const px = push[k] + dx * move + fold * bump(rz + 3, rx, ry) * 0.55 * (1 - Math.abs(dx));
+      const py = push[k + 1] + dy * move + fold * (0.35 + Math.sin(into * 16 + rx * 3)) * 0.6 * (1 - Math.abs(dy));
+      const pz = push[k + 2] + dz * move + fold * bump(ry, rz + 5, rx) * 0.45 * (1 - Math.abs(dz));
+      const limit = 0.12 + 0.6 * cell;
+      const size = Math.sqrt(px * px + py * py + pz * pz);
+      const f = size > limit ? limit / size : 1;
+      push[k] = px * f; push[k + 1] = Math.max(py * f, 0.06 - ry); push[k + 2] = pz * f;
+      s.bent = true;
+    }
+  }
+
+  /** Write bent positions to the model and rebuild normals where metal moved. */
+  private shade(s: Skin): void {
+    const g = s.mesh.geometry;
+    const pos = g.getAttribute('position') as THREE.BufferAttribute;
+    const nor = g.getAttribute('normal') as THREE.BufferAttribute;
+    const P = pos.array as Float32Array, N = nor.array as Float32Array;
+    const { rest, push, sum, group, index, count } = s;
+    sum.fill(0);
+    const faces = index ? index.length : count;
+    for (let f = 0; f < faces; f += 3) {
+      const a = index ? index[f] : f, b = index ? index[f + 1] : f + 1, c = index ? index[f + 2] : f + 2;
+      const A = a * 3, B = b * 3, C = c * 3;
+      const ax = rest[A] + push[A], ay = rest[A + 1] + push[A + 1], az = rest[A + 2] + push[A + 2];
+      const ux = rest[B] + push[B] - ax, uy = rest[B + 1] + push[B + 1] - ay, uz = rest[B + 2] + push[B + 2] - az;
+      const vx = rest[C] + push[C] - ax, vy = rest[C + 1] + push[C + 1] - ay, vz = rest[C + 2] + push[C + 2] - az;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (let k = 0; k < 3; k++) {
+        const o = group[k === 0 ? a : k === 1 ? b : c] * 3;
+        sum[o] += nx; sum[o + 1] += ny; sum[o + 2] += nz;
+      }
+    }
+    const m = s.inverse.elements, t = s.normalInverse.elements;
+    for (let i = 0; i < count; i++) {
+      const k = i * 3, o = group[i] * 3;
+      const x = rest[k] + push[k], y = rest[k + 1] + push[k + 1], z = rest[k + 2] + push[k + 2];
+      P[k] = m[0] * x + m[4] * y + m[8] * z + m[12];
+      P[k + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+      P[k + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+      let nx = s.normal0[k], ny = s.normal0[k + 1], nz = s.normal0[k + 2];
+      const moved = Math.abs(push[k]) + Math.abs(push[k + 1]) + Math.abs(push[k + 2]);
+      if (moved > 0.0015) {
+        const l = Math.hypot(sum[o], sum[o + 1], sum[o + 2]);
+        if (l > 1e-12) {
+          const e = Math.min(1, moved / 0.02) / l;
+          const r = 1 - Math.min(1, moved / 0.02);
+          nx = nx * r + sum[o] * e; ny = ny * r + sum[o + 1] * e; nz = nz * r + sum[o + 2] * e;
+        }
+      }
+      const wx = t[0] * nx + t[3] * ny + t[6] * nz, wy = t[1] * nx + t[4] * ny + t[7] * nz, wz = t[2] * nx + t[5] * ny + t[8] * nz;
+      const l = Math.hypot(wx, wy, wz) || 1;
+      N[k] = wx / l; N[k + 1] = wy / l; N[k + 2] = wz / l;
+    }
+    pos.needsUpdate = nor.needsUpdate = true;
+  }
+
+  /** Back to new. */
+  repair(): void {
+    this.jobs.length = 0;
+    this.front = this.rear = 0;
+    for (const s of this.skins) {
+      if (!s.push.some((v) => v !== 0)) continue;
+      s.push.fill(0);
+      this.shade(s);
+      s.bent = false;
+    }
+    for (const p of this.panes) { p.stress = 0; p.state = 0; p.skin.mesh.visible = true; p.skin.mesh.material = p.clear; }
+    for (const p of this.parts) {
+      p.stress = 0; p.gone = false;
+      if (p.object.parent !== p.home) p.home.add(p.object);
+      p.object.position.copy(p.pos); p.object.quaternion.copy(p.quat); p.object.scale.copy(p.scale);
+      p.object.visible = true;
+    }
+    for (const w of this.wheels) {
+      w.stress = 0; w.gone = false;
+      if (w.object.parent !== w.home) w.home.add(w.object);
+      w.object.position.copy(w.pos); w.object.quaternion.copy(w.quat);
+      w.object.visible = true;
+    }
+  }
+
+  /** How far the furthest vertex has moved, metres. */
+  get deepest(): number {
+    let d = 0;
+    for (const s of this.skins) for (let i = 0; i < s.push.length; i += 3) d = Math.max(d, Math.hypot(s.push[i], s.push[i + 1], s.push[i + 2]));
+    return d;
+  }
+}
+
+function isInside(o: THREE.Object3D, parent: THREE.Object3D): boolean {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === parent) return true;
+  return false;
+}
+function isGlass(m: THREE.Mesh): boolean {
+  if (m.userData.solid) return false; // the closed lid of a cabin block, not a window
+  const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+  return GLASS.test(m.name) || GLASS.test(mat?.name ?? '');
+}
+function size(m: THREE.Mesh): number {
+  m.geometry.computeBoundingBox();
+  const b = m.geometry.boundingBox!;
+  return (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
+}
+/** Add vertices to big flat areas so there is something to bend. */
+function refine(m: THREE.Mesh, maxEdge: number): void {
+  const s = m.getWorldScale(new THREE.Vector3());
+  m.geometry = new TessellateModifier(maxEdge / Math.max(s.x, s.y, s.z), 6).modify(m.geometry);
+}
+/** windows of a one-piece cabin, by the way each face looks */
+const paneOf = (c: THREE.Vector3, n: THREE.Vector3): string =>
+  n.y > 0.9 || n.y < -0.5 ? 'cabin top' : Math.abs(n.x) > 0.75 ? (n.x > 0 ? 'glass right' : 'glass left') + (c.z < 0.2 ? ' a' : ' b') : n.z < 0 ? 'windshield' : 'glass rear';
+
+/** Move the faces of a mesh into new meshes by name. Faces named '' stay. Returns the new meshes. */
+function split(mesh: THREE.Mesh, toCar: THREE.Matrix4, nameOf: (centre: THREE.Vector3, normal: THREE.Vector3) => string): THREE.Mesh[] {
+  const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+  mesh.updateMatrixWorld(true);
+  const m = toCar.clone().multiply(mesh.matrixWorld);
+  const pos = g.getAttribute('position');
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), e = new THREE.Vector3();
+  const lists = new Map<string, number[]>();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i).applyMatrix4(m); b.fromBufferAttribute(pos, i + 1).applyMatrix4(m); c.fromBufferAttribute(pos, i + 2).applyMatrix4(m);
+    n.subVectors(b, a).cross(e.subVectors(c, a)).normalize();
+    const name = nameOf(a.add(b).add(c).divideScalar(3), n);
+    let l = lists.get(name);
+    if (!l) lists.set(name, (l = []));
+    l.push(i);
+  }
+  const take = (list: number[]): THREE.BufferGeometry => {
+    const out = new THREE.BufferGeometry();
+    for (const key of Object.keys(g.attributes)) {
+      const src = g.getAttribute(key);
+      const w = src.itemSize;
+      const arr = new Float32Array(list.length * 3 * w);
+      let o = 0;
+      for (const i of list) for (let v = i; v < i + 3; v++) for (let k = 0; k < w; k++) arr[o++] = src.getComponent(v, k);
+      out.setAttribute(key, new THREE.BufferAttribute(arr, w));
+    }
+    return out;
+  };
+  const made: THREE.Mesh[] = [];
+  for (const [name, list] of lists) {
+    if (name === '') continue;
+    const part = new THREE.Mesh(take(list), mesh.material);
+    part.name = name;
+    if (name === 'cabin top') part.userData.solid = true;
+    part.position.copy(mesh.position); part.quaternion.copy(mesh.quaternion); part.scale.copy(mesh.scale);
+    part.castShadow = mesh.castShadow; part.receiveShadow = mesh.receiveShadow;
+    mesh.parent!.add(part);
+    made.push(part);
+  }
+  const rest = lists.get('');
+  if (rest) mesh.geometry = take(rest);
+  else { mesh.geometry = new THREE.BufferGeometry(); mesh.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3)); mesh.visible = false; }
+  return made;
+}

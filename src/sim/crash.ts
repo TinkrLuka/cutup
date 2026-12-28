@@ -127,7 +127,7 @@ export class CrashWorld {
     if (this.count === 0) { this.ox = x; this.oz = z; this.wallAt.fill(-1e9); this.placeGround(); }
     Object.assign(this.shapes[slot], shape);
     const { halfWid: w, halfLen: l, height: h, truck } = shape;
-    const c = (this.cog[slot] = truck ? h * 0.36 : h * 0.37);
+    const c = (this.cog[slot] = truck ? h * 0.36 : h * 0.4);
     const r = 0.07;
     const set = (col: RAPIER.Collider, hw: number, y0: number, y1: number, hl: number, back: number): void => {
       col.setHalfExtents({ x: hw - r, y: (y1 - y0) / 2 - r, z: hl - r });
@@ -165,6 +165,19 @@ export class CrashWorld {
     this.a.x = x - this.ox; this.a.y = y; this.a.z = z - this.oz;
     this.bodies[slot].applyImpulseAtPoint(this.f, this.a, true);
     this.read(slot);
+  }
+
+  /** Big hits lift cars and start them rolling: extra upward speed and roll/pitch spin. */
+  kick(slot: number, up: number, roll: number, pitch: number): void {
+    const b = this.bodies[slot];
+    const v = b.linvel(this.a) as V;
+    v.y += up;
+    b.setLinvel(v, true);
+    const yaw = this.yaw(slot), s = Math.sin(yaw), c = Math.cos(yaw);
+    const w = b.angvel(this.b) as V;
+    // roll about the car's nose, pitch about its right side
+    w.x += s * roll + c * pitch; w.z += -c * roll + s * pitch;
+    b.setAngvel(w, true);
   }
 
   yaw(slot: number): number {
@@ -276,7 +289,7 @@ export class CrashWorld {
       let fa = -along * quarter * 28;
       const roll = N * (0.03 + 0.85 * this.brake[i]);
       fa = Math.max(-roll, Math.min(roll, fa));
-      const max = Math.sqrt(Math.max(0, (N * 0.95) ** 2 - fa * fa));
+      const max = Math.sqrt(Math.max(0, (N * 1.02) ** 2 - fa * fa));
       fs = Math.max(-max, Math.min(max, fs));
       this.f.x = rx * fs + bx * fa; this.f.y = N; this.f.z = rz * fs + bz * fa;
       this.t.x = p.x + ox; this.t.y = y; this.t.z = p.z + oz;
