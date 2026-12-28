@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Sound } from './audio/sound.ts';
+import { BUDGET, PHONE } from './device.ts';
+import { Touch } from './touch.ts';
 import { Hud } from './hud.ts';
 import { Input } from './input.ts';
 import { Panel } from './panel.ts';
@@ -23,7 +25,16 @@ import { Sim } from './sim/sim.ts';
 const query = new URLSearchParams(location.search);
 const MPH = 2.236936;
 
+/** What is happening while the first picture is not there yet. */
+const load = document.getElementById('load') as HTMLElement;
+const loadText = document.getElementById('load-text') as HTMLElement;
+const progress = (text: string, part: number): void => { loadText.textContent = text; load.style.setProperty('--part', part.toFixed(2)); };
+const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0)); // lets the text appear
+
 async function boot(): Promise<void> {
+  document.body.classList.toggle('phone', PHONE);
+  progress('Starting the crash physics', 0.03);
+  await breathe();
   const settings = new Settings();
   let preset: PresetId = 'grip';
 
@@ -33,6 +44,7 @@ async function boot(): Promise<void> {
   const { car, traffic, crash } = sim;
   sim.damage = settings.damage; sim.forgive = settings.forgive;
   traffic.density = settings.density;
+  traffic.limit = BUDGET.traffic; traffic.reach = BUDGET.trafficReach;
   car.place(road, 60, 0, 0);
 
   // ---- drawing
@@ -52,7 +64,7 @@ async function boot(): Promise<void> {
   const roadMesh = new RoadMesh(road);
   setCrackedGlass(crackedGlassMaterial());
   // The player drives the RX-7. The plain car only steps in if its file cannot be loaded.
-  const model: CarModel = await loadRx7(sun).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
+  const model: CarModel = await loadRx7(sun, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62)).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
   const effects = new Effects();
   const trafficMesh = new TrafficMesh();
   const skids = new Skids();
@@ -72,6 +84,7 @@ async function boot(): Promise<void> {
   const input = new Input();
   const sound = new Sound();
   const hud = new Hud();
+  if (PHONE) { input.touch = new Touch(); input.touch.onAction = (code) => act(code); }
   const sky = scene.children.find((o) => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight;
   const applyTune = (): void => {
     crash.retune();
@@ -101,6 +114,7 @@ async function boot(): Promise<void> {
     hud.setLive('car', SPECS[preset].name);
     hud.setLive('traffic', traffic.enabled ? `On, ${Math.round(settings.density * 100)}%` : 'Off');
     hud.setLive('sound', sound.muted ? 'Off' : 'On');
+    input.touch?.label('car', SPECS[preset].name); input.touch?.label('sound', sound.muted ? 'Sound off' : 'Sound on');
   };
   const act = (code: string): void => {
     switch (code) {
@@ -326,7 +340,7 @@ async function boot(): Promise<void> {
     if (model.glass) { model.glass.carry.set(car.vx, tumbling ? crash.vy[0] : 0, car.vz); model.glass.update(simDt); }
 
     // Sun follows the car in whole shadow pixels, so shadow edges do not crawl.
-    const texel = 68 / 2048;
+    const texel = BUDGET.shadowSize / BUDGET.shadow;
     const wx = Math.round((view.x + Math.sin(view.yaw) * 12) / texel) * texel - ox;
     const wz = Math.round((view.z - Math.cos(view.yaw) * 12) / texel) * texel - oz;
     sun.target.position.set(wx, 0, wz);
@@ -360,10 +374,10 @@ async function boot(): Promise<void> {
       events(now);
     }
     if (ran) input.consumed();
-    if (car.dead && !wrecked) { wrecked = true; hud.hold('Your car is wrecked. Press R for a new one'); }
+    if (car.dead && !wrecked) { wrecked = true; hud.hold(PHONE ? 'Your car is wrecked. Tap Reset for a new one' : 'Your car is wrecked. Press R for a new one'); }
     smoke(simDt);
-    model.damage.update(2);
-    trafficMesh.work(1.5);
+    model.damage.update(BUDGET.bend);
+    trafficMesh.work(BUDGET.work);
 
     sound.update(car, preset, settings.camera.volume, dt);
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
@@ -385,7 +399,11 @@ async function boot(): Promise<void> {
   applyTune();
   roadMesh.update(car.pose.s, ox, oz, 99);
   traffic.setEnabled(true, car);
+  progress('Preparing the graphics', 0.74);
+  await breathe();
   await renderer.compileAsync(scene, camera);
+  progress('Practice crash', 0.9);
+  await breathe();
   // every kind of thing that can appear in a crash is drawn once now, so nothing compiles mid-crash
   const cracked = crackedGlassMaterial();
   const sample = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), cracked);
@@ -408,7 +426,7 @@ async function boot(): Promise<void> {
   }
   // One full pretend crash behind the loading moment: cracked glass, loose parts, bent metal,
   // and the physics engine itself all get their slow first run here instead of on the road.
-  const trial = [model.damage, samples[0].damage, samples[13].damage];
+  const trial = [model.damage, samples[0].damage, samples[samples.length - 1].damage];
   for (const strength of [2.6, 30]) {
     for (const d of trial) {
       d.hit(0, 0.6, -2.3, 0, 0, 1, strength, 1);
@@ -440,6 +458,18 @@ async function boot(): Promise<void> {
     input.clear();
     sound.setPaused(document.hidden);
   });
+  progress('Ready', 1);
+  if (PHONE && !query.has('test')) {
+    // the tap that starts the game also switches the sound on
+    renderer.render(scene, camera);
+    const go = document.createElement('button');
+    go.textContent = 'Tap to drive';
+    loadText.textContent = innerHeight > innerWidth ? 'Turn your phone sideways for a wider view' : 'Drag left to steer, pedals on the right';
+    load.append(go);
+    await new Promise<void>((r) => go.addEventListener('click', () => { void sound.start(); r(); }, { once: true }));
+  }
+  load.classList.add('done');
+  setTimeout(() => load.remove(), 400);
   renderer.setAnimationLoop(frame);
 
   if (probe) {
@@ -449,6 +479,7 @@ async function boot(): Promise<void> {
 
 boot().catch((e) => {
   console.error(e);
+  load.remove();
   const p = document.createElement('p');
   p.textContent = 'This browser could not start the 3D view. Try desktop Chrome.';
   p.style.cssText = 'position:fixed;inset:45% 0 auto;text-align:center;font-size:18px';

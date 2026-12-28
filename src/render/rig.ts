@@ -107,6 +107,6 @@ export class Rig {
     }
     // a tall narrow screen would only show one lane: open the view until the road fits
     if (cam.aspect < 1.2) this.shown = (Math.atan(Math.max(Math.tan((this.fov * Math.PI) / 360), 0.5 / cam.aspect)) * 360) / Math.PI; else this.shown = this.fov;
-    if (Math.abs(cam.fov - this.fov) > 0.002) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
+    if (Math.abs(cam.fov - this.shown) > 0.002) { cam.fov = this.shown; cam.updateProjectionMatrix(); }
   }
 }

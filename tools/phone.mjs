@@ -1,0 +1,34 @@
+// Plays the built game as a phone: touch screen, small window, processor slowed 4 times. node tools/phone.mjs [upright] [gpu]
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+const upright = process.argv.includes('upright'), port = 5600 + Math.floor(Math.random() * 90);
+const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal'] });
+const ctx = await browser.newContext({ viewport: upright ? { width: 390, height: 750 } : { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+const page = await ctx.newPage(), log = [];
+page.on('console', (m) => { if (!['log', 'info'].includes(m.type())) log.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
+page.on('pageerror', (e) => log.push(`pageerror: ${String(e).slice(0, 300)}`));
+const cdp = await ctx.newCDPSession(page);
+await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+const name = upright ? 'p-up' : 'p-wide', shot = (n) => page.screenshot({ path: `shots/${name}-${n}.png` });
+const t0 = Date.now();
+await page.goto(`http://127.0.0.1:${port}/?phone&probe${process.argv.includes('gpu') ? '' : '&webgl'}`);
+const steps = []; let was = '';
+while (!(await page.$('#load button'))) { const t = await page.textContent('#load-text').catch(() => ''); if (t !== was) steps.push(`${Date.now() - t0}ms ${was = t}`); if (Date.now() - t0 > 60000) break; await page.waitForTimeout(40); }
+console.log(steps.filter((_, i) => i % 4 === 0 || i > steps.length - 5).join(' | '));
+console.log('ready to tap after', Date.now() - t0, 'ms with the processor slowed 4 times'); await shot('start');
+await page.tap('#load button'); await page.waitForTimeout(700); await shot('drive');
+await page.evaluate(() => { window.f = []; let l = 0; const w = (t) => { if (l) window.f.push(t - l); l = t; requestAnimationFrame(w); }; requestAnimationFrame(w); });
+const box = async (s) => { const b = await (await page.$(s)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const gas = await box('#t-gas'), hand = await box('#t-hand'), base = { x: upright ? 90 : 170, y: upright ? 600 : 280 };
+const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, id) => ({ ...p, id })) });
+const see = () => page.evaluate(() => { const { car, input, quality, backend, sound } = window.cutup; const c = input.controls; return `steer ${c.steer.toFixed(2)} gas ${c.throttle} brake ${c.brake} hand ${c.handbrake}, ${(car.speed * 2.237).toFixed(0)} mph, sharpness ${quality.scale}, ${backend}, sound ${sound.state}`; });
+await touch('touchStart', [gas]); await page.waitForTimeout(4000);
+await touch('touchStart', [gas, base]); await touch('touchMove', [gas, { x: base.x + 30, y: base.y }]); await page.waitForTimeout(300); console.log('gas + steer:', await see());
+await touch('touchStart', [gas, { x: base.x + 50, y: base.y }, hand]); await page.waitForTimeout(350); console.log('gas + steer + handbrake:', await see()); await shot('three');
+await touch('touchEnd', []); await page.waitForTimeout(200); console.log('let go:', await see());
+const thumb = { x: gas.x, y: (gas.y + hand.y) / 2 - 15 }; await touch('touchStart', [thumb]); await page.waitForTimeout(100); console.log('one thumb between both:', await see()); await touch('touchEnd', []);
+await touch('touchStart', [gas]); await page.evaluate(() => { const c = window.cutup; setInterval(() => { if (c.car.dead || c.car.speed < 8) c.act('KeyR'); c.car.place(c.road, c.car.pose.s, 0, 55); }, 3000); }); await page.waitForTimeout(12000); await shot('crash'); await touch('touchEnd', []);
+console.log(await page.evaluate(() => { const f = window.f.slice().sort((a, b) => a - b); return `${f.length} frames, middle ${f[f.length >> 1].toFixed(1)} ms, slowest 1% ${f[Math.floor(f.length * 0.99)].toFixed(1)} ms, longest ${f.at(-1).toFixed(0)} ms, over 25 ms: ${f.filter((x) => x > 25).length}; page moved ${scrollY}, zoom ${visualViewport.scale}`; }), await see());
+console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].slice(0, 8).join('\n') : 'console clean');
+await browser.close(); await server.close(); process.exit(0);
