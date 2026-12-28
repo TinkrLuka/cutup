@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraProjectionMatrix, cos, exp, float, length, max, mix, mx_noise_float, normalView, positionView, positionViewDirection, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraProjectionMatrix, cos, exp, float, length, max, mix, mx_noise_float, normalView, positionView, positionViewDirection, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BUDGET } from '../device.ts';
 import { K } from '../sim/knobs.ts';
 import { BEND, type DamageModel, type Pane, type PaneLook } from '../damage/damage.ts';
@@ -133,12 +133,160 @@ export class Cubes {
   }
 }
 
+const CLUMPS = Math.max(12, Math.round(CUBES / 40));
+
+/** Pieces of a burst window that still hang together. They tumble as one and fall apart when they land. */
+class Clumps {
+  readonly mesh: THREE.InstancedMesh;
+  private o = Array.from({ length: CLUMPS }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), axis: new THREE.Vector3(), spin: 0, size: 0, age: 0 }));
+  private next = 0;
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private s = new THREE.Vector3();
+  private readonly cubes: Cubes;
+
+  constructor(cubes: Cubes, cells: THREE.Texture, clean: THREE.MeshPhysicalNodeMaterial) {
+    this.cubes = cubes;
+    const g = new THREE.PlaneGeometry(1, 1);
+    const seed = new Float32Array(CLUMPS * 2).map(() => Math.random() * 0.8);
+    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 2));
+    const m = clean.clone() as THREE.MeshPhysicalNodeMaterial;
+    m.name = 'glass_clump'; m.lightsNode = clean.lightsNode; m.side = THREE.DoubleSide;
+    const at: N = attribute('position', 'vec3'), seedAt: N = attribute('aSeed', 'vec2');
+    const c: N = texture(cells, seedAt.add(at.xy.mul(0.07)));
+    const round = float(0.47).add(mx_noise_float(vec3(at.xy.mul(5), seedAt.x.mul(40))).mul(0.2)).add(c.g.sub(0.5).mul(0.12)).sub(length(at.xy));
+    m.maskNode = round.greaterThan(0);
+    const rim = float(1).sub(smoothstep(0, 0.05, round)), face = step(0.7, c.g);
+    const cover = c.r.mul(0.35).add(c.b.mul(0.25)).add(face.mul(0.25)).add(rim.mul(0.5)).add(0.12).clamp(0, 0.95);
+    m.colorNode = mix(vec3(0.16, 0.3, 0.27), vec3(0.86, 0.97, 0.95), c.r.mul(0.45).add(face.mul(0.35)).add(rim.mul(0.5)).clamp(0, 1)).mul(cover) as N;
+    m.opacityNode = cover as N;
+    m.normalNode = (normalView as N).add(vec3(c.g.sub(0.5), c.b.sub(0.5), 0).mul(0.7)).normalize();
+    this.mesh = new THREE.InstancedMesh(g, m, CLUMPS);
+    (this.mesh.instanceMatrix.array as Float32Array).fill(0);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+  }
+
+  add(at: THREE.Vector3, vx: number, vy: number, vz: number, facing: THREE.Quaternion, size: number): void {
+    const c = this.o[(this.next = (this.next + 1) % CLUMPS)];
+    c.on = true; c.age = 0; c.size = size; c.p.copy(at); c.v.set(vx, vy, vz); c.q.copy(facing);
+    c.axis.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); c.spin = Math.random() * 9;
+  }
+
+  shift(dx: number, dz: number): void { for (const c of this.o) { c.p.x -= dx; c.p.z -= dz; } }
+  clear(): void { for (const c of this.o) c.on = false; (this.mesh.instanceMatrix.array as Float32Array).fill(0); this.mesh.instanceMatrix.needsUpdate = true; }
+
+  update(dt: number): void {
+    let any = false;
+    for (let i = 0; i < CLUMPS; i++) {
+      const c = this.o[i];
+      if (!c.on) continue;
+      any = true;
+      c.age += dt;
+      c.v.y -= K.gravity * dt;
+      c.p.addScaledVector(c.v, dt);
+      c.q.premultiply(this.q.setFromAxisAngle(c.axis, c.spin * dt));
+      if (c.p.y < 0.03 || c.age > 4) {
+        c.on = false;
+        const n = Math.round((3 + (c.size / 0.02) * 2) * (BUDGET.spots + 0.2));
+        for (let k = 0; k < n; k++) this.cubes.add(c.p.x + (Math.random() - 0.5) * c.size, 0.03, c.p.z + (Math.random() - 0.5) * c.size, c.v.x * (0.6 + Math.random() * 0.5) + Math.random() - 0.5, 0.6 + Math.random() * 1.6, c.v.z * (0.6 + Math.random() * 0.5) + Math.random() - 0.5, crumbSize(), 0.005);
+      }
+      this.m.compose(c.p, c.q, this.s.setScalar(c.on ? c.size : 0));
+      this.m.toArray(this.mesh.instanceMatrix.array as Float32Array, i * 16);
+    }
+    if (any) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+/** Mostly small, now and then a big one. */
+const crumbSize = (): number => (0.0035 + Math.random() ** 2 * 0.006 + (Math.random() < 0.08 ? 0.008 : 0)) * K.glassCubeSize;
+
+/** Glass that stays on the car: on the dashboard and seats, and in the hollows of the hood and body under the windows. */
+class Crumbs {
+  readonly mesh: THREE.InstancedMesh;
+  private spots: { mesh: THREE.Mesh; a: number; b: number; c: number; wa: number; wb: number; want: number; size: number; turn: number; outside: boolean }[] = [];
+  private readonly damage: DamageModel;
+  private shown = 0; private out = 0; private stale = false;
+  private p = new THREE.Vector3(); private v = new THREE.Vector3(); private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private s = new THREE.Vector3(); private e = new THREE.Euler(); private back = new THREE.Matrix4();
+
+  constructor(damage: DamageModel, material: THREE.Material) {
+    this.damage = damage;
+    const root = damage.root, toCar = new THREE.Matrix4(), list: { mesh: THREE.Mesh; a: number; b: number; c: number; outside: boolean; sum: number }[] = [];
+    root.updateMatrixWorld(true);
+    toCar.copy(root.matrixWorld).invert();
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3(), t = new THREE.Vector3(), local = new THREE.Matrix4();
+    let sum = 0;
+    root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.geometry.index || (o.material as THREE.Material).transparent) return;
+      let inside = false, hood = false, wheel = false;
+      for (let k: THREE.Object3D | null = o; k && k !== root; k = k.parent) { if (k.name === 'interior') inside = true; if (/^(hood|body|door_|trunk)/.test(k.name)) hood = true; if (/wheel|caliper/.test(k.name)) wheel = true; }
+      if (wheel || (!inside && !hood)) return;
+      const p = o.geometry.getAttribute('position'), ix = o.geometry.index;
+      local.multiplyMatrices(toCar, o.matrixWorld);
+      for (let i = 0; i < ix.count; i += 3) {
+        const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2);
+        A.fromBufferAttribute(p, a).applyMatrix4(local); B.fromBufferAttribute(p, b).applyMatrix4(local); C.fromBufferAttribute(p, c).applyMatrix4(local);
+        n.crossVectors(B.sub(A), t.copy(C).sub(A));
+        const area = n.length() / 2;
+        if (area < 1e-8 || n.y / (area * 2) < 0.82) continue; // only where it can lie
+        const y = A.y, z = A.z;
+        // the back of the hood under the windshield, and the ledges under the side and rear glass
+        if (!inside && !(z > -1.15 && z < -0.45 && y > 0.6 && y < 0.95) && !(z > 1.1 && z < 1.75 && y > 0.75 && y < 1)) continue;
+        if (inside && y < 0.3) continue;
+        sum += area * (inside ? 1 : 0.8);
+        list.push({ mesh: o, a, b, c, outside: !inside, sum });
+      }
+    });
+    const N = Math.round(520 * BUDGET.spots);
+    for (let k = 0; k < N && list.length; k++) {
+      const at = Math.random() * sum;
+      let lo = 0, hi = list.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].sum < at) lo = mid + 1; else hi = mid; }
+      let wa = Math.random(), wb = Math.random();
+      if (wa + wb > 1) { wa = 1 - wa; wb = 1 - wb; }
+      const l = list[lo];
+      this.spots.push({ mesh: l.mesh, a: l.a, b: l.b, c: l.c, wa, wb, want: Math.random(), size: 0.004 + Math.random() ** 3 * 0.009, turn: Math.random() * 6, outside: l.outside });
+    }
+    this.mesh = new THREE.InstancedMesh(chunk(), material, Math.max(1, N));
+    (this.mesh.instanceMatrix.array as Float32Array).fill(0);
+    this.mesh.frustumCulled = false;
+    root.add(this.mesh);
+  }
+
+  /** how much glass lies inside and outside, 0..1 */
+  set(inside: number, outside: number): void {
+    if (Math.abs(inside - this.shown) + Math.abs(outside - this.out) < 0.04) return;
+    this.shown = inside; this.out = outside; this.stale = true;
+  }
+
+  update(): void {
+    if (!this.stale || this.damage.busy) return; // wait until the metal has finished bending
+    this.stale = false;
+    const root = this.damage.root, out = this.mesh.instanceMatrix.array as Float32Array;
+    root.updateMatrixWorld(true);
+    this.back.copy(root.matrixWorld).invert();
+    this.spots.forEach((s, i) => {
+      let on = s.want < (s.outside ? this.out : this.shown), k: THREE.Object3D | null = s.mesh;
+      while (k && k !== root) k = k.parent;
+      if (!k) on = false; // that panel is gone
+      if (on) {
+        const a = s.mesh.geometry.getAttribute('position'), wc = 1 - s.wa - s.wb;
+        this.p.fromBufferAttribute(a, s.a).multiplyScalar(s.wa).addScaledVector(this.v.fromBufferAttribute(a, s.b), s.wb).addScaledVector(this.v.fromBufferAttribute(a, s.c), wc);
+        s.mesh.localToWorld(this.p).applyMatrix4(this.back);
+        this.p.y += s.size * 0.4;
+      }
+      this.m.compose(this.p, this.q.setFromEuler(this.e.set(s.turn * 0.1, s.turn, 0)), this.s.setScalar(on ? s.size : 0));
+      this.m.toArray(out, i * 16);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 export class BrokenPane implements PaneLook {
   private readonly pane: Pane;
   readonly kind: Kind;
   private readonly model: DamageModel;
   private readonly cubes: Cubes;
+  private readonly clumps: Clumps;
   private readonly carry: THREE.Vector3;
+  private readonly facing = new THREE.Quaternion();
+  private readonly turn = new THREE.Quaternion();
   private readonly glass: Pane['skins'];
   private readonly broken: THREE.Material;
   private readonly f: ReturnType<typeof flatten>;
@@ -160,10 +308,11 @@ export class BrokenPane implements PaneLook {
   private wait = 0;
   readonly size: number;
 
-  constructor(model: DamageModel, pane: Pane, kind: Kind, cubes: Cubes, carry: THREE.Vector3, web: THREE.Texture, cells: THREE.Texture) {
-    this.model = model; this.pane = pane; this.kind = kind; this.cubes = cubes; this.carry = carry;
+  constructor(model: DamageModel, pane: Pane, kind: Kind, cubes: Cubes, clumps: Clumps, carry: THREE.Vector3, web: THREE.Texture, cells: THREE.Texture) {
+    this.model = model; this.pane = pane; this.kind = kind; this.cubes = cubes; this.clumps = clumps; this.carry = carry;
     this.glass = pane.skins.filter((s) => s.glass);
     const f = this.f = flatten(this.glass);
+    this.facing.setFromUnitVectors(new THREE.Vector3(0, 0, 1), f.n);
     const lo = new THREE.Vector2(9, 9), hi = new THREE.Vector2(-9, -9);
     const flats = this.glass.map((s) => {
       const q = new Float32Array(s.count * 2);
@@ -287,27 +436,27 @@ export class BrokenPane implements PaneLook {
         // each piece decides for itself whether the cracks around it got that far
         const far = t.g.mul(1.1).add(r.div(1.7 * zoom).mul(0.9)).mul(0.5 * 1.7 * zoom).mul(t.b.mul(0.5).add(0.75));
         const show = float(1).sub(smoothstep(h.w.mul(0.6), h.w.mul(1.1).add(1e-4), far)).mul(h.w.greaterThan(0.001).select(1, 0));
-        const cell: N = texture(cells, p.div(CELLS * 0.62).add(0.5));
+        const cell: N = texture(cells, p.div(CELLS * 0.8).add(0.5));
         // the crushed patch: an uneven oval of tiny chips, green toward its rim
         const wide = h.w.mul(0.075).add(0.012 * zoom);
         const oval = length(p.mul(vec2(0.82, 1.15))).add(mx_noise_float(p.mul(38 / zoom)).mul(wide.mul(0.35))).add(cell.g.sub(0.5).mul(wide.mul(0.3)));
-        return { line: t.r.mul(show), crush: float(1).sub(smoothstep(wide.mul(0.72), wide.mul(1.05), oval)).mul(h.w.greaterThan(0.001).select(1, 0)), cell, show, piece: t.b, r };
+        return { line: t.r.pow(0.62).mul(show), crush: float(1).sub(smoothstep(wide.mul(0.72), wide.mul(1.05), oval)).mul(h.w.greaterThan(0.001).select(1, 0)), cell, show, piece: t.b, r };
       };
       const a = one(A), b = one(B);
       const shown = a.show.max(b.show);
       const line = a.line.max(b.line);
       // light catches a crack only for part of its length; the rest is a thin dark or glassy line
       const along: N = mx_noise_float(vec3(q.mul(17), view.x.mul(3).add(view.y.mul(4)))), tiny: N = mx_noise_float(q.mul(120));
-      const caught = smoothstep(0.02, 0.5, along.add(tiny.mul(0.35)));
+      const caught = smoothstep(-0.28, 0.42, along.add(tiny.mul(0.35)));
       const spark = smoothstep(0.42, 0.75, along.mul(0.7).add(tiny.mul(0.75))).mul(line);
       const chip = a.crush.greaterThan(b.crush).select(a.cell, b.cell), crush = a.crush.max(b.crush);
       const turn = sin(chip.g.mul(61).add(view.x.mul(27)).add(view.y.mul(33)).add(chip.b.mul(19))).mul(0.5).add(0.5);
       const strong = A.w.max(B.w);
-      const milk = a.show.mul(exp(a.r.mul(-5))).max(b.show.mul(exp(b.r.mul(-5)))).mul(mx_noise_float(q.mul(9)).mul(0.5).add(0.6)).mul(strong.mul(0.16));
-      const powder = crush.mul(chip.r.mul(0.35).add(turn.mul(0.45)).add(0.3));
+      const milk = a.show.mul(exp(a.r.mul(-5))).max(b.show.mul(exp(b.r.mul(-5)))).mul(mx_noise_float(q.mul(9)).mul(0.5).add(0.6)).mul(strong.mul(0.2));
+      const powder = crush.mul(chip.r.mul(0.35).add(turn.mul(0.45)).add(0.3)).mul(smoothstep(0.0, 0.012, a.r.min(b.r)).mul(-0.1).add(1.1));
       cover = line.mul(mix(float(0.42), float(0.95), caught)).add(spark.mul(0.5)).add(milk).max(powder).clamp(0, 0.96);
       const crushed = mix(mix(teal, sky, turn.mul(turn)), dark, step(0.86, chip.b).mul(0.7));
-      shade = mix(mix(dark.mul(1.6), sky, caught.mul(0.75).add(spark)), crushed, crush.mul(0.9)).max(teal.mul(milk.div(cover.add(0.02))).mul(0.8));
+      shade = mix(mix(dark.mul(1.6), sky, caught.mul(0.62).add(0.2).add(spark)), crushed, crush.mul(0.9)).max(teal.mul(milk.div(cover.add(0.02))).mul(0.8));
       const id = a.piece.add(b.piece.mul(b.show)).fract();
       tilt = vec3(id.sub(0.5), id.mul(7.3).fract().sub(0.5), 0).mul(shown).mul(0.1).add(vec3(chip.g.sub(0.5), chip.b.sub(0.5), 0).mul(crush).mul(0.9));
       if (this.kind === 'cover') {
@@ -387,6 +536,9 @@ export class BrokenPane implements PaneLook {
     return { x: h.x, y: h.y, cracks: h.w, hole: this.fallen.value.x, gone: this.spots.filter((s) => s.gone).length / this.spots.length };
   }
 
+  /** 0 whole .. 1 all gone or, for the windshield, thoroughly smashed */
+  get part(): number { return this.kind === 'laminated' ? Math.max(0, (this.hits[0].value.w - 0.35) / 1.1) : Math.min(1, this.fallen.value.x * 2); }
+
   repair(): void {
     for (const h of this.hits) h.value.set(0, 0, 0, 0);
     this.fallen.value.set(0, 0); this.slump.value.set(0, 0); this.wait = 0;
@@ -416,23 +568,38 @@ export class BrokenPane implements PaneLook {
       const at = this.at;
       for (let k = 0; k < 3; k++) at.setComponent(k, p[s.a * 3 + k] * s.wa + p[s.b * 3 + k] * s.wb + p[s.c * 3 + k] * wc);
       g.mesh.localToWorld(at);
-      const size = (cover ? 0.012 + Math.random() * 0.022 : 0.0055 + Math.random() ** 3 * 0.014) * K.glassCubeSize;
       const r = (): number => (Math.random() - 0.5) * K.glassSpread * 0.55;
-      this.cubes.add(at.x, at.y, at.z, c.x * 0.92 + r() + n.x * 0.5, c.y + r() * 0.6, c.z * 0.92 + r() + n.z * 0.5, size, cover ? 0.003 : Math.min(size, 0.008 * K.glassCubeSize));
+const vx = c.x * 0.92 + r() + n.x * 0.5, vy = c.y + r() * 0.6, vz = c.z * 0.92 + r() + n.z * 0.5;
+      if (!cover && Math.random() < 0.1) this.clumps.add(at, vx, vy, vz, this.model.root.getWorldQuaternion(this.turn).multiply(this.facing), 0.03 + Math.random() ** 2 * 0.07);
+      else { const size = cover ? (0.012 + Math.random() * 0.022) * K.glassCubeSize : crumbSize(); this.cubes.add(at.x, at.y, at.z, vx, vy, vz, size, cover ? 0.003 : size * (0.6 + Math.random() * 0.5)); }
     }
   }
 }
 
-export interface CarGlass { panes: BrokenPane[]; cubes: Cubes; carry: THREE.Vector3; update(dt: number): void }
+export interface CarGlass { panes: BrokenPane[]; group: THREE.Group; carry: THREE.Vector3; update(dt: number): void; shift(dx: number, dz: number): void; clear(): void }
 
 /** Give every window and lamp cover of the RX-7 its own way of breaking. */
 export function rx7Glass(damage: DamageModel, web: THREE.Texture, cells: THREE.Texture, env: THREE.Texture | null): CarGlass {
-  const cubes = new Cubes(env), carry = new THREE.Vector3();
+  const cubes = new Cubes(env), carry = new THREE.Vector3(), group = new THREE.Group();
+  const cleanOf = (p: Pane): THREE.MeshPhysicalNodeMaterial => p.skins.find((s) => s.glass)!.mesh.material as THREE.MeshPhysicalNodeMaterial;
+  const clumps = new Clumps(cubes, cells, cleanOf(damage.panes.find((p) => cleanOf(p).name !== 'glass_front')!));
+  const crumbs = new Crumbs(damage, cubes.mesh.material as THREE.Material);
+  group.add(cubes.mesh, clumps.mesh);
   const panes = damage.panes.map((p) => {
-    const m = p.skins.find((s) => s.glass)!.mesh.material as THREE.Material;
-    const look = new BrokenPane(damage, p, m.name === 'glass_front' ? 'laminated' : /^glass/.test(m.name) ? 'tempered' : 'cover', cubes, carry, web, cells);
+    const m = cleanOf(p), look = new BrokenPane(damage, p, m.name === 'glass_front' ? 'laminated' : /^glass/.test(m.name) ? 'tempered' : 'cover', cubes, clumps, carry, web, cells);
     p.look = look;
     return look;
   });
-  return { panes, cubes, carry, update(dt) { for (const p of panes) p.update(dt); cubes.update(dt); } };
+  const windows = panes.filter((p) => p.kind === 'tempered').length;
+  return {
+    panes, group, carry,
+    update(dt) {
+      let inside = 0, front = 0;
+      for (const p of panes) { p.update(dt); if (p.kind === 'tempered') inside += p.part / windows; else if (p.kind === 'laminated') front = p.part; }
+      crumbs.set(Math.min(1, inside * 1.1 + front * 0.25), Math.min(1, front * 0.55 + inside * 0.35));
+      crumbs.update(); clumps.update(dt); cubes.update(dt);
+    },
+    shift(dx, dz) { cubes.shift(dx, dz); clumps.shift(dx, dz); },
+    clear() { cubes.clear(); clumps.clear(); },
+  };
 }

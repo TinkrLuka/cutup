@@ -70,7 +70,7 @@ async function boot(): Promise<void> {
   const trafficMesh = new TrafficMesh();
   const skids = new Skids();
   scene.add(roadMesh.group, model.root, trafficMesh.group, skids.mesh, effects.group);
-  if (model.glass) scene.add(model.glass.cubes.mesh);
+  if (model.glass) scene.add(model.glass.group);
   const rig = new Rig();
 
   const resize = (): void => {
@@ -97,7 +97,7 @@ async function boot(): Promise<void> {
   const reset = (): void => {
     sim.reset(car.pose.s < 80 ? 0 : 20);
     model.damage.repair();
-    model.glass?.cubes.clear();
+    model.glass?.clear();
     hud.hold('');
     slow = 0;
     wrecked = false;
@@ -183,6 +183,8 @@ async function boot(): Promise<void> {
     d.onShatter = (centre, area, pane) => {
       d.root.localToWorld(at3.copy(centre));
       if (!pane.look) effects.glass(at3.x, at3.y, at3.z, carry.x, carry.y, carry.z, area);
+      // breaking glass throws a breath of white dust
+      else for (let k = 0; k < 3; k++) effects.puff(at3.x + (Math.random() - 0.5) * 0.5, at3.y, at3.z + (Math.random() - 0.5) * 0.5, carry.x * 0.8 + Math.random() - 0.5, 0.3, carry.z * 0.8 + Math.random() - 0.5, 0.85, 0.22, 0.16, 0.5);
       const now = performance.now();
       if (now - lastGlass > 70) { lastGlass = now; sound.play('glass', near(at3.x, at3.z)); }
     };
@@ -302,7 +304,7 @@ async function boot(): Promise<void> {
     if (Math.abs(view.x - ox) > 700 || Math.abs(view.z - oz) > 700) {
       skids.shift(view.x - ox, view.z - oz);
       effects.shift(view.x - ox, view.z - oz);
-      model.glass?.cubes.shift(view.x - ox, view.z - oz);
+      model.glass?.shift(view.x - ox, view.z - oz);
       ox = view.x; oz = view.z;
       originShifts++;
     }
@@ -446,7 +448,7 @@ async function boot(): Promise<void> {
   for (const c of samples) { c.damage.repair(); c.root.visible = false; }
   model.damage.repair();
   effects.clear();
-  model.glass?.cubes.clear();
+  model.glass?.clear();
   scene.remove(sample);
   rig.mode = 'chase';
   rig.snap();
