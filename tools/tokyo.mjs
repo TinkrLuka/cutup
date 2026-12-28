@@ -58,6 +58,35 @@ if (mode === 'shot') {
     }, shots);
     console.log(from, JSON.stringify(r));
   }
+} else if (mode === 'pile') {
+  // drive hard into heavy traffic again and again without resets, and say what each slow picture was busy with
+  const out = await page.evaluate(async (secs) => {
+    const c = window.cutup, rows = [], all = []; let was = 0;
+    const cost = {}, wrap = (o, k, name) => { const f = o[k]; o[k] = function (...a) { const t = performance.now(), r = f.apply(this, a); cost[name] = (cost[name] ?? 0) + performance.now() - t; return r; }; };
+    wrap(c.sim, 'step', 'sim'); wrap(c.trafficMesh, 'update', 'cars'); wrap(c.trafficMesh, 'work', 'bendWork'); wrap(c.trafficMesh, 'copy', 'copy'); wrap(c.model.damage, 'update', 'myBend'); wrap(c.model.damage, 'hit', 'myHit'); wrap(c.renderer, 'render', 'render'); if (c.effects?.update) wrap(c.effects, 'update', 'effects');
+    for (const k of c.trafficMesh.copies) wrap(k.damage, 'hit', 'carHit');
+    c.probe.on = true; c.probe.n = 0;
+    const tick = (t) => {
+      const ms = was ? t - was : 0; was = t; if (ms) all.push(ms);
+      if (ms > 18) rows.push(`${Math.round(c.car.pose.s)} m, ${Math.round(c.car.speed * 2.237)} mph, ${c.sim.tumbling ? 'crash' : 'drive'}: ${ms.toFixed(0)} ms | ${Object.entries(cost).filter((e) => e[1] > 0.7).map(([k, v]) => k + ' ' + v.toFixed(1)).join(', ')} | sharp ${c.quality.scale}, bodies ${[...c.crash.active].filter(Boolean).length}, bent ${c.trafficMesh.copies.filter((x) => x.owner >= 0).length}`);
+      for (const k in cost) cost[k] = 0;
+      requestAnimationFrame(tick);
+    }; requestAnimationFrame(tick);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let crashes = 0;
+    for (const s of [1560, 1300, 2050, 700]) {
+      c.traffic.setEnabled(false, c.car); c.car.place(c.road, s, 0, 45); c.traffic.setEnabled(true, c.car); c.rig.snap();
+      const end = performance.now() + secs * 250;
+      while (performance.now() < end) {
+        let best = 1e9; const me = c.car.pose; let d = 0;
+        for (let i = 0; i < c.traffic.live.length; i++) if (c.traffic.live[i]) { const x = c.traffic.s[i] - me.s; if (x > 0 && x < best) { best = x; d = c.traffic.d[i]; } }
+        if (!c.sim.tumbling && best < 60) { c.car.vx = Math.sin(me.yaw) * 45 + Math.cos(me.yaw) * Math.max(-3, Math.min(3, (d - me.d) * 2)); c.car.vz = -Math.cos(me.yaw) * 45 + Math.sin(me.yaw) * Math.max(-3, Math.min(3, (d - me.d) * 2)); crashes++; }
+        await wait(1200);
+      }
+    }
+    all.sort((a, b) => a - b); const cpu = [...c.probe.cpu.slice(0, c.probe.n)].sort((a, b) => a - b), q = (a, p) => +a[Math.floor((a.length - 1) * p)].toFixed(1);
+    return { rows, line: { pushes: crashes, frames: all.length, late: all.filter((x) => x > 18).length, p99: q(all, 0.99), worst: q(all, 1), cpuP50: q(cpu, 0.5), cpuP99: q(cpu, 0.99), cpuWorst: q(cpu, 1), sharp: c.quality.scale, changes: c.quality.changes } };
+  }, Number(rest[0]) || 40);
+  console.log(JSON.stringify(out.line)); console.log(out.rows.slice(0, 30).join('\n'));
 } else if (mode === 'crash') {
   const out = await page.evaluate(async () => {
     const c = window.cutup, res = [], made = [], hits = []; let was = 0, now = 'idle';
