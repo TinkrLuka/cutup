@@ -39,6 +39,8 @@ export class Tokyo {
   private before = uniform(new THREE.Matrix4()); private unproject = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());
   private wasView = new THREE.Matrix4(); private nowView = new THREE.Matrix4(); private fresh = true;
   cubeFaces = 1;
+  /** tests: skip blur, glow and film response */
+  plain = false;
 
   constructor(route: Route, scene: THREE.Scene) {
     this.route = route;
@@ -246,7 +248,7 @@ export class Tokyo {
     if (this.fresh || this.leap(camera)) this.wasView.copy(this.nowView);
     this.fresh = false;
     this.before.value.copy(this.wasView); this.unproject.value.copy(this.nowView).invert(); this.toCar.value.copy(hide[0].matrixWorld).invert();
-    this.pipeline(renderer, scene, camera).render();
+    if (this.plain) renderer.render(scene, camera); else this.pipeline(renderer, scene, camera).render();
     this.wasView.copy(this.nowView);
   }
 
