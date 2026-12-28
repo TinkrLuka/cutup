@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DamageModel } from '../damage/damage.ts';
 import type { CarModel } from './carMesh.ts';
 import { texture, uv } from 'three/tsl';
+import { rx7Glass } from './rx7Glass.ts';
 import { SKY, rx7Materials } from './rx7Materials.ts';
 
 /**
@@ -20,6 +21,10 @@ export async function loadRx7(sun: THREE.Light): Promise<CarModel> {
   const base = `${import.meta.env.BASE_URL}rx7/`;
   const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`), rx7Materials(base, sun)]);
   const model = assembleRx7(file.scene, mats);
+  // crack pictures, drawn by tools/glass-maps.mjs
+  const [web, cells] = await Promise.all(['glass_web', 'glass_cells'].map((n) => new THREE.TextureLoader().loadAsync(`${base}tex/${n}.png`)));
+  for (const t of [web, cells]) { t.anisotropy = 8; t.flipY = false; t.wrapS = t.wrapT = t === web ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping; }
+  model.glass = rx7Glass(model.damage, web, cells, (mats.glass_front as THREE.MeshStandardMaterial).envMap);
   // soft dark patch where the car meets the road, baked from the model
   const map = await new THREE.TextureLoader().loadAsync(`${base}tex/ground_ao.png`);
   const shade = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
@@ -75,7 +80,8 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     o.receiveShadow = !/lamp|lens|reverse|amber|glass|smoke/.test(name);
     if (m.transparent) o.renderOrder = name.startsWith('decal') ? 3 : name === 'lens' ? 1 : 2;
     // stickers and painted edges leave with their window but do not crack like glass
-    if (!/^glass/.test(name)) o.userData.solid = true;
+    if (name === 'lampclear' || name === 'smoke') o.name = `${name} glass cover`; // lamp covers crack too
+    else if (!/^glass/.test(name)) o.userData.solid = true;
   });
   const get = (name: string): THREE.Object3D => {
     const o = named.get(name);

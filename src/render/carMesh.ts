@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { DamageModel } from '../damage/damage.ts';
+import type { CarGlass } from './rx7Glass.ts';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -39,6 +40,8 @@ export interface CarModel {
   damage: DamageModel;
   /** dark patch on the road under the car, hidden while it flies */
   contact?: THREE.Object3D;
+  /** how its own windows break, and the cubes they leave */
+  glass?: CarGlass;
   /** reflected sky brightness, 1 = normal */
   sky?: (k: number) => void;
 }

@@ -25,7 +25,7 @@ export interface DamageOptions {
   maxVertices?: number;
 }
 
-interface Skin {
+export interface Skin {
   mesh: THREE.Mesh;
   count: number;
   /** resting positions in car space, and how far each has been pushed */
@@ -44,10 +44,16 @@ interface Skin {
   glass: boolean;
 }
 
-interface Pane { skins: Skin[]; box: THREE.Box3; stress: number; state: 0 | 1 | 2; centre: THREE.Vector3; clear: (THREE.Material | THREE.Material[])[] }
+/** Draws a pane that breaks its own way. Without one a pane cracks and vanishes. */
+export interface PaneLook {
+  /** all the punishment so far, then where the blow landed and which way it went. Returns the new state. */
+  hit(total: number, x: number, y: number, z: number, dx: number, dy: number, dz: number): 0 | 1 | 2;
+  repair(): void;
+}
+export interface Pane { look?: PaneLook; skins: Skin[]; box: THREE.Box3; stress: number; state: 0 | 1 | 2; centre: THREE.Vector3; clear: (THREE.Material | THREE.Material[])[] }
 interface Part { object: THREE.Object3D; stress: number; limit: number; centre: THREE.Vector3; gone: boolean; home: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3; size: number }
 interface Wheel { object: THREE.Object3D; stress: number; centre: THREE.Vector3; gone: boolean; pos: THREE.Vector3; quat: THREE.Quaternion; home: THREE.Object3D }
-interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 | 2 }
+interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 | 2; only?: Pane }
 
 const GLASS = /glass|window|windshield|windscreen/i;
 const LOOSE: [RegExp, number][] = [[/bumper/i, 9], [/hood|bonnet/i, 15], [/trunk|boot|tailgate/i, 17], [/mirror/i, 5], [/spoiler|wing/i, 13], [/door/i, 24], [/fender/i, 20], [/light/i, 12]];
@@ -69,7 +75,7 @@ export function setCrackedGlass(m: THREE.Material): void { crackedGlass = m; }
 export class DamageModel {
   readonly root: THREE.Object3D;
   /** glass gave way: pane middle in car space, and its rough area in m² */
-  onShatter: (centre: THREE.Vector3, area: number) => void = () => {};
+  onShatter: (centre: THREE.Vector3, area: number, pane: Pane) => void = () => {};
   /** a part or wheel came off. The object is still where it was; move it into the scene. */
   onDetach: (object: THREE.Object3D, push: THREE.Vector3) => void = () => {};
   /** worst bend so far at each end, 0..1 */
@@ -221,14 +227,22 @@ export class DamageModel {
       return Math.max(0, 1 - Math.max(0, d - size * 0.35) / (radius + 0.75));
     };
     for (const g of this.panes) {
-      if (g.state === 2) continue;
+      if (g.state === 2 && !g.look) continue;
       // very hard hits break glass everywhere
-      g.stress += strength * Math.max(reach(g.centre, 0.8), Math.max(0, strength - BEND.glassFar) * 0.035);
+      const more = strength * Math.max(reach(g.centre, 0.8), Math.max(0, strength - BEND.glassFar) * 0.035);
+      g.stress += more;
+      if (g.look) {
+        if (more < 0.3) continue;
+        const was = g.state;
+        g.state = g.look.hit(g.stress, x, y, z, dx, dy, dz);
+        if (g.state > was) this.onShatter(g.centre, 0, g);
+        continue;
+      }
       if (g.stress > BEND.glassBreak) {
         g.state = 2;
         for (const s of g.skins) s.mesh.visible = false;
         const s = g.box.getSize(this.q);
-        this.onShatter(g.centre, Math.min(2.5, Math.max(s.x * s.y, s.z * s.y, s.x * s.z) * 0.8));
+        this.onShatter(g.centre, Math.min(2.5, Math.max(s.x * s.y, s.z * s.y, s.x * s.z) * 0.8), g);
       } else if (g.stress > BEND.glassCrack && g.state === 0) {
         g.state = 1;
         if (crackedGlass) for (const s of g.skins) if (s.glass) s.mesh.material = crackedGlass;
@@ -266,7 +280,7 @@ export class DamageModel {
       if (job.phase === 0) {
         while (job.skin < this.skins.length) {
           const s = this.skins[job.skin];
-          if (job.at === 0 && !this.near(s, job)) { job.skin++; continue; }
+          if (job.at === 0 && (!this.near(s, job) || (job.only && !job.only.skins.includes(s)))) { job.skin++; continue; }
           const to = Math.min(s.count, job.at + 4000);
           this.bend(s, job, job.at, to);
           job.at = to;
@@ -276,7 +290,7 @@ export class DamageModel {
         this.jobs.shift();
         // several hits often arrive together: rebuild shading once, after the last
         if (this.jobs.length) continue;
-        this.jobs.push({ ...job, skin: 0, at: 0, phase: 1 });
+        this.jobs.push({ ...job, skin: 0, at: 0, phase: 1, only: undefined });
       } else {
         // a new hit arrived meanwhile: bend that first, then shade everything together
         if (this.jobs.length > 1) { this.jobs.shift(); continue; }
@@ -301,6 +315,11 @@ export class DamageModel {
         this.jobs.shift();
       }
     }
+  }
+
+  /** Push in one window and what is stuck to it, nothing else. */
+  dent(pane: Pane, x: number, y: number, z: number, dx: number, dy: number, dz: number, depth: number, radius: number): void {
+    if (depth > 0 && this.jobs.length < 24) this.jobs.push({ x, y, z, dx, dy, dz, depth, radius, skin: 0, at: 0, phase: 0, only: pane });
   }
 
   private near(s: Skin, j: Job): boolean {
@@ -402,7 +421,7 @@ export class DamageModel {
       this.upload(s);
       s.bent = false;
     }
-    for (const p of this.panes) { p.stress = 0; p.state = 0; p.skins.forEach((s, i) => { s.mesh.visible = true; s.mesh.material = p.clear[i]; }); }
+    for (const p of this.panes) { p.stress = 0; p.state = 0; p.look?.repair(); p.skins.forEach((s, i) => { s.mesh.visible = true; s.mesh.material = p.clear[i]; }); }
     for (const p of this.parts) {
       p.stress = 0; p.gone = false;
       if (p.object.parent !== p.home) p.home.add(p.object);

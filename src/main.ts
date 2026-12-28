@@ -85,6 +85,7 @@ async function boot(): Promise<void> {
   const reset = (): void => {
     sim.reset(car.pose.s < 80 ? 0 : 20);
     model.damage.repair();
+    model.glass?.cubes.clear();
     hud.hold('');
     slow = 0;
     wrecked = false;
@@ -181,9 +182,9 @@ async function boot(): Promise<void> {
   const carry = new THREE.Vector3();
   const at3 = new THREE.Vector3();
   const pieces = (d: typeof model.damage): void => {
-    d.onShatter = (centre, area) => {
+    d.onShatter = (centre, area, pane) => {
       d.root.localToWorld(at3.copy(centre));
-      effects.glass(at3.x, at3.y, at3.z, carry.x, carry.y, carry.z, area);
+      if (!pane.look) effects.glass(at3.x, at3.y, at3.z, carry.x, carry.y, carry.z, area);
       const now = performance.now();
       if (now - lastGlass > 70) { lastGlass = now; sound.play('glass', near(at3.x, at3.z)); }
     };
@@ -303,6 +304,7 @@ async function boot(): Promise<void> {
     if (Math.abs(view.x - ox) > 700 || Math.abs(view.z - oz) > 700) {
       skids.shift(view.x - ox, view.z - oz);
       effects.shift(view.x - ox, view.z - oz);
+      model.glass?.cubes.shift(view.x - ox, view.z - oz);
       ox = view.x; oz = view.z;
       originShifts++;
     }
@@ -336,6 +338,7 @@ async function boot(): Promise<void> {
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
     camera.updateMatrixWorld();
     effects.update(simDt, camera);
+    if (model.glass) { model.glass.carry.set(car.vx, tumbling ? crash.vy[0] : 0, car.vz); model.glass.update(simDt); }
 
     // Sun follows the car in whole shadow pixels, so shadow edges do not crawl.
     const texel = 68 / 2048;
@@ -439,6 +442,7 @@ async function boot(): Promise<void> {
   for (const c of samples) { c.damage.repair(); c.root.visible = false; }
   for (const b of bodies) { b.damage.repair(); b.root.visible = b === model; }
   effects.clear();
+  model.glass?.cubes.clear();
   scene.remove(sample);
   rig.mode = 'chase';
   rig.snap();
