@@ -26,6 +26,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       this.first();
+      if (e.target instanceof HTMLInputElement && e.target.type === 'search') return; // typing in the panel is not driving
       if (this.down.has(e.code)) {
         e.preventDefault();
         if (!e.repeat) { this.down.set(e.code, true); this.tapped.set(e.code, true); }

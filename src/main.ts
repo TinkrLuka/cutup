@@ -14,6 +14,7 @@ import { Settings } from './settings.ts';
 import { setCrackedGlass } from './damage/damage.ts';
 import { Effects, crackedGlassMaterial } from './render/effects.ts';
 import { STEP, type Pose } from './sim/car.ts';
+import { K } from './sim/knobs.ts';
 import { SPECS, type PresetId } from './sim/params.ts';
 import { Road } from './sim/road.ts';
 import { Sim } from './sim/sim.ts';
@@ -68,7 +69,12 @@ async function boot(): Promise<void> {
   const input = new Input();
   const sound = new Sound();
   const hud = new Hud();
-  const applyTune = (): void => { car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState(); };
+  const sky = scene.children.find((o) => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight;
+  const applyTune = (): void => {
+    crash.retune();
+    sun.intensity = K.sunLight; sky.intensity = K.skyLight; renderer.toneMappingExposure = K.exposure;
+    car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState();
+  };
   const panel = new Panel(settings, preset, applyTune);
 
   const reset = (): void => {
@@ -81,7 +87,7 @@ async function boot(): Promise<void> {
     rig.snap();
   };
   const changeDensity = (by: number): void => {
-    settings.density = Math.round(Math.min(1, Math.max(0.1, settings.density + by)) * 20) / 20;
+    settings.density = Math.round(Math.min(1, Math.max(0.05, settings.density + by)) * 20) / 20;
     traffic.density = settings.density;
     settings.save();
     panel.refresh();
@@ -143,7 +149,7 @@ async function boot(): Promise<void> {
     if (crash.impactCount) crashEvents(now);
     for (let i = 0; i < crash.scrapeCount; i++) {
       const c = crash.scrapes[i];
-      if (Math.abs(c.x - car.pose.x) > 120 || Math.random() > 0.55) continue;
+      if (Math.abs(c.x - car.pose.x) > 120 || Math.random() > K.scrapeSparks) continue;
       const k = 0.35 + Math.random() * 0.5;
       effects.spark(c.x - ox, c.y + 0.03, c.z - oz, c.vx * k + (Math.random() - 0.5) * 5, 1 + Math.random() * 4, c.vz * k + (Math.random() - 0.5) * 5);
     }
@@ -201,28 +207,67 @@ async function boot(): Promise<void> {
       d.root.localToWorld(at3.set(h.x / sc.x, h.y / sc.y, h.z / sc.z));
       const loud = near(at3.x, at3.z) * Math.min(1, 0.15 + h.strength / 16);
       if (loud > 0.05 && (now - lastHit > 60 || h.strength > 8)) { lastHit = now; sound.play('hit', loud); }
-      const n = Math.min(26, Math.round(h.strength * 1.6));
-      if (h.strength > 2.5) for (let k = 0; k < n; k++) effects.spark(at3.x, at3.y, at3.z, carry.x * 0.6 + (Math.random() - 0.5) * 12, Math.random() * 6, carry.z * 0.6 + (Math.random() - 0.5) * 12);
+      const n = Math.min(60, Math.round(h.strength * K.sparks));
+      if (h.strength > 2.5) for (let k = 0; k < n; k++) effects.spark(at3.x, at3.y, at3.z, carry.x * 0.6 + (Math.random() - 0.5) * K.sparkSpread, Math.random() * K.sparkUp, carry.z * 0.6 + (Math.random() - 0.5) * K.sparkSpread);
       if (h.strength > 7) for (let k = 0; k < 4; k++) effects.puff(at3.x, at3.y, at3.z, carry.x * 0.3 + (Math.random() - 0.5) * 4, 0.6, carry.z * 0.3 + (Math.random() - 0.5) * 4, 0.5, 0.5, 0.35, 1.1);
       if (mine && h.strength > 2) { rig.hit(Math.min(1.4, h.strength / 12), Math.sign(h.x) || 1); input.feel(1, 1, now, true); }
     }
-    if (sim.shock > 13) slow = Math.max(slow, 0.75);
+    if (sim.shock > K.slowAt) slow = Math.max(slow, K.slowTime);
   };
 
   /** Finished cars smoke from the front. */
   const smoke = (dt: number): void => {
     smokeAt -= dt;
     if (smokeAt > 0) return;
-    smokeAt = 0.09;
+    smokeAt = K.smokeEvery;
     const from = (x: number, y: number, z: number, bad: number): void =>
-      effects.puff(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 1 + Math.random() * 0.6, (Math.random() - 0.5) * 0.6, bad >= 1 ? 0.06 + Math.random() * 0.08 : 0.5, 0.45, bad >= 1 ? 0.55 : 0.28, 2.6);
-    if (car.hurt > 0.55) { at3.set(0, 0.95, -1.5); model.root.localToWorld(at3); from(at3.x, at3.y, at3.z, car.dead ? 1 : car.hurt); }
+      effects.puff(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 1 + Math.random() * 0.6, (Math.random() - 0.5) * 0.6, bad >= 1 ? 0.06 + Math.random() * 0.08 : 0.5, 0.45, bad >= 1 ? 0.55 : 0.28, K.smokeLife);
+    if (car.hurt > K.smokeAt) { at3.set(0, 0.95, -1.5); model.root.localToWorld(at3); from(at3.x, at3.y, at3.z, car.dead ? 1 : car.hurt); }
     let left = 4;
     for (const c of trafficMesh.copies) {
       if (c.owner < 0 || traffic.hurt[c.owner] < 0.7 || left-- <= 0) continue;
       at3.set(0, c.truck ? 1.4 : 0.95, c.size.z * -0.36);
       c.root.localToWorld(at3);
       from(at3.x, at3.y, at3.z, traffic.hurt[c.owner]);
+    }
+  };
+
+  /** Tire marks and tire smoke for you and for every car that is sliding. */
+  const onRoad = { x: 0, z: 0, psi: 0, k: 0 };
+  let puffs = 0;
+  const burn = (x: number, z: number, vx: number, vz: number, slip: number): void => {
+    const much = Math.min(1, (slip - K.tireSmokeFrom) * 0.35) * K.tireSmoke;
+    if (much <= 0 || puffs >= 3 || Math.random() > 0.05 * much) return;
+    puffs++;
+    effects.puff(x - ox, 0.2, z - oz, vx * 0.12 + (Math.random() - 0.5), 0.5, vz * 0.12 + (Math.random() - 0.5), 0.62, K.tireSmokeSize, Math.min(0.5, 0.3 * much + 0.08), K.tireSmokeLife);
+  };
+  const marks = (): void => {
+    if (!sim.tumbling) {
+      skids.record(car, ox, oz);
+      if (car.speed > 5) for (let i = 0; i < 4; i++) burn(car.wheelX[i], car.wheelZ[i], car.vx, car.vz, car.wheelSlip[i]);
+    }
+    for (let i = 0; i <= traffic.live.length; i++) {
+      const crashed = crash.active[i] === 1;
+      if (i > 0 && (!traffic.live[i - 1] || Math.abs(traffic.s[i - 1] - car.pose.s) > 160)) continue;
+      if (i === 0 && !crashed) continue;
+      const lock = i ? traffic.skid[i - 1] : 0;
+      if (!crashed && lock < 0.05) { if (i) for (let n = 0; n < 4; n++) skids.wheel(i * 4 + n, 0, 0, 0, ox, oz); continue; }
+      const len = i ? traffic.halfLen[i - 1] : 2.32, wid = i ? traffic.halfWid[i - 1] : 0.95;
+      let x: number, z: number, yaw: number, vx: number, vz: number;
+      if (crashed) { x = crash.x[i]; z = crash.z[i]; yaw = crash.yaw(i); vx = crash.vx[i]; vz = crash.vz[i]; }
+      else {
+        const p = road.at(traffic.s[i - 1], onRoad), d = traffic.d[i - 1];
+        x = p.x + Math.cos(p.psi) * d; z = p.z + Math.sin(p.psi) * d; yaw = p.psi + traffic.yaw[i - 1];
+        vx = Math.sin(p.psi) * traffic.speed[i - 1]; vz = -Math.cos(p.psi) * traffic.speed[i - 1];
+      }
+      const sn = Math.sin(yaw), cs = Math.cos(yaw);
+      for (let n = 0; n < 4; n++) {
+        const f = (n < 2 ? 0.61 : -0.61) * len, r = (n & 1 ? 0.84 : -0.84) * wid;
+        const slip = crashed ? crash.slide[i * 4 + n] * 0.45 : lock * 2.4;
+        const wx = x + sn * f + cs * r, wz = z - cs * f + sn * r;
+        skids.wheel(i * 4 + n, wx, wz, slip, ox, oz);
+        burn(wx, wz, vx, vz, slip);
+      }
     }
   };
 
@@ -293,17 +338,18 @@ async function boot(): Promise<void> {
     input.poll();
     if (slow > 0) slow -= dt;
     // ease into and out of slow motion so it never jerks
-    const speed = slow > 0 ? 0.32 + 0.68 * Math.max(0, 1 - slow / 0.3) : 1;
+    const speed = (slow > 0 ? K.slowSpeed + (1 - K.slowSpeed) * Math.max(0, 1 - slow / 0.3) : 1) * K.timeSpeed;
     simDt = dt * speed;
     owed += simDt;
     clock += simDt;
     let ran = false;
+    puffs = 0;
     while (owed >= STEP) {
       owed -= STEP;
       ran = true;
       road.ensure(car.pose.s + 2400);
       sim.step(input.controls);
-      skids.record(car, ox, oz);
+      marks();
       events(now);
     }
     if (ran) input.consumed();
@@ -329,6 +375,7 @@ async function boot(): Promise<void> {
   };
 
   // ---- warm up: build every road piece and draw every kind of object once, before driving
+  applyTune();
   roadMesh.update(car.pose.s, ox, oz, 99);
   traffic.setEnabled(true, car);
   await renderer.compileAsync(scene, camera);

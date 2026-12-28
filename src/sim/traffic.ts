@@ -451,6 +451,8 @@ export class Traffic {
     const locked = accel < -3.9 && v > 9 ? 1 : 0;
     this.skid[i] += (locked - this.skid[i]) * Math.min(1, dt * (locked ? 8 : 4));
 
+    this.yaw[i] += this.skid[i] * K.fishtail * K.fishtailSpeed * Math.cos(this.clock * K.fishtailSpeed + this.phase[i]) * dt;
+
     // lane changes: blink first, then move over about two and a half seconds
     this.timer[i] -= dt;
     if (this.moveT[i] > 0) {

@@ -3,7 +3,7 @@ import { K } from '../sim/knobs.ts';
 import { MAX_TRAFFIC } from '../sim/traffic.ts';
 import type { Car } from '../sim/car.ts';
 
-const QUADS = 4000;
+const QUADS = 2600;
 const WHEELS = (MAX_TRAFFIC + 1) * 4;
 
 /** Tire marks: one ring of quads, oldest overwritten first. */

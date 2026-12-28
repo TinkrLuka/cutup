@@ -18,15 +18,28 @@ html, body { height: 100%; overflow: hidden; background: #b9bec4; color: #f4f5f6
 #help.on { opacity: 1; }
 #help b { font-weight: 600; white-space: nowrap; }
 #help i { font-style: normal; font-weight: 600; margin-left: 4px; }
-#panel { position: fixed; top: 12px; right: 12px; width: 290px; max-height: calc(100% - 190px); overflow-y: auto; padding: 12px 14px 14px;
-  background: rgb(20 22 25 / .86); border-radius: 6px; }
-#panel h2 { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
-#panel h3 { font-size: 12px; font-weight: 600; margin: 12px 0 4px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / .16); }
-#panel label { display: grid; grid-template-columns: 1fr auto; font-size: 12px; margin-top: 5px; }
-#panel output { font-variant-numeric: tabular-nums; }
-#panel input { grid-column: 1 / -1; width: 100%; height: 16px; accent-color: #d9dde2; }
-#panel .row { display: flex; gap: 8px; margin-top: 10px; }
-#panel button { flex: 1; font: inherit; font-size: 12px; color: inherit; padding: 7px 6px; background: rgb(255 255 255 / .12); border: 0; border-radius: 4px; cursor: pointer; }
-#panel button:hover { background: rgb(255 255 255 / .22); }
-#panel button:focus-visible, #panel input:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+#panel { position: fixed; top: 12px; right: 12px; width: 310px; max-height: calc(100% - 150px); overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 12px;
+  background: rgb(20 22 25 / .9); border-radius: 6px; font-size: 12px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .3) transparent; }
+#panel header { position: sticky; top: 0; z-index: 1; margin: 0 -14px; padding: 12px 14px 10px; background: rgb(20 22 25); border-bottom: 1px solid rgb(255 255 255 / .16); }
+#panel h2 { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+#panel p { padding: 14px 0 4px; }
+#panel [type=search] { width: 100%; font: inherit; font-size: 13px; color: inherit; padding: 7px 8px; background: rgb(255 255 255 / .1); border: 0; border-radius: 4px; }
+#panel [type=search]::placeholder { color: rgb(255 255 255 / .62); }
+#panel .check { display: flex; align-items: center; gap: 7px; margin-top: 9px; }
+#panel .check input { accent-color: #d9dde2; margin: 0; }
+#panel details { border-bottom: 1px solid rgb(255 255 255 / .12); }
+#panel summary { display: flex; justify-content: space-between; gap: 8px; padding: 9px 0; font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
+#panel summary::-webkit-details-marker { display: none; }
+#panel summary span { font-size: 12px; font-weight: 400; opacity: .7; }
+#panel details[open] { padding-bottom: 10px; }
+#panel .slider { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 8px; margin-top: 4px; }
+#panel [hidden] { display: none; }
+#panel [type=range] { grid-column: 1 / -1; width: 100%; height: 16px; margin: 0; accent-color: #d9dde2; }
+#panel .slider button { flex: none; padding: 1px 5px; background: none; font-variant-numeric: tabular-nums; }
+#panel .slider.moved button { background: #d9dde2; color: #14161a; }
+#panel .slider.moved label { font-weight: 600; }
+#panel .row { display: flex; gap: 6px; margin-top: 10px; }
+#panel button { flex: 1; font: inherit; font-size: 12px; color: inherit; padding: 7px 4px; background: rgb(255 255 255 / .12); border: 0; border-radius: 4px; cursor: pointer; }
+#panel .row button:hover { background: rgb(255 255 255 / .22); }
+#panel button:focus-visible, #panel input:focus-visible, #panel summary:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 #hurt { grid-column: 1 / -1; text-align: right; font-size: 13px; min-height: 18px; }
