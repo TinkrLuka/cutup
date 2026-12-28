@@ -6,6 +6,7 @@ N = 1024
 rng = np.random.default_rng(5)
 
 def png(name, a):
+    a = a.copy(); a[..., 3] = .25 + .75 * np.clip(a[..., 3], 0, 1) # a fully clear pixel would lose its colour in the browser
     a = np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8); h, w, c = a.shape
     raw = b''.join(b'\0' + a[y].tobytes() for y in range(h))
     chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
