@@ -142,7 +142,7 @@ async function boot(): Promise<void> {
   let clock = 0, owed = 0, last = 0;
   const times = new Float32Array(180); // last 3 seconds or so of frame times
   let at = 0, sincePerf = 0;
-  const probe = query.has('test') ? { on: false, n: 0, dt: new Float32Array(20000), cpu: new Float32Array(20000), gpu: new Float32Array(20000), g: 0 } : null;
+  const probe = query.has('test') || query.has('probe') ? { on: false, n: 0, dt: new Float32Array(20000), cpu: new Float32Array(20000), gpu: new Float32Array(20000), g: 0 } : null;
   if (probe) quality.onSample = (ms) => { if (probe.on && probe.g < 20000) probe.gpu[probe.g++] = ms; };
 
   const events = (now: number): void => {
@@ -473,7 +473,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 
