@@ -61,7 +61,7 @@ export class Touch {
 
     // no scrolling, zooming, selecting or long-press menus while driving
     for (const n of ['touchmove', 'gesturestart', 'gesturechange', 'contextmenu', 'selectstart', 'dblclick']) document.addEventListener(n, (e) => e.preventDefault(), { passive: false });
-    document.addEventListener('touchstart', (e) => { if (!(e.target as HTMLElement).closest?.('button')) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchstart', (e) => { if (!(e.target as HTMLElement).closest?.('button, #perf')) e.preventDefault(); }, { passive: false });
     measure();
   }
 

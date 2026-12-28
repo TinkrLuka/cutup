@@ -1,4 +1,4 @@
-// Where the time of a frame goes, and the worst single frames. node tools/lag.mjs cost|cpu|spikes [phone]
+// Where the time of a frame goes, and the worst single frames. node tools/lag.mjs cost|cpu|spikes|slow [phone]
 //   cost    draws the same picture many times with one thing left out each time
 //   cpu     processor time per part of the game (phone: slowed 4 times)
 //   spikes  first crash, first broken glass, reset, new traffic, each timed on its own; input delay
@@ -67,6 +67,13 @@ if (mode === 'cpu') {
     console.log(`${name}: ${frames} frames, ${(busy / frames).toFixed(2)} ms of script per frame\n  with everything below it: ${show(incl, 34)}\n  itself: ${show(self, 16)}`);
   };
   await place(70); await page.keyboard.down('KeyW'); await run('driving in traffic', 5000);
+}
+if (mode === 'slow') {
+  // a device that is far too slow: does the game give up sharpness and cars before it gives up smoothness?
+  const burn = (ms) => page.evaluate((ms) => { cancelAnimationFrame(window.b); const { quality } = window.cutup; const f = () => { const t = performance.now(), cost = ms * quality.scale ** 2 / 1.5625; while (performance.now() - t < cost); window.b = requestAnimationFrame(f); }; f(); }, ms);
+  const look = async (n) => console.log(n, await page.evaluate(() => new Promise((r) => { const l = []; let p = 0; const f = (t) => { if (p) l.push(t - p); p = t; l.length < 90 ? requestAnimationFrame(f) : r(`${(1000 / (l.reduce((a, b) => a + b) / l.length)).toFixed(0)} fps, sharpness ${window.cutup.quality.scale}, cars up to ${window.cutup.traffic.limit}`); }; requestAnimationFrame(f); })));
+  await page.keyboard.down('KeyW'); await look('normal:');
+  await burn(22); await look('suddenly 22 ms of extra picture work a frame:'); await page.waitForTimeout(5000); await look('5 seconds later:');
 }
 if (mode === 'spikes') {
   await page.evaluate(() => {

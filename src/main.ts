@@ -87,6 +87,7 @@ async function boot(): Promise<void> {
   const sound = new Sound();
   const soundReady = sound.prepare();
   const hud = new Hud();
+  if (PHONE) hud.addCounter();
   if (PHONE) { input.touch = new Touch(); input.touch.onAction = (code) => act(code); }
   const sky = scene.children.find((o) => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight;
   const applyTune = (): void => {
@@ -356,6 +357,9 @@ async function boot(): Promise<void> {
     renderer.render(scene, camera);
   };
 
+  // still too slow at the lowest sharpness: fewer cars, first a third less, then half
+  quality.onRelief = (step) => { traffic.limit = Math.round(BUDGET.traffic * (step === 1 ? 0.65 : 0.45)); };
+  const detail: Record<number, string> = {}, maker = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? ', WebGPU' : ', WebGL';
   const frame = (now: number): void => {
     const began = performance.now();
     const raw = last ? (now - last) / 1000 : 1 / 60;
@@ -397,6 +401,7 @@ async function boot(): Promise<void> {
       let sum = 0, worst = 0;
       for (let i = 0; i < times.length; i++) { sum += times[i]; if (times[i] > worst) worst = times[i]; }
       hud.performance((1000 * times.length) / Math.max(1, sum), worst);
+      if (PHONE) hud.detail(quality.capped ? ', the phone allows only 30 (Low Power Mode?)' : detail[quality.scale] ??= `, sharpness ${quality.scale}${maker}`);
     }
     draw(dt);
     quality.end(began);

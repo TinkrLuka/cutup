@@ -1,5 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { BUDGET } from '../device.ts';
+import { BUDGET, PHONE } from '../device.ts';
 
 const STEPS = [2, 1.75, 1.5, 1.25, 1, 0.8, 0.65];
 
@@ -27,9 +27,15 @@ export class Quality {
   private calm = 0;
   private missed = 0;
   private wait = 3;
-  private patience = 8;
+  private patience = PHONE ? 15 : 8;
   private triedUp = 99;
   private refresh = 1 / 60;
+  private steady = 0; private mean = 1 / 60; private drops = 0;
+  /** the device itself only allows 30 pictures a second, as an iPhone does in Low Power Mode */
+  capped = false;
+  /** sharpness is already at its lowest and it is still too slow: draw fewer things */
+  onRelief: (step: number) => void = () => {};
+  private relief = 0;
 
   constructor(renderer: WebGPURenderer) {
     this.renderer = renderer;
@@ -65,6 +71,11 @@ export class Quality {
   begin(dt: number): void {
     if (!this.auto) return;
     this.refresh = Math.min(1 / 60, Math.max(1 / 144, this.refresh + (Math.min(dt, 0.02) - this.refresh) * 0.02));
+    this.mean += (Math.min(dt, 0.1) - this.mean) * 0.03;
+    this.steady = Math.abs(dt - 1 / 30) < 0.003 ? this.steady + dt : 0;
+    if (this.capped) { if (this.mean < 0.022) this.capped = false; else return; }
+    // Even 33 ms again and again although the picture got much lighter: that is a limit, not a slow phone.
+    if (PHONE && this.drops >= 2 && this.steady > 2) { this.capped = true; this.drops = 0; this.set(Math.max(this.top, STEPS.indexOf(1.25))); return; }
     if (this.wait > 0) { this.wait -= dt; return; }
     this.triedUp += dt;
     const limit = Math.min(11, this.refresh * 1000 * 0.8);
@@ -72,9 +83,13 @@ export class Quality {
     this.over = this.busy > limit ? this.over + dt : Math.max(0, this.over - dt * 2);
     // some browsers never say how busy the graphics chip is: then a long run of on-time frames counts as calm
     this.calm = (this.queue ? this.busy > 0 && this.busy < limit * 0.55 : true) && this.missed < 0.5 ? this.calm + dt : 0;
-    if ((this.over > 0.5 || this.missed > 4) && this.level < STEPS.length - 1) {
+    const slow = this.over > 0.5 || this.missed > (PHONE ? 2.5 : 4);
+    if (slow && this.level === STEPS.length - 1 && this.relief < 2) { this.onRelief(++this.relief); this.over = this.missed = 0; this.wait = 2; }
+    if (slow && this.level < STEPS.length - 1) {
+      this.drops++;
       if (this.triedUp < 6) this.patience = Math.min(120, this.patience * 2); // going up was a mistake
-      this.set(this.level + 1);
+      // very late frames: go down two steps at once instead of stuttering through them
+      this.set(Math.min(STEPS.length - 1, this.level + (PHONE && this.mean > 0.024 ? 2 : 1)));
     } else if (this.calm > this.patience && this.level > this.top) {
       this.triedUp = 0;
       this.set(this.level - 1);

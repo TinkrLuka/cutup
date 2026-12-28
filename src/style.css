@@ -58,7 +58,8 @@ body.phone #hud { right: auto; bottom: auto; left: 50%; top: calc(env(safe-area-
 body.phone #speed b { font-size: 40px; }
 body.phone #gear { font-size: 22px; }
 body.phone #hurt { grid-column: 1 / -1; justify-self: center; font-size: 12px; }
-body.phone #perf { left: calc(env(safe-area-inset-left) + 12px); top: auto; bottom: calc(env(safe-area-inset-bottom) + 6px); font-size: 10px; opacity: .7; }
+body.phone #perf { left: calc(env(safe-area-inset-left) + 12px); top: calc(env(safe-area-inset-top) + 8px); font-size: 12px; pointer-events: auto; touch-action: manipulation; padding: 6px 0; min-height: 44px; max-width: 210px; }
+body.phone #perf.small { max-width: 52px; max-height: 44px; overflow: hidden; opacity: .75; white-space: nowrap; }
 body.phone #toast { top: 26%; font-size: 17px; width: 90%; text-align: center; }
 #t-steer { position: fixed; left: 0; top: 64px; bottom: 0; width: 50%; touch-action: none; }
 #t-steer p { position: absolute; left: calc(env(safe-area-inset-left) + 28px); bottom: calc(env(safe-area-inset-bottom) + 56px); font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px rgb(0 0 0 / .55); }
@@ -77,6 +78,7 @@ body.framed #t-pedals { bottom: calc(env(safe-area-inset-bottom) + 66px); }
 @media (orientation: portrait) {
   body.phone #hud { top: calc(env(safe-area-inset-top) + 62px); }
   #t-top { left: 14px; justify-content: space-between; }
+  body.phone #perf { top: calc(env(safe-area-inset-top) + 56px); max-width: 120px; }
   #t-top button { flex: 1; }
   #t-steer { top: 40%; }
   body.phone #toast { top: 24%; }

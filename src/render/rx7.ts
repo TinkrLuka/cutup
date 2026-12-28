@@ -54,8 +54,16 @@ function unpack(g: THREE.BufferGeometry): void {
   }
 }
 
+/** On a phone the inside of the undamaged car is one plain painted piece, seen through tinted glass. */
+function simpleCabin(mats: Record<string, THREE.Material>): THREE.Material {
+  const m = mats.plastic.clone() as THREE.MeshPhysicalNodeMaterial;
+  m.name = 'cabin'; m.lightsNode = (mats.plastic as THREE.MeshPhysicalNodeMaterial).lightsNode;
+  m.color.setRGB(1, 1, 1); m.vertexColors = true; m.normalMap = null; m.side = THREE.DoubleSide;
+  return m;
+}
+
 /** The same car with everything of one material joined together. */
-function whole(car: THREE.Object3D, into: THREE.Object3D): THREE.Group {
+function whole(car: THREE.Object3D, into: THREE.Object3D, cabin: THREE.Material | null = null): THREE.Group {
   into.updateMatrixWorld(true);
   const back = into.matrixWorld.clone().invert(), sets = new Map<THREE.Material, { list: THREE.BufferGeometry[]; like: THREE.Mesh }>();
   car.traverse((o) => {
@@ -64,7 +72,17 @@ function whole(car: THREE.Object3D, into: THREE.Object3D): THREE.Group {
     for (const n of ['position', 'normal', 'uv', '_ao']) g.setAttribute(n, from.getAttribute(n).clone());
     g.setIndex(from.index!.clone());
     g.applyMatrix4(back.clone().multiply(o.matrixWorld));
-    const m = o.material as THREE.Material, s = sets.get(m);
+    let m = o.material as THREE.Material;
+    if (cabin) {
+      let inside = false;
+      for (let p: THREE.Object3D | null = o; p && p !== car; p = p.parent) if (p.name === 'interior' || p.name === 'steering') inside = true;
+      const c = (m as THREE.MeshStandardMaterial).color;
+      if (inside && m.transparent) return; // stitching and logos, too small to see on a phone
+      if (inside) m = cabin;
+      const n = g.getAttribute('position').count, tone = new Float32Array(n * 3);
+      if (inside) { for (let i = 0; i < n; i++) tone.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(tone, 3)); }
+    }
+    const s = sets.get(m);
     if (s) s.list.push(g); else sets.set(m, { list: [g], like: o });
   });
   const group = new THREE.Group();
@@ -143,7 +161,7 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false });
   // An undamaged car is drawn as one piece per material: a quarter of the work for the processor.
   // The first hit swaps in the separate parts, which can bend and fall off.
-  const intact = whole(car, body);
+  const intact = whole(car, body, PHONE ? simpleCabin(mats) : null);
   body.add(intact);
   car.visible = false;
   damage.onTouched = (hurt) => { car.visible = hurt; intact.visible = !hurt; };

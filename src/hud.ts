@@ -74,6 +74,16 @@ export class Hud {
     if (this.toastFor > 0 && (this.toastFor -= dt) <= 0) this.toastEl.classList.remove('on');
   }
 
+  /** Phone only: a line to read out, tap to shrink it. */
+  private more: Text | null = null;
+  addCounter(): void {
+    const box = el('perf');
+    this.more = box.appendChild(document.createTextNode(''));
+    try { box.classList.toggle('small', localStorage.getItem('cutup.fps') === '0'); } catch { /* private window */ }
+    box.addEventListener('click', () => { const small = box.classList.toggle('small'); try { localStorage.setItem('cutup.fps', small ? '0' : '1'); } catch { /* private window */ } });
+  }
+  detail(text: string): void { if (this.more && this.more.data !== text) this.more.data = text; }
+
   performance(fps: number, worstMs: number): void {
     const l = this.last;
     const f = Math.min(499, Math.round(fps));
