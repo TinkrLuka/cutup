@@ -29,3 +29,4 @@ html, body { height: 100%; overflow: hidden; background: #b9bec4; color: #f4f5f6
 #panel button { flex: 1; font: inherit; font-size: 12px; color: inherit; padding: 7px 6px; background: rgb(255 255 255 / .12); border: 0; border-radius: 4px; cursor: pointer; }
 #panel button:hover { background: rgb(255 255 255 / .22); }
 #panel button:focus-visible, #panel input:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+#hurt { grid-column: 1 / -1; text-align: right; font-size: 13px; min-height: 18px; }

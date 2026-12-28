@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { DamageModel } from '../damage/damage.ts';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -32,6 +33,7 @@ export interface CarModel {
   wheels: THREE.Group[];
   spinners: THREE.Group[];
   brakeLamp: THREE.MeshStandardMaterial;
+  damage: DamageModel;
 }
 
 const WHEEL_R = 0.345;
@@ -41,7 +43,7 @@ export function buildCar(): CarModel {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const paint = new THREE.MeshStandardMaterial({ color: 0x8a8e93, roughness: 0.36, metalness: 0.35 });
+  const paint = new THREE.MeshStandardMaterial({ color: 0x8a8e93, roughness: 0.36, metalness: 0.35, side: THREE.DoubleSide });
   const dark = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.62 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x0d1013, roughness: 0.1, metalness: 0.5 });
 
@@ -96,7 +98,16 @@ export function buildCar(): CarModel {
     }
     const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.1), paint);
     mirror.position.set(side * 0.99, 1.0, -0.72);
+    mirror.name = 'mirror';
     cabin.add(mirror);
+  }
+  shell.name = 'body';
+  windows.name = 'glass';
+  // seats and dash, seen once the glass is gone
+  for (const [w, h, l, x, y, z] of [[0.46, 0.62, 0.16, -0.38, 0.98, 0.1], [0.46, 0.62, 0.16, 0.38, 0.98, 0.1], [1.25, 0.5, 0.16, 0, 0.95, 1.0], [1.4, 0.16, 0.3, 0, 0.93, -0.62]]) {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), dark);
+    seat.position.set(x, y, z);
+    body.add(seat);
   }
   body.add(shell, cabin);
 
@@ -154,6 +165,7 @@ export function buildCar(): CarModel {
     spinners.push(spinner);
   }
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return { root, body, cabin, wheels, spinners, brakeLamp };
+  const damage = new DamageModel(root, { wheels, maxEdge: 0.13 });
+  return { root, body, cabin, wheels, spinners, brakeLamp, damage };
 }
 

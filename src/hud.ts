@@ -6,7 +6,7 @@ const TENTHS = Array.from({ length: 2000 }, (_, i) => (i / 10).toFixed(1));
 const HELP: [string, string, string][] = [
   ['W / Up', 'Gas', ''], ['S / Down', 'Brake, reverse', ''], ['A D / Left Right', 'Steer', ''], ['Space', 'Handbrake', ''],
   ['Q', 'Car', 'car'], ['C', 'Camera', 'camera'], ['T', 'Traffic', 'traffic'], ['[ ]', 'Less, more traffic', ''],
-  ['R', 'Reset car', ''], ['P', 'Tuning sliders', ''], ['M', 'Sound', 'sound'], ['H', 'Hide this list', ''],
+  ['R', 'Reset and fix car', ''], ['P', 'Tuning sliders', ''], ['M', 'Sound', 'sound'], ['H', 'Hide this list', ''],
 ];
 const HIDE_KEY = 'cutup.keys.hidden';
 
@@ -21,7 +21,7 @@ export class Hud {
   private help = el('help');
   private toastFor = 0;
   private live: Record<string, HTMLElement> = {};
-  private last = { mph: -1, gear: -9, rev: -1, hot: false, fps: -1, worst: -1 };
+  private last = { mph: -1, gear: -9, hurt: 0, rev: -1, hot: false, fps: -1, worst: -1 };
   private revText = Array.from({ length: 101 }, (_, i) => `scaleX(${i / 100})`);
 
   constructor() {
@@ -42,6 +42,13 @@ export class Hud {
   /** Current choice next to its key, e.g. which car is active. */
   setLive(id: 'car' | 'camera' | 'traffic' | 'sound', text: string): void { this.live[id].textContent = text; }
 
+  /** Message that stays until cleared with ''. */
+  hold(text: string): void {
+    this.toastFor = 0;
+    if (text) this.toastEl.textContent = text;
+    this.toastEl.classList.toggle('on', text !== '');
+  }
+
   toast(text: string): void {
     this.toastEl.textContent = text;
     this.toastEl.classList.add('on');
@@ -54,7 +61,9 @@ export class Hud {
     if (!on) this.toast('Press H to bring the keys back');
   }
 
-  update(mph: number, gear: number, rev: number, hot: boolean, dt: number): void {
+  update(mph: number, gear: number, rev: number, hot: boolean, hurt: number, dt: number): void {
+    const h = Math.min(100, Math.round(hurt * 100));
+    if (h !== this.last.hurt) { this.last.hurt = h; el('hurt').textContent = h > 0 ? `Damage ${h}%` : ''; }
     const l = this.last;
     const m = Math.min(499, Math.round(mph));
     if (m !== l.mph) { l.mph = m; this.mph.data = NUM[m]; }

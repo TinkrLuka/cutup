@@ -1,134 +1,246 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DamageModel } from '../damage/damage.ts';
+import type { CrashWorld } from '../sim/crash.ts';
 import { MAX_TRAFFIC, TRUCK, type Traffic } from '../sim/traffic.ts';
 import type { Road, RoadPoint } from '../sim/road.ts';
 
-/** Unit-size block car: 1 wide, 1 tall, 1 long, scaled per instance. */
-function blockCar(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const box = (w: number, h: number, l: number, x: number, y: number, z: number, c: number, taper = 0): void => {
-    const g = new THREE.BoxGeometry(w, h, l);
-    const p = g.getAttribute('position');
-    if (taper) for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * (1 - taper), p.getY(i), p.getZ(i) * (1 - taper * 1.1));
-    g.translate(x, y, z);
-    g.deleteAttribute('uv');
-    g.computeVertexNormals();
-    const n = g.getAttribute('position').count;
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(c), 3));
-    parts.push(g);
-  };
-  box(1, 0.44, 1, 0, 0.37, 0, 1);
-  box(0.92, 0.4, 0.6, 0, 0.78, 0.07, 0.12, 0.17);
-  box(0.74, 0.03, 0.46, 0, 0.99, 0.07, 1);
-  for (const x of [-0.42, 0.42]) for (const z of [-0.3, 0.3]) box(0.17, 0.42, 0.15, x, 0.2, z, 0.06);
-  const g = mergeGeometries(parts);
+type Role = 'body' | 'glass' | 'roof' | 'dark' | 'wheel';
+interface Piece { role: Role; geometry: THREE.BufferGeometry; shade: number; x: number; y: number; z: number }
+
+const box = (role: Role, w: number, h: number, l: number, x: number, y: number, z: number, shade: number, taper = 0): Piece => {
+  const g = new THREE.BoxGeometry(w, h, l);
+  const p = g.getAttribute('position');
+  if (taper) for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setXYZ(i, p.getX(i) * (1 - taper), p.getY(i), p.getZ(i) * (1 - taper * 1.1));
+  if (taper) g.computeVertexNormals();
+  return { role, geometry: g, shade, x, y, z };
+};
+const wheel = (w: number, h: number, l: number, x: number, z: number): Piece =>
+  ({ role: 'wheel', geometry: new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateZ(Math.PI / 2).scale(w, h, l), shade: 0.06, x, y: h / 2, z });
+
+/** Unit-size vehicles: 1 wide, 1 tall, 1 long. Used both for the crowd and for breakable copies. */
+function carPieces(): Piece[] {
+  const p = [box('body', 1, 0.44, 1, 0, 0.37, 0, 1), box('glass', 0.92, 0.4, 0.6, 0, 0.78, 0.07, 0.12, 0.17), box('roof', 0.74, 0.03, 0.46, 0, 0.99, 0.07, 1)];
+  for (const z of [-0.3, 0.3]) for (const x of [-0.43, 0.43]) p.push(wheel(0.15, 0.42, 0.14, x, z));
+  return p;
+}
+function truckPieces(): Piece[] {
+  const p = [
+    box('body', 1, 0.8, 0.72, 0, 0.6, 0.14, 1), box('roof', 0.9, 0.5, 0.22, 0, 0.4, -0.37, 0.75), box('glass', 0.82, 0.2, 0.18, 0, 0.66, -0.35, 0.1),
+    box('dark', 0.8, 0.09, 0.92, 0, 0.15, 0, 0.08), box('dark', 0.96, 0.05, 0.02, 0, 0.17, 0.49, 0.2),
+  ];
+  for (const z of [-0.34, 0.22, 0.36]) for (const x of [-0.42, 0.42]) p.push(wheel(0.13, 0.27, 0.1, x, z));
+  return p;
+}
+function merged(pieces: Piece[]): THREE.BufferGeometry {
+  const g = mergeGeometries(pieces.map((p) => {
+    const c = p.geometry.clone().translate(p.x, p.y, p.z);
+    c.deleteAttribute('uv');
+    c.setAttribute('color', new THREE.BufferAttribute(new Float32Array(c.getAttribute('position').count * 3).fill(p.shade), 3));
+    return c;
+  }));
   if (!g) throw new Error('traffic shape failed');
   return g;
 }
-
-/** Plain box truck in the same unit size. */
-function blockTruck(): THREE.BufferGeometry {
-  const box = (w: number, h: number, l: number, y: number, z: number, c: number, x = 0): THREE.BufferGeometry => {
-    const g = new THREE.BoxGeometry(w, h, l).translate(x, y, z);
-    g.deleteAttribute('uv');
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(c), 3));
-    return g;
-  };
-  const parts = [
-    box(1, 0.8, 0.72, 0.6, 0.14, 1), box(0.9, 0.5, 0.22, 0.4, -0.37, 0.75), box(0.82, 0.2, 0.18, 0.66, -0.35, 0.1),
-    box(0.8, 0.09, 0.92, 0.15, 0, 0.08), box(0.96, 0.05, 0.02, 0.17, 0.49, 0.2),
-  ];
-  for (const x of [-0.4, 0.4]) for (const z of [-0.34, 0.22, 0.36]) parts.push(box(0.16, 0.27, 0.1, 0.135, z, 0.05, x));
-  const g = mergeGeometries(parts);
-  if (!g) throw new Error('truck shape failed');
-  return g;
-}
-
 function lamps(boxes: number[][]): THREE.BufferGeometry {
   const g = mergeGeometries(boxes.map(([w, h, l, x, y, z]) => new THREE.BoxGeometry(w, h, l).translate(x, y, z)));
   if (!g) throw new Error('lamp shape failed');
   return g;
 }
 
+/** One full copy of a traffic car that can bend and lose parts. */
+interface Breakable { root: THREE.Group; damage: DamageModel; paint: THREE.MeshStandardMaterial[]; shades: number[]; truck: boolean; owner: number; born: number; size: THREE.Vector3 }
+
+function breakable(pieces: Piece[], truck: boolean): Breakable {
+  const root = new THREE.Group();
+  const size = truck ? new THREE.Vector3(2.44, 3.4, 9.1) : new THREE.Vector3(1.86, 1.52, 4.6);
+  const paint: THREE.MeshStandardMaterial[] = [];
+  const shades: number[] = [];
+  const wheels: THREE.Object3D[] = [];
+  for (const p of pieces) {
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.1, side: p.role === 'body' || p.role === 'roof' ? THREE.DoubleSide : THREE.FrontSide });
+    paint.push(m);
+    shades.push(p.shade);
+    const g = p.geometry.clone().scale(size.x, size.y, size.z);
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(p.role === 'wheel' ? g : g.toNonIndexed(), m);
+    if (p.role !== 'wheel') mesh.geometry.computeVertexNormals();
+    mesh.name = p.role;
+    mesh.position.set(p.x * size.x, p.y * size.y, p.z * size.z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    if (p.role === 'wheel') wheels.push(mesh);
+    root.add(mesh);
+  }
+  const inside = new THREE.Mesh(new THREE.BoxGeometry(size.x * 0.72, size.y * 0.3, size.z * (truck ? 0.6 : 0.82)), new THREE.MeshStandardMaterial({ color: 0x101113, roughness: 0.9 }));
+  inside.position.set(0, size.y * 0.42, 0);
+  inside.name = 'inside';
+  root.add(inside);
+  root.visible = false;
+  const damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.17 });
+  return { root, damage, paint, shades, truck, owner: -1, born: 0, size };
+}
+
 export class TrafficMesh {
   readonly group = new THREE.Group();
+  readonly copies: Breakable[] = [];
+  private copyOf = new Int16Array(MAX_TRAFFIC).fill(-1);
   private cars: THREE.InstancedMesh;
   private trucks: THREE.InstancedMesh;
   private tails: THREE.InstancedMesh;
   private blinks: THREE.InstancedMesh;
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+  private q = new THREE.Quaternion();
+  private turn = 0;
 
   constructor() {
-    this.cars = new THREE.InstancedMesh(blockCar(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 }), MAX_TRAFFIC);
-    this.trucks = new THREE.InstancedMesh(blockTruck(), this.cars.material, MAX_TRAFFIC);
+    const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
+    const car = carPieces(), truck = truckPieces();
+    this.cars = new THREE.InstancedMesh(merged(car), paint, MAX_TRAFFIC);
+    this.trucks = new THREE.InstancedMesh(merged(truck), paint, MAX_TRAFFIC);
     this.cars.castShadow = this.cars.receiveShadow = this.trucks.castShadow = this.trucks.receiveShadow = true;
     this.tails = new THREE.InstancedMesh(lamps([[0.24, 0.09, 0.02, -0.33, 0.5, 0.5], [0.24, 0.09, 0.02, 0.33, 0.5, 0.5]]), new THREE.MeshBasicMaterial(), MAX_TRAFFIC);
     // drawn for the right side, mirrored for the left
     this.blinks = new THREE.InstancedMesh(
       lamps([[0.13, 0.11, 0.03, 0.45, 0.4, 0.5], [0.13, 0.09, 0.03, 0.45, 0.42, -0.5], [0.03, 0.06, 0.05, 0.51, 0.52, -0.2]]),
       new THREE.MeshBasicMaterial({ color: 0xffa21a, side: THREE.DoubleSide }), MAX_TRAFFIC);
-    const colour = new THREE.Color();
+    const colour = new THREE.Color().setScalar(0.4);
     for (const m of [this.cars, this.trucks, this.tails, this.blinks]) {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;
       this.group.add(m);
     }
-    for (let i = 0; i < MAX_TRAFFIC; i++) { this.cars.setColorAt(i, colour.setScalar(0.4)); this.trucks.setColorAt(i, colour); this.tails.setColorAt(i, colour); }
+    for (let i = 0; i < MAX_TRAFFIC; i++) for (const m of [this.cars, this.trucks, this.tails]) m.setColorAt(i, colour);
+    for (let i = 0; i < 17; i++) { const c = breakable(i < 13 ? car : truck, i >= 13); this.copies.push(c); this.group.add(c.root); }
   }
 
-  private place(a: Float32Array, i: number, x: number, z: number, sn: number, cs: number, w: number, h: number, l: number, dive = 0, lean = 0): void {
+  /** The breakable copy for a traffic car, swapped in the first time it is hit. */
+  copy(i: number, tr: Traffic, playerS: number): Breakable | null {
+    if (this.copyOf[i] >= 0) return this.copies[this.copyOf[i]];
+    const truck = tr.kind[i] === TRUCK;
+    let pick = -1, far = 60;
+    for (let k = 0; k < this.copies.length; k++) {
+      const c = this.copies[k];
+      if (c.truck !== truck) continue;
+      if (c.owner < 0) { pick = k; break; }
+      const d = Math.abs(tr.s[c.owner] - playerS);
+      if (d > far) { far = d; pick = k; }
+    }
+    if (pick < 0) return null;
+    this.free(pick);
+    const c = this.copies[pick];
+    c.owner = i;
+    c.born = tr.born[i];
+    c.root.visible = true;
+    c.root.scale.set((tr.halfWid[i] * 2) / c.size.x, tr.height[i] / c.size.y, (tr.halfLen[i] * 2) / c.size.z);
+    for (let k = 0; k < c.paint.length; k++) c.paint[k].color.setScalar(c.shades[k] * tr.shade[i]);
+    this.copyOf[i] = pick;
+    return c;
+  }
+
+  private free(k: number): void {
+    const c = this.copies[k];
+    if (c.owner < 0) return;
+    this.copyOf[c.owner] = -1;
+    c.owner = -1;
+    c.root.visible = false;
+    c.damage.repair();
+  }
+
+  /** Put a copy exactly where the simulation has the car right now (no blending). */
+  snap(c: Breakable, i: number, crash: CrashWorld, tr: Traffic, road: Road, ox: number, oz: number): void {
+    const k = i + 1;
+    if (crash.active[k]) {
+      c.root.position.set(crash.x[k] - ox, crash.y[k], crash.z[k] - oz);
+      c.root.quaternion.fromArray(crash.q, k * 4);
+    } else {
+      const p = road.at(tr.s[i], this.pt);
+      c.root.position.set(p.x + Math.cos(p.psi) * tr.d[i] - ox, 0, p.z + Math.sin(p.psi) * tr.d[i] - oz);
+      c.root.quaternion.set(0, Math.sin(-(p.psi + tr.yaw[i]) / 2), 0, Math.cos((p.psi + tr.yaw[i]) / 2));
+    }
+    c.root.updateMatrixWorld(true);
+  }
+
+  private hide(a: Float32Array, i: number): void { a.fill(0, i * 16, i * 16 + 16); }
+
+  /** matrix from three axes scaled by width, height, length */
+  private put(a: Float32Array, i: number, m: Float64Array, w: number, h: number, l: number): void {
     const o = i * 16;
-    a[o] = cs * w; a[o + 1] = lean * w; a[o + 2] = sn * w; a[o + 3] = 0;
-    a[o + 4] = 0; a[o + 5] = h; a[o + 6] = 0; a[o + 7] = 0;
-    a[o + 8] = -sn * l; a[o + 9] = dive * l; a[o + 10] = cs * l; a[o + 11] = 0;
-    a[o + 12] = x; a[o + 13] = 0; a[o + 14] = z; a[o + 15] = 1;
+    for (let k = 0; k < 3; k++) { a[o + k] = m[k] * w; a[o + 4 + k] = m[3 + k] * h; a[o + 8 + k] = m[6 + k] * l; a[o + 12 + k] = m[9 + k]; }
+    a[o + 3] = a[o + 7] = a[o + 11] = 0;
+    a[o + 15] = 1;
+  }
+  private m = new Float64Array(12);
+
+  /** Do a little bending work, one car per frame. */
+  work(budget: number): void {
+    for (let n = 0; n < this.copies.length; n++) {
+      this.turn = (this.turn + 1) % this.copies.length;
+      const c = this.copies[this.turn];
+      if (c.owner >= 0 && c.damage.busy) { c.damage.update(budget); return; }
+    }
   }
 
-  update(tr: Traffic, road: Road, alpha: number, ox: number, oz: number, time: number): void {
-    const p = this.pt;
+  update(tr: Traffic, crash: CrashWorld, road: Road, alpha: number, ox: number, oz: number, time: number): void {
+    this.group.visible = tr.enabled;
+    if (!tr.enabled) { for (let k = 0; k < this.copies.length; k++) this.free(k); return; }
+    const p = this.pt, m = this.m;
     const ca = this.cars.instanceMatrix.array as Float32Array;
+    const ka = this.trucks.instanceMatrix.array as Float32Array;
     const ta = this.tails.instanceMatrix.array as Float32Array;
     const ba = this.blinks.instanceMatrix.array as Float32Array;
-    const ka = this.trucks.instanceMatrix.array as Float32Array;
-    const kc = this.trucks.instanceColor!.array as Float32Array;
     const cc = this.cars.instanceColor!.array as Float32Array;
+    const kc = this.trucks.instanceColor!.array as Float32Array;
     const tc = this.tails.instanceColor!.array as Float32Array;
     const lit = time % 0.72 < 0.4;
-    this.group.visible = tr.enabled;
-    if (!tr.enabled) return;
+    for (let k = 0; k < this.copies.length; k++) {
+      const c = this.copies[k];
+      if (c.owner >= 0 && (!tr.live[c.owner] || tr.born[c.owner] !== c.born)) this.free(k);
+    }
     for (let i = 0; i < MAX_TRAFFIC; i++) {
+      if (!tr.live[i]) { this.hide(ca, i); this.hide(ka, i); this.hide(ta, i); this.hide(ba, i); continue; }
       const truck = tr.kind[i] === TRUCK;
-      this.place(truck ? ca : ka, i, 0, 0, 0, 1, 0, 0, 0);
-      if (!tr.live[i]) {
-        this.place(ka, i, 0, 0, 0, 1, 0, 0, 0);
-        this.place(ca, i, 0, 0, 0, 1, 0, 0, 0);
-        this.place(ta, i, 0, 0, 0, 1, 0, 0, 0);
-        this.place(ba, i, 0, 0, 0, 1, 0, 0, 0);
-        continue;
-      }
-      const s = tr.ps[i] + (tr.s[i] - tr.ps[i]) * alpha;
-      const d = tr.pd[i] + (tr.d[i] - tr.pd[i]) * alpha;
-      const yaw = tr.pyaw[i] + (tr.yaw[i] - tr.pyaw[i]) * alpha;
-      road.at(s, p);
-      const x = p.x + Math.cos(p.psi) * d - ox;
-      const z = p.z + Math.sin(p.psi) * d - oz;
-      const sn = Math.sin(p.psi + yaw), cs = Math.cos(p.psi + yaw);
+      const slot = i + 1;
       const w = tr.halfWid[i] * 2, l = tr.halfLen[i] * 2, h = tr.height[i];
-      const dive = tr.dive[i], lean = tr.lean[i];
-      this.place(truck ? ka : ca, i, x, z, sn, cs, w, h, l, dive, lean);
+      const q = this.q;
+      const body = crash.active[slot] === 1;
+      if (body) {
+        const o = slot * 4;
+        // shortest-way blend between two physics steps
+        const dot = crash.q[o] * crash.pq[o] + crash.q[o + 1] * crash.pq[o + 1] + crash.q[o + 2] * crash.pq[o + 2] + crash.q[o + 3] * crash.pq[o + 3];
+        const sg = dot < 0 ? -1 : 1, b = 1 - alpha;
+        q.set(crash.pq[o] * b * sg + crash.q[o] * alpha, crash.pq[o + 1] * b * sg + crash.q[o + 1] * alpha, crash.pq[o + 2] * b * sg + crash.q[o + 2] * alpha, crash.pq[o + 3] * b * sg + crash.q[o + 3] * alpha).normalize();
+        m[0] = 1 - 2 * (q.y * q.y + q.z * q.z); m[1] = 2 * (q.x * q.y + q.w * q.z); m[2] = 2 * (q.x * q.z - q.w * q.y);
+        m[3] = 2 * (q.x * q.y - q.w * q.z); m[4] = 1 - 2 * (q.x * q.x + q.z * q.z); m[5] = 2 * (q.y * q.z + q.w * q.x);
+        m[6] = 2 * (q.x * q.z + q.w * q.y); m[7] = 2 * (q.y * q.z - q.w * q.x); m[8] = 1 - 2 * (q.x * q.x + q.y * q.y);
+        m[9] = crash.px[slot] * b + crash.x[slot] * alpha - ox; m[10] = crash.py[slot] * b + crash.y[slot] * alpha; m[11] = crash.pz[slot] * b + crash.z[slot] * alpha - oz;
+      } else {
+        const s = tr.ps[i] + (tr.s[i] - tr.ps[i]) * alpha;
+        const d = tr.pd[i] + (tr.d[i] - tr.pd[i]) * alpha;
+        const yaw = tr.pyaw[i] + (tr.yaw[i] - tr.pyaw[i]) * alpha;
+        road.at(s, p);
+        const sn = Math.sin(p.psi + yaw), cs = Math.cos(p.psi + yaw);
+        q.set(0, Math.sin(-(p.psi + yaw) / 2), 0, Math.cos((p.psi + yaw) / 2));
+        m[0] = cs; m[1] = tr.lean[i]; m[2] = sn; m[3] = 0; m[4] = 1; m[5] = 0; m[6] = -sn; m[7] = tr.dive[i]; m[8] = cs;
+        m[9] = p.x + Math.cos(p.psi) * d - ox; m[10] = 0; m[11] = p.z + Math.sin(p.psi) * d - oz;
+      }
+      const copy = this.copyOf[i] >= 0 ? this.copies[this.copyOf[i]] : null;
+      if (copy) {
+        copy.root.position.set(m[9], m[10], m[11]);
+        copy.root.quaternion.copy(q);
+        this.hide(ca, i); this.hide(ka, i);
+      } else { this.put(truck ? ka : ca, i, m, w, h, l); this.hide(truck ? ca : ka, i); }
+      const dead = tr.wreck[i] === 3;
       const lampH = truck ? 1.7 : h; // truck lamps sit low, like a car's
-      this.place(ta, i, x, z, sn, cs, w, lampH, l * 1.004, dive, lean);
-      const wrecked = tr.knocked[i] > 0 || tr.wreck[i] > 0;
+      if (dead || (copy && copy.damage.rear > 0.14)) this.hide(ta, i); else this.put(ta, i, m, w, lampH, l * 1.004);
       const sig = tr.lamp(i);
-      const on = lit && (sig !== 0 || wrecked);
-      this.place(ba, i, x, z, sn, cs, on ? w * 1.01 * (sig || 1) : 0, on ? lampH : 0, on ? l * 1.008 : 0, dive, on ? lean * (sig || 1) : 0);
-      kc[i * 3] = kc[i * 3 + 1] = kc[i * 3 + 2] = tr.shade[i];
-      cc[i * 3] = cc[i * 3 + 1] = cc[i * 3 + 2] = tr.shade[i];
-      const b = tr.braking[i] || wrecked ? 1 : 0.28;
+      const hazard = (body && tr.hurt[i] > 0.1) || (tr.wreck[i] > 0 && !dead);
+      if (lit && (sig !== 0 || hazard) && !(copy && Math.max(copy.damage.rear, copy.damage.front) > 0.3)) this.put(ba, i, m, w * 1.01 * (sig || 1), lampH, l * 1.008); else this.hide(ba, i);
+      const c = truck ? kc : cc;
+      c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = tr.shade[i];
+      const b = tr.braking[i] ? 1 : 0.28;
       tc[i * 3] = b; tc[i * 3 + 1] = b * 0.06; tc[i * 3 + 2] = b * 0.04;
     }
-    this.trucks.instanceMatrix.needsUpdate = this.trucks.instanceColor!.needsUpdate = true;
-    this.cars.instanceMatrix.needsUpdate = this.tails.instanceMatrix.needsUpdate = this.blinks.instanceMatrix.needsUpdate = true;
-    this.cars.instanceColor!.needsUpdate = this.tails.instanceColor!.needsUpdate = true;
+    for (const x of [this.cars, this.trucks, this.tails]) { x.instanceMatrix.needsUpdate = true; x.instanceColor!.needsUpdate = true; }
+    this.blinks.instanceMatrix.needsUpdate = true;
   }
 }

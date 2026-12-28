@@ -11,10 +11,12 @@ import { RoadMesh } from './render/roadMesh.ts';
 import { Skids } from './render/skids.ts';
 import { TrafficMesh } from './render/trafficMesh.ts';
 import { Settings } from './settings.ts';
-import { Car, STEP, type Pose } from './sim/car.ts';
+import { setCrackedGlass } from './damage/damage.ts';
+import { Effects, crackedGlassMaterial } from './render/effects.ts';
+import { STEP, type Pose } from './sim/car.ts';
 import { SPECS, type PresetId } from './sim/params.ts';
 import { Road } from './sim/road.ts';
-import { Traffic } from './sim/traffic.ts';
+import { Sim } from './sim/sim.ts';
 
 const query = new URLSearchParams(location.search);
 const MPH = 2.236936;
@@ -25,8 +27,9 @@ async function boot(): Promise<void> {
 
   // ---- simulation
   const road = new Road(Number(query.get('seed')) || 7);
-  const car = new Car(SPECS[preset], settings.tunes[preset]);
-  const traffic = new Traffic();
+  const sim = await Sim.create(road, SPECS[preset], settings.tunes[preset]);
+  const { car, traffic, crash } = sim;
+  sim.damage = settings.damage;
   traffic.density = settings.density;
   car.place(road, 60, 0, 0);
 
@@ -45,10 +48,12 @@ async function boot(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 2600);
   const sun = lightScene(scene);
   const roadMesh = new RoadMesh(road);
+  setCrackedGlass(crackedGlassMaterial());
   const model = buildCar();
+  const effects = new Effects();
   const trafficMesh = new TrafficMesh();
   const skids = new Skids();
-  scene.add(roadMesh.group, model.root, trafficMesh.group, skids.mesh);
+  scene.add(roadMesh.group, model.root, trafficMesh.group, skids.mesh, effects.group);
   const rig = new Rig();
 
   const resize = (): void => {
@@ -63,12 +68,15 @@ async function boot(): Promise<void> {
   const input = new Input();
   const sound = new Sound();
   const hud = new Hud();
-  const applyTune = (): void => { car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; showState(); };
+  const applyTune = (): void => { car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; sim.damage = settings.damage; showState(); };
   const panel = new Panel(settings, preset, applyTune);
 
   const reset = (): void => {
-    car.place(road, car.pose.s, 0, car.pose.s < 80 ? 0 : 20);
-    traffic.clearNear(car.pose.s);
+    sim.reset(car.pose.s < 80 ? 0 : 20);
+    model.damage.repair();
+    hud.hold('');
+    slow = 0;
+    wrecked = false;
     skids.clear();
     rig.snap();
   };
@@ -103,6 +111,9 @@ async function boot(): Promise<void> {
   input.onFirst = () => { void sound.start(); };
 
   // ---- one frame
+  let slow = 0; // seconds of slow motion left after a huge hit
+  let wrecked = false;
+  let lastHit = 0, lastGlass = 0, smokeAt = 0;
   const view: Pose = { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, heave: 0, steer: 0, s: 0, d: 0, spin: new Float64Array(4) };
   let ox = car.pose.x, oz = car.pose.z; // render origin, in 64-bit world metres
   let originShifts = 0;
@@ -127,15 +138,96 @@ async function boot(): Promise<void> {
       const h = traffic.honks[i];
       sound.play('horn', h.loud, h.side, h.tone, h.length);
     }
-    if (car.hit > 0) {
-      const a = Math.min(1, car.hit / 16);
-      sound.play('hit', 0.25 + 0.75 * a);
-      rig.hit(0.25 + a, car.hitSide);
-      input.feel(a, 0.35 + a, now, true);
+    // a softer thump for driving hits; big crashes are heard through their dents below
+    if (car.hit > 0) { rig.hit(0.25 + Math.min(1, car.hit / 16), car.hitSide); input.feel(Math.min(1, car.hit / 16), 0.35 + car.hit / 16, now, true); }
+    if (crash.impactCount) crashEvents(now);
+    for (let i = 0; i < crash.scrapeCount; i++) {
+      const c = crash.scrapes[i];
+      if (Math.abs(c.x - car.pose.x) > 120 || Math.random() > 0.55) continue;
+      const k = 0.35 + Math.random() * 0.5;
+      effects.spark(c.x - ox, c.y + 0.03, c.z - oz, c.vx * k + (Math.random() - 0.5) * 5, 1 + Math.random() * 4, c.vz * k + (Math.random() - 0.5) * 5);
+    }
+    if (car.scrape > 0.3 && car.speed > 12 && !sim.tumbling && Math.random() < 0.5) {
+      const side = Math.sign(car.pose.d) || 1;
+      effects.spark(car.pose.x + Math.cos(car.pose.yaw) * side * 0.95 - ox, 0.5, car.pose.z + Math.sin(car.pose.yaw) * side * 0.95 - oz, car.vx * 0.6 + (Math.random() - 0.5) * 4, 1 + Math.random() * 3, car.vz * 0.6 + (Math.random() - 0.5) * 4);
+    }
+  };
+
+  /** Velocity of whichever car is being bent, used by the pieces that fly off it. */
+  const carry = new THREE.Vector3();
+  const at3 = new THREE.Vector3();
+  const pieces = (d: typeof model.damage): void => {
+    d.onShatter = (centre, area) => {
+      d.root.localToWorld(at3.copy(centre));
+      effects.glass(at3.x, at3.y, at3.z, carry.x, carry.y, carry.z, area);
+      const now = performance.now();
+      if (now - lastGlass > 70) { lastGlass = now; sound.play('glass', near(at3.x, at3.z)); }
+    };
+    d.onDetach = (object) => effects.throwPart(object, carry.x, carry.y, carry.z);
+  };
+  const near = (x: number, z: number): number => 1 / (1 + ((x + ox - car.pose.x) ** 2 + (z + oz - car.pose.z) ** 2) / 900);
+  pieces(model.damage);
+  for (const c of trafficMesh.copies) pieces(c.damage);
+
+  const placePlayer = (): void => {
+    if (sim.tumbling) {
+      model.root.position.set(crash.x[0] - ox, crash.y[0], crash.z[0] - oz);
+      model.root.quaternion.fromArray(crash.q, 0);
+    } else {
+      model.root.position.set(car.pose.x - ox, 0, car.pose.z - oz);
+      model.root.rotation.set(0, -car.pose.yaw, 0);
+    }
+    model.root.updateMatrixWorld(true);
+  };
+
+  const crashEvents = (now: number): void => {
+    for (let i = 0; i < crash.impactCount; i++) {
+      const h = crash.impacts[i];
+      const mine = h.slot === 0;
+      let d = model.damage;
+      if (mine) { placePlayer(); carry.set(car.vx, sim.tumbling ? crash.vy[0] : 0, car.vz); }
+      else {
+        if (h.strength < 0.9) continue;
+        const n = h.slot - 1;
+        const c = trafficMesh.copy(n, traffic, car.pose.s);
+        if (!c) continue;
+        trafficMesh.snap(c, n, crash, traffic, road, ox, oz);
+        if (crash.active[h.slot]) carry.set(crash.vx[h.slot], crash.vy[h.slot], crash.vz[h.slot]);
+        else carry.set(Math.sin(car.pose.yaw) * traffic.speed[n], 0, -Math.cos(car.pose.yaw) * traffic.speed[n]);
+        d = c.damage;
+      }
+      const sc = d.root.scale;
+      d.hit(h.x / sc.x, h.y / sc.y, h.z / sc.z, h.dx, h.dy, h.dz, h.strength * Math.max(0.35, Math.min(1.3, settings.damage)), h.spread);
+      d.root.localToWorld(at3.set(h.x / sc.x, h.y / sc.y, h.z / sc.z));
+      const loud = near(at3.x, at3.z) * Math.min(1, 0.15 + h.strength / 16);
+      if (loud > 0.05 && (now - lastHit > 60 || h.strength > 8)) { lastHit = now; sound.play('hit', loud); }
+      const n = Math.min(26, Math.round(h.strength * 1.6));
+      if (h.strength > 2.5) for (let k = 0; k < n; k++) effects.spark(at3.x, at3.y, at3.z, carry.x * 0.6 + (Math.random() - 0.5) * 12, Math.random() * 6, carry.z * 0.6 + (Math.random() - 0.5) * 12);
+      if (h.strength > 7) for (let k = 0; k < 4; k++) effects.puff(at3.x, at3.y, at3.z, carry.x * 0.3 + (Math.random() - 0.5) * 4, 0.6, carry.z * 0.3 + (Math.random() - 0.5) * 4, 0.5, 0.5, 0.35, 1.1);
+      if (mine && h.strength > 2) { rig.hit(Math.min(1.4, h.strength / 12), Math.sign(h.x) || 1); input.feel(1, 1, now, true); }
+    }
+    if (sim.shock > 13) slow = Math.max(slow, 0.75);
+  };
+
+  /** Finished cars smoke from the front. */
+  const smoke = (dt: number): void => {
+    smokeAt -= dt;
+    if (smokeAt > 0) return;
+    smokeAt = 0.09;
+    const from = (x: number, y: number, z: number, bad: number): void =>
+      effects.puff(x + (Math.random() - 0.5) * 0.6, y, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 1 + Math.random() * 0.6, (Math.random() - 0.5) * 0.6, bad >= 1 ? 0.06 + Math.random() * 0.08 : 0.5, 0.45, bad >= 1 ? 0.55 : 0.28, 2.6);
+    if (car.hurt > 0.55) { at3.set(0, 0.95, -1.5); model.root.localToWorld(at3); from(at3.x, at3.y, at3.z, car.dead ? 1 : car.hurt); }
+    let left = 4;
+    for (const c of trafficMesh.copies) {
+      if (c.owner < 0 || traffic.hurt[c.owner] < 0.7 || left-- <= 0) continue;
+      at3.set(0, c.truck ? 1.4 : 0.95, c.size.z * -0.36);
+      c.root.localToWorld(at3);
+      from(at3.x, at3.y, at3.z, traffic.hurt[c.owner]);
     }
   };
 
   const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+  let simDt = 1 / 60;
   const draw = (dt: number): void => {
     const t = owed / STEP;
     const a = car.prev, b = car.pose;
@@ -147,28 +239,39 @@ async function boot(): Promise<void> {
     // Keep numbers sent to the graphics card small, however far the run goes.
     if (Math.abs(view.x - ox) > 700 || Math.abs(view.z - oz) > 700) {
       skids.shift(view.x - ox, view.z - oz);
+      effects.shift(view.x - ox, view.z - oz);
       ox = view.x; oz = view.z;
       originShifts++;
     }
     const x = view.x - ox, z = view.z - oz;
     roadMesh.update(view.s, ox, oz);
     roadMesh.followGround(x, z);
-    trafficMesh.update(traffic, road, t, ox, oz, clock);
+    trafficMesh.update(traffic, crash, road, t, ox, oz, clock);
     skids.flush();
 
-    model.root.position.set(x, 0, z);
-    model.root.rotation.y = -view.yaw;
+    const tumbling = sim.tumbling;
+    if (tumbling) {
+      const sg = crash.q[0] * crash.pq[0] + crash.q[1] * crash.pq[1] + crash.q[2] * crash.pq[2] + crash.q[3] * crash.pq[3] < 0 ? -1 : 1;
+      model.root.position.set(x, mix(crash.py[0], crash.y[0], t), z);
+      model.root.quaternion.set(mix(crash.pq[0] * sg, crash.q[0], t), mix(crash.pq[1] * sg, crash.q[1], t), mix(crash.pq[2] * sg, crash.q[2], t), mix(crash.pq[3] * sg, crash.q[3], t)).normalize();
+    } else {
+      model.root.position.set(x, 0, z);
+      model.root.rotation.set(0, -view.yaw, 0);
+    }
     model.body.position.y = view.heave;
     model.body.rotation.x = view.pitch;
     model.body.rotation.z = view.roll;
-    model.cabin.visible = rig.mode === 'chase';
+    model.cabin.visible = rig.mode === 'chase' || tumbling;
     for (let i = 0; i < 4; i++) {
+      if (model.damage.wheels[i].gone) continue;
       model.wheels[i].rotation.y = i < 2 ? -view.steer : 0;
       model.spinners[i].rotation.x = -(view.spin[i] % (Math.PI * 2));
     }
     model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? 2.6 : 0.25;
 
-    rig.update(camera, view, car, settings.camera, x, z, dt);
+    rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
+    camera.updateMatrixWorld();
+    effects.update(simDt, camera);
 
     // Sun follows the car in whole shadow pixels, so shadow edges do not crawl.
     const texel = 68 / 2048;
@@ -188,24 +291,31 @@ async function boot(): Promise<void> {
     quality.begin(raw);
 
     input.poll();
-    owed += dt;
-    clock += dt;
+    if (slow > 0) slow -= dt;
+    // ease into and out of slow motion so it never jerks
+    const speed = slow > 0 ? 0.32 + 0.68 * Math.max(0, 1 - slow / 0.3) : 1;
+    simDt = dt * speed;
+    owed += simDt;
+    clock += simDt;
     let ran = false;
     while (owed >= STEP) {
       owed -= STEP;
       ran = true;
       road.ensure(car.pose.s + 2400);
-      car.step(input.controls, road);
-      traffic.step(road, car);
+      sim.step(input.controls);
       skids.record(car, ox, oz);
       events(now);
     }
     if (ran) input.consumed();
+    if (car.dead && !wrecked) { wrecked = true; hud.hold('Your car is wrecked. Press R for a new one'); }
+    smoke(simDt);
+    model.damage.update(2);
+    trafficMesh.work(1.5);
 
     sound.update(car, preset, settings.camera.volume, dt);
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
     input.feel(Math.min(0.5, Math.max(0, slip - 1.1) * 0.25) + car.scrape * 0.4, car.scrape * 0.3, now);
-    hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, dt);
+    hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, car.hurt, dt);
     sincePerf += dt;
     if (sincePerf > 0.25) {
       sincePerf = 0;
@@ -222,7 +332,28 @@ async function boot(): Promise<void> {
   roadMesh.update(car.pose.s, ox, oz, 99);
   traffic.setEnabled(true, car);
   await renderer.compileAsync(scene, camera);
-  for (const mode of ['chase', 'hood'] as const) { rig.mode = mode; rig.snap(); draw(1 / 60); await new Promise(requestAnimationFrame); }
+  // every kind of thing that can appear in a crash is drawn once now, so nothing compiles mid-crash
+  const cracked = crackedGlassMaterial();
+  const sample = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), cracked);
+  setCrackedGlass(cracked);
+  scene.add(sample);
+  const samples = trafficMesh.copies;
+  for (const mode of ['chase', 'hood', 'chase'] as const) {
+    rig.mode = mode;
+    rig.snap();
+    traffic.enabled = true;
+    draw(1 / 60);
+    samples.forEach((c, i) => { c.root.visible = true; c.root.position.set(model.root.position.x + (i % 6) * 2.4 - 6, 0, model.root.position.z - 16 - i); });
+    sample.position.set(model.root.position.x, 1, model.root.position.z - 8);
+    effects.puff(sample.position.x, 1, sample.position.z, 0, 0, 0, 0.3, 0.5, 0.4, 0.1);
+    effects.spark(sample.position.x, 1, sample.position.z, 0, 1, 0);
+    effects.glass(sample.position.x, 1, sample.position.z, 0, 0, 0, 0.1);
+    effects.update(1 / 120, camera);
+    renderer.render(scene, camera);
+    await new Promise(requestAnimationFrame);
+  }
+  for (const c of samples) c.root.visible = false;
+  scene.remove(sample);
   rig.mode = 'chase';
   rig.snap();
   traffic.setEnabled(true, car); // the road starts with traffic; T turns it off
@@ -237,7 +368,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { car, traffic, road, rig, quality, probe, settings, sound, act, renderer, camera, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, act, renderer, camera, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 
