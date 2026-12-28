@@ -98,7 +98,7 @@ export const GROUPS = {
   },
 } as const satisfies Record<string, Record<string, Def>>;
 
-type All = { [G in keyof typeof GROUPS]: { [P in keyof (typeof GROUPS)[G]]: number } }[keyof typeof GROUPS];
+type All = { [G in keyof typeof GROUPS]: { -readonly [P in keyof (typeof GROUPS)[G]]: number } }[keyof typeof GROUPS];
 type Merge<U> = (U extends unknown ? (u: U) => void : never) extends (i: infer I) => void ? I : never;
 export type Knobs = Merge<All>;
 
