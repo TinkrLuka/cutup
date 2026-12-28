@@ -1,4 +1,4 @@
-// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|crash|drift|swap|webgl]   (build first)
+// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|crash|drift|repair|swap|webgl]   (build first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -56,6 +56,23 @@ if (mode === 'crash') {
   await page.keyboard.press('KeyR'); await page.waitForTimeout(500); await shot('x-repaired'); await say('after R');
   await hit(145); await page.waitForTimeout(3000);
   await from('x-hard-front', [-3.2, 1.6, -5], [0, 0.5, -0.4], 34); await from('x-hard-side', [-6.5, 1.3, 0], [0, 0.55, 0]);
+}
+if (mode === 'repair') {
+  console.log('slowest frame around hit and repair, 5 rounds:', await page.evaluate(async () => {
+    const c = window.cutup, out = []; if (c.traffic.enabled) c.act('KeyT');
+    for (let r = 0; r < 5; r++) {
+      let last = 0, hit = 0, fix = 0;
+      for (let i = 0; i < 100; i++) {
+        const t = await new Promise(requestAnimationFrame);
+        if (last) { if (i <= 50) hit = Math.max(hit, t - last); else fix = Math.max(fix, t - last); }
+        last = t;
+        if (i === 10) c.model.damage.hit(0.3, 0.6, -2.2, 0, 0, 1, 28, 3);
+        if (i === 50) c.act('KeyR');
+      }
+      out.push(`${hit.toFixed(0)}/${fix.toFixed(0)} ms`);
+    }
+    return out.join(', ');
+  }));
 }
 if (mode === 'drift') {
   await page.evaluate(() => { const c = window.cutup; if (c.traffic.enabled) c.act('KeyT'); c.act('KeyQ'); c.act('KeyH'); c.car.place(c.road, 300, -7, 70 / 2.237); c.rig.snap(); });

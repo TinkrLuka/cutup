@@ -28,7 +28,7 @@ The player's car is the orange RX-7 from `~/Games/rx7-model` (its `rx7-game.glb`
 - `src/render/rx7.ts` loads it, scales it by 1.04 so its wheels sit where the driving model has them, and sets up wheels, steering, brake lamps and damage.
 - `src/render/rx7Materials.ts` is the paint, glass and metal. All of them share one small sky picture: reflection pictures must all be the same size, or materials rebuild and the game freezes.
 - Only the big outside panels cast shadows. Redrawing the whole car into the shadow every frame cost more than half the frame.
-- `node tools/car.mjs looks|crash|drift|swap|webgl` takes pictures of it in a hidden Chrome. `tests/rx7.test.ts` checks size, wheels, damage and repair.
+- `node tools/car.mjs looks|crash|drift|repair|swap|webgl` takes pictures of it in a hidden Chrome. `tests/rx7.test.ts` checks size, wheels, damage and repair.
 
 To add another car: same part names, one object per wheel and window, then a loader like `rx7.ts` that returns a `CarModel`, added to `bodies` in `src/main.ts`.
 
