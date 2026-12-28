@@ -1,4 +1,4 @@
-// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|crash|drift|repair|swap|webgl]   (build first)
+// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|wheels|glass|crash|drift|repair|webgl]   (build first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -36,7 +36,6 @@ const VIEWS = { front: [[-3.4, 1.35, -5.2], [0, 0.5, 0]], side: [[-7, 1.1, 0], [
 if (mode === 'looks' || mode === 'webgl') {
   await page.keyboard.press('KeyT');
   await shot('r-chase');
-  await page.keyboard.press('KeyC'); await page.waitForTimeout(300); await shot('r-hood'); await page.keyboard.press('KeyC');
   await page.keyboard.down('KeyS'); await page.waitForTimeout(120); await page.keyboard.up('KeyS');
   await page.evaluate(() => { document.querySelectorAll('body > :not(canvas)').forEach((e) => { e.style.visibility = 'hidden'; }); });
   for (const [n, [e, a]] of Object.entries(VIEWS)) await from(`r-${n}`, e, a);
@@ -103,21 +102,21 @@ if (mode === 'drift') {
   await k.down('KeyW'); await k.down('KeyD'); await wait(120); await k.down('Space'); await wait(300); await k.up('Space');
   for (let i = 0; i < 4; i++) { await wait(160); await shot(`d-${i}`); console.log(i, await page.evaluate(() => { const c = window.cutup.car; return `${(c.speed * 2.237).toFixed(0)} mph, sliding ${(c.beta * 57.3).toFixed(0)} deg, d ${c.pose.d.toFixed(1)}, hurt ${c.hurt.toFixed(2)}`; })); }
 }
-if (mode === 'swap') {
-  const names = () => page.evaluate(() => { const c = window.cutup; return `${c.settings.body} ${c.bodies.map((b) => b.root.visible)} ${c.car.spec.name}`; });
-  console.log(await names());
-  await page.keyboard.press('KeyV'); await page.waitForTimeout(300); console.log(await names()); await shot('s-plain');
-  await page.reload(); await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }); console.log('reload:', await names());
-  const worst = await page.evaluate(async () => {
-    const press = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); };
-    let last = performance.now(), slow = 0;
-    for (let i = 0; i < 180; i++) { if (i % 30 === 10) press(i % 60 === 10 ? 'KeyV' : 'KeyC'); await new Promise(requestAnimationFrame); const now = performance.now(); if (i > 5) slow = Math.max(slow, now - last); last = now; }
-    return slow.toFixed(1);
-  });
-  console.log('slowest frame while swapping body and camera 6 times:', worst, 'ms');
-  if (await page.evaluate(() => window.cutup.settings.body) === 'plain') await page.keyboard.press('KeyV');
-  await page.keyboard.press('KeyQ'); await page.waitForTimeout(300); console.log(await names());
-  await page.keyboard.down('KeyW'); await page.keyboard.down('KeyD'); await page.waitForTimeout(700); await page.keyboard.down('Space'); await page.waitForTimeout(500); await page.keyboard.up('Space'); await page.waitForTimeout(400); await shot('s-drift');
+if (mode === 'wheels') {
+  // road wheels from the side and from behind: slow, fast, locked, full steer while leaning
+  await page.evaluate(() => { const c = window.cutup; if (c.traffic.enabled) c.act('KeyT'); document.querySelectorAll('body > :not(canvas)').forEach((e) => { e.style.visibility = 'hidden'; }); });
+  const go = async (name, mph, steer, brakes, ms, eye, at, fov) => {
+    await page.reload(); await page.waitForFunction(() => window.cutup); await page.evaluate(() => { const c = window.cutup; if (c.traffic.enabled) c.act('KeyT'); c.act('KeyH'); });
+    await page.evaluate((mph) => { const c = window.cutup; c.car.place(c.road, 300, 0, mph / 2.237); c.rig.snap(); }, mph);
+    if (steer) await page.keyboard.down(steer); if (brakes) await page.keyboard.down('Space'); else await page.keyboard.down('KeyW');
+    await wait(ms); if (!eye) await shot(`w-${name}`); else await from(`w-${name}`, eye, at, fov);
+    console.log(name, await page.evaluate(() => { const c = window.cutup.car; return `${(c.speed * 2.237).toFixed(0)} mph, wheel surfaces ${[...c.wheelW].map((w) => (w * c.spec.wheelRadius * 2.237).toFixed(0)).join(' ')} mph, steer ${(c.pose.steer * 57.3).toFixed(0)}, lean ${(c.pose.roll * 57.3).toFixed(1)}, pitch ${(c.pose.pitch * 57.3).toFixed(1)}, heave ${c.pose.heave.toFixed(3)}`; }));
+    for (const k of ['KeyA', 'KeyD', 'Space', 'KeyW']) await page.keyboard.up(k);
+  };
+  const side = [[-4.6, 0.75, 0.2], [0, 0.55, 0], 40];
+  await go('slow', 8, '', 0, 200, ...side); await go('fast', 110, '', 0, 300, ...side); await go('locked', 70, '', 1, 350, ...side);
+  await go('steer', 6, 'KeyD', 0, 700, [-2.8, 0.8, -3.6], [-0.3, 0.45, -1.1], 34);
+  await go('lean', 75, 'KeyD', 0, 900, [-3.6, 0.7, 0.2], [0, 0.5, 0.1], 46); await go('lean-chase', 75, 'KeyD', 0, 900);
 }
 console.log(log.length ? log.join('\n') : 'console clean');
 await browser.close(); await server.close(); process.exit(0);

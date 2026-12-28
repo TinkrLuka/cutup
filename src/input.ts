@@ -88,7 +88,6 @@ export class Input {
       c.handbrake = hand;
       c.analog = true;
     }
-    this.padButton(pad, 3, 'KeyC');
     this.padButton(pad, 1, 'KeyR');
     this.padButton(pad, 2, 'KeyQ');
     this.padButton(pad, 12, 'KeyT');

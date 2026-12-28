@@ -52,7 +52,7 @@ export class Cubes {
   private live = 0;
 
   constructor(env: THREE.Texture | null) {
-    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(0.5, 0.68, 0.6), roughness: 0.06, metalness: 0, ior: 1.9 });
+    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(0.2, 0.31, 0.27), roughness: 0.05, metalness: 0, ior: 2, transparent: true, opacity: 0.6 });
     m.envMap = env;
     m.envMapIntensity = 0.8;
     this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), m, CUBES);
@@ -263,7 +263,7 @@ class BrokenPane implements PaneLook {
       const a = one(A), b = one(B);
       const strong = A.w.max(B.w);
       const haze = mx_noise_float(q.mul(9)).mul(0.5).add(0.6);
-      const milk = a.show.mul(exp(a.r.mul(-3.2))).max(b.show.mul(exp(b.r.mul(-3.2)))).mul(haze).mul(strong.mul(0.2));
+      const milk = a.show.mul(exp(a.r.mul(-3.2))).max(b.show.mul(exp(b.r.mul(-3.2)))).mul(haze).mul(strong.mul(0.26));
       const glint = smoothstep(0.55, 1.0, sin(a.piece.mul(90).add(view.x.mul(19)).add(view.y.mul(27)).add(b.piece.mul(60))));
       const line = a.line.max(b.line);
       const grit: N = texture(cells, q.mul(this.kind === 'cover' ? 3.1 : 1.7)); // the crushed middle is powder and splinters, not paint
@@ -357,7 +357,7 @@ class BrokenPane implements PaneLook {
       const at = this.at;
       for (let k = 0; k < 3; k++) at.setComponent(k, p[s.a * 3 + k] * s.wa + p[s.b * 3 + k] * s.wb + p[s.c * 3 + k] * wc);
       g.mesh.localToWorld(at);
-      const size = (cover ? 0.012 + Math.random() * 0.022 : 0.006 + Math.random() ** 3 * 0.02) * K.glassCubeSize;
+      const size = (cover ? 0.012 + Math.random() * 0.022 : 0.0055 + Math.random() ** 3 * 0.014) * K.glassCubeSize;
       const r = (): number => (Math.random() - 0.5) * K.glassSpread * 0.55;
       this.cubes.add(at.x, at.y, at.z, c.x * 0.92 + r() + n.x * 0.5, c.y + r() * 0.6, c.z * 0.92 + r() + n.z * 0.5, size, cover ? 0.003 : Math.min(size, 0.008 * K.glassCubeSize));
     }

@@ -4,6 +4,7 @@ import { DamageModel } from '../damage/damage.ts';
 import type { CarModel } from './carMesh.ts';
 import { texture, uv } from 'three/tsl';
 import { rx7Glass } from './rx7Glass.ts';
+import { wheelBlur, type WheelLook } from './rx7Wheels.ts';
 import { SKY, rx7Materials } from './rx7Materials.ts';
 
 /**
@@ -90,10 +91,10 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   };
 
   const place = (o: THREE.Object3D): THREE.Vector3 => new THREE.Vector3(o.position.x, o.position.y, o.position.z - MIDDLE).multiplyScalar(RX7_SCALE);
-  const wheels: THREE.Group[] = [], spinners: THREE.Group[] = [];
+  const wheels: THREE.Group[] = [], spinners: THREE.Group[] = [], struts: THREE.Group[] = [], looks: WheelLook[] = [];
   WHEELS.forEach((name, i) => {
     const hub = get(name), caliper = get(CALIPERS[i]);
-    const wheel = new THREE.Group(), spinner = new THREE.Group();
+    const wheel = new THREE.Group(), strut = new THREE.Group(), spinner = new THREE.Group();
     wheel.name = name;
     wheel.position.copy(place(hub));
     caliper.position.copy(place(caliper)).sub(wheel.position);
@@ -102,8 +103,11 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     hub.scale.multiplyScalar(RX7_SCALE);
     hub.name = 'hub';
     spinner.add(hub);
-    wheel.add(spinner, caliper);
+    strut.add(spinner, caliper);
+    wheel.add(strut);
     root.add(wheel);
+    struts.push(strut);
+    looks.push(wheelBlur(hub));
     wheels.push(wheel);
     spinners.push(spinner);
   });
@@ -119,5 +123,5 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     get visible() { return shown; },
     set visible(on: boolean) { shown = on; for (const o of inside) o.visible = on; },
   };
-  return { root, body, cabin, wheels, spinners, brakeLamp, brakeGlow: [0, 5], damage };
+  return { root, body, cabin, wheels, spinners, struts, turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0, 5], damage };
 }

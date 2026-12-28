@@ -8,9 +8,7 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 | --- | --- |
 | W A S D or arrows | Drive (hold brake when stopped to reverse) |
 | Space | Handbrake |
-| C | Chase or hood camera |
 | Q | Grip or Drift handling |
-| V | Body: RX-7 or the plain gray car |
 | T, [ and ] | Traffic on/off, less, more |
 | R | Reset |
 | P | Tuning panel |
@@ -19,18 +17,21 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 
 Traffic is on from the start (up to 130 cars). Driver types: commuter, truck, speeder, nervous, distracted. Their numbers are the `STYLES` table in `src/sim/traffic.ts`.
 
-Controller: left stick, triggers, A or RB handbrake, Y camera, X car, B reset, D-pad up traffic, Start panel.
+Controller: left stick, triggers, A or RB handbrake, X car, B reset, D-pad up traffic, Start panel.
 
 ## The RX-7
 
-The player's car is the orange RX-7 from `~/Games/rx7-model` (its `rx7-game.glb`, copied to `public/rx7/car.glb`, textures beside it). V swaps it with the plain car, and the choice is remembered. The body is only the look: both use the same handling, so nothing about the driving changes.
+The player's car is the orange RX-7 from `~/Games/rx7-model` (its `rx7-game.glb`, copied to `public/rx7/car.glb`, textures beside it). The model is only the look, the handling is the same as before. The old plain car only appears if the file cannot be loaded. The hood camera is switched off for now; its code is still in `src/render/rig.ts`.
 
 - `src/render/rx7.ts` loads it, scales it by 1.04 so its wheels sit where the driving model has them, and sets up wheels, steering, brake lamps and damage.
 - `src/render/rx7Materials.ts` is the paint, glass and metal. All of them share one small sky picture: reflection pictures must all be the same size, or materials rebuild and the game freezes.
 - Only the big outside panels cast shadows. Redrawing the whole car into the shadow every frame cost more than half the frame.
-- `node tools/car.mjs looks|crash|drift|repair|swap|webgl` takes pictures of it in a hidden Chrome. `tests/rx7.test.ts` checks size, wheels, damage and repair.
+- `node tools/car.mjs looks|wheels|glass|crash|drift|repair|webgl` takes pictures of it in a hidden Chrome. `tests/rx7.test.ts` checks size, wheels, damage and repair.
 
-To add another car: same part names, one object per wheel and window, then a loader like `rx7.ts` that returns a `CarModel`, added to `bodies` in `src/main.ts`.
+- `src/render/rx7Glass.ts` breaks its windows. Windshield: laminated, so it cracks in a web around the hit, whitens and sags but stays in. Side and rear windows: tempered, so they burst into cubes and leave crumbs along the frame. Lamp covers crack and lose pieces. The crack pictures come from `node tools/glass-maps.mjs`.
+- `src/render/rx7Wheels.ts` blurs the spokes when a wheel turns too fast to see. A locked wheel shows its spokes.
+
+To add another car: same part names, one object per wheel and window, then a loader like `rx7.ts` that returns a `CarModel`, and load it in `src/main.ts`.
 
 ## Crashes
 

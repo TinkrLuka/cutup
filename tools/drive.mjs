@@ -64,8 +64,7 @@ if (mode === 'shots' || mode === 'gl') {
   await key.down('KeyW'); await wait(900); await shot('2-launch'); await wait(1500); await key.up('KeyW');
   await key.down('KeyS'); await wait(450); await shot('3-braking'); await key.up('KeyS');
   await setSpeed(140); await autopilot(true, 160); await wait(2500); await shot('4-fast-chase');
-  await key.press('KeyC'); await wait(1200); await shot('5-fast-hood'); await key.press('KeyC');
-  await key.press('KeyT'); await wait(6000); await shot('6-traffic'); await key.press('KeyC'); await wait(900); await shot('7-traffic-hood'); await key.press('KeyC');
+  await key.press('KeyT'); await wait(6000); await shot('6-traffic');
   await key.press('KeyT'); await autopilot(false); await key.press('KeyQ'); await setSpeed(85, -4);
   await key.down('KeyW'); await key.down('KeyD'); await wait(150); await key.down('Space'); await wait(330); await key.up('Space'); await wait(700); await shot('8-drift');
   await key.up('KeyD'); await wait(1200); await shot('9-recovered'); await key.up('KeyW'); await key.press('KeyP'); await wait(300); await shot('10-panel');

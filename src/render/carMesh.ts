@@ -34,6 +34,10 @@ export interface CarModel {
   cabin: { visible: boolean };
   wheels: THREE.Group[];
   spinners: THREE.Group[];
+  /** hang down when the car is in the air */
+  struts?: THREE.Group[];
+  /** wheel i turns this many radians per 60th of a second: spokes blur when fast */
+  turnWheel?: (i: number, perFrame: number) => void;
   brakeLamp: THREE.MeshStandardMaterial;
   /** how bright the brake lamp is, off and on */
   brakeGlow: [number, number];
