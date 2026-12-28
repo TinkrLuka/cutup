@@ -12,8 +12,13 @@ const DT = 1 / 120;
 const SEGMENT = 10;
 const WALLS = 30; // segments per side
 const REBASE = 400;
-/** share of an impact's twist that is left after the metal has crumpled */
-const TWIST = 0.45;
+/**
+ * Rigid boxes turn and roll far too easily when a corner touches first. Real noses crumple until
+ * the whole front carries the load, which pulls the push in towards the car's centre. The bodies
+ * get that by being harder to twist: this is the share of a rigid box's twist that is left.
+ * Tires are then given the rest back, so they can turn the car as well as they really do.
+ */
+export const TWIST = 0.45, ROLL = 0.5;
 
 /** One dent-worthy contact, in the car's own space: +x right, +y up, -z forward, y = 0 at the road. */
 export interface Impact {
@@ -68,7 +73,7 @@ export class CrashWorld {
   private owner = new Map<number, number>();
   private shapes: Shape[] = [];
   private cog: Float64Array;
-  private spinBefore: Float64Array;
+  private bx: Float64Array; private by: Float64Array; private bz: Float64Array; // speed just before a step
   private walls: RAPIER.Collider[] = [];
   private wallAt = new Int32Array(WALLS).fill(-1e9);
   private ground: RAPIER.Collider;
@@ -96,7 +101,7 @@ export class CrashWorld {
     this.x = f(); this.y = f(); this.z = f(); this.px = f(); this.py = f(); this.pz = f();
     this.q = f(4); this.pq = f(4);
     this.vx = f(); this.vy = f(); this.vz = f(); this.yawRate = f(); this.tumble = f();
-    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.spinBefore = f();
+    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f();
     for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0 });
     for (let i = 0; i < 24; i++) this.scrapes.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, power: 0 });
 
@@ -141,7 +146,7 @@ export class CrashWorld {
     const m = shape.mass;
     const body = this.bodies[slot];
     body.setEnabled(true);
-    body.setAdditionalMassProperties(m, vec(), { x: (m * (l * l * 4 + h * h)) / 13, y: (m * (l * l * 4 + w * w * 4)) / 12, z: (m * (w * w * 4 + h * h)) / 11 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    body.setAdditionalMassProperties(m, vec(), { x: (m * (l * l * 4 + h * h)) / 13 / ROLL, y: (m * (l * l * 4 + w * w * 4)) / 12 / TWIST, z: (m * (w * w * 4 + h * h)) / 11 / ROLL }, { x: 0, y: 0, z: 0, w: 1 }, true);
     body.setTranslation({ x: x - this.ox, y: c, z: z - this.oz }, true);
     body.setRotation({ x: 0, y: Math.sin(-yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
     body.setLinvel({ x: vx, y: 0, z: vz }, true);
@@ -206,7 +211,7 @@ export class CrashWorld {
       this.age[i] += DT;
       this.calm[i] += DT;
     }
-    for (let i = 0; i < this.slots; i++) if (this.active[i]) this.spinBefore[i] = (this.bodies[i].angvel(this.b) as V).y;
+    for (let i = 0; i < this.slots; i++) if (this.active[i]) { this.bx[i] = this.vx[i]; this.by[i] = this.vy[i]; this.bz[i] = this.vz[i]; }
     this.world.step();
     for (let i = 0; i < this.slots; i++) {
       if (!this.active[i]) continue;
@@ -262,6 +267,7 @@ export class CrashWorld {
     const rx = 1 - 2 * (qy * qy + qz * qz), ry = 2 * (qx * qy + qw * qz), rz = 2 * (qx * qz - qw * qy);
     const ux = 2 * (qx * qy - qw * qz), uy = 1 - 2 * (qx * qx + qz * qz), uz = 2 * (qy * qz + qw * qx);
     const bx = 2 * (qx * qz + qw * qy), by = 2 * (qy * qz - qw * qx), bz = 1 - 2 * (qx * qx + qy * qy);
+    let twist = 0;
     for (let n = 0; n < 4; n++) {
       const lx = (n & 1 ? 1 : -1) * s.halfWid * 0.84;
       const lz = (n < 2 ? -0.61 : 0.61) * s.halfLen;
@@ -286,7 +292,10 @@ export class CrashWorld {
       this.f.x = rx * fs + bx * fa; this.f.y = N; this.f.z = rz * fs + bz * fa;
       this.t.x = p.x + ox; this.t.y = y; this.t.z = p.z + oz;
       body.addForceAtPoint(this.f, this.t, false);
+      twist += oz * this.f.x - ox * this.f.z;
     }
+    this.f.x = this.f.z = 0; this.f.y = twist * (1 / TWIST - 1);
+    body.addTorque(this.f, false);
   }
 
   private onManifold = (m: RAPIER.TempContactManifold, flipped: boolean): void => {
@@ -337,16 +346,9 @@ export class CrashWorld {
     this.world.contactPairsWith(this.self, this.onPair);
     if (this.hw <= 0) return;
     const J = Math.hypot(this.nx, this.ny, this.nz);
-    const strength = J / this.shapes[i].mass;
+    // what the car really felt: its change of speed, not every shove the solver made on the way
+    const strength = Math.min(J / this.shapes[i].mass, Math.hypot(this.vx[i] - this.bx[i], this.vy[i] - this.by[i], this.vz[i] - this.bz[i]) + 0.1);
     if (strength < 0.7) return;
-    // Rigid boxes turn far too easily when a corner touches first. Real noses crumple until the
-    // whole front carries the load, so only part of the twist reaches the car.
-    if (strength > 1 && this.upright[i] > 0.5) {
-      const w = this.bodies[i].angvel(this.b) as V;
-      w.y = this.spinBefore[i] + (w.y - this.spinBefore[i]) * TWIST;
-      this.bodies[i].setAngvel(w, true);
-      this.yawRate[i] = -w.y;
-    }
     if (strength > 1.5) { this.calm[i] = 0; this.brake[i] = Math.min(1, this.brake[i] + strength * 0.05); }
     if (this.impactCount >= this.impacts.length) return;
     // into the car's own space
