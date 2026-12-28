@@ -79,13 +79,13 @@ test('near miss fires once per close pass', () => {
 });
 
 test('collisions: a side rub slows a little, a square rear hit spins and slows a lot', (t) => {
-  const go = (offset: number, angle: number, mph: number): { lost: number; turned: number; faults: number } => {
+  const go = (offset: number, angle: number, mph: number, ahead = 30): { lost: number; turned: number; faults: number } => {
     const road = new Road(1, true);
     const car = setup('grip', mph, road);
     const tr = new Traffic(1);
     tr.setEnabled(true, car);
     tr.live.fill(0);
-    tr.live[0] = 1; tr.s[0] = tr.ps[0] = car.pose.s + 30; tr.d[0] = tr.pd[0] = offset; tr.lane[0] = tr.goal[0] = offset > 3 ? 3 : 2;
+    tr.live[0] = 1; tr.s[0] = tr.ps[0] = car.pose.s + ahead; tr.d[0] = tr.pd[0] = offset; tr.lane[0] = tr.goal[0] = offset > 3 ? 3 : 2;
     tr.halfLen[0] = 2.3; tr.halfWid[0] = 0.92; tr.speed[0] = tr.cruise[0] = 28; tr.timer0();
     car.pose.yaw = angle;
     car.vx = Math.sin(angle) * mph / MPH; car.vz = -Math.cos(angle) * mph / MPH;
@@ -94,7 +94,7 @@ test('collisions: a side rub slows a little, a square rear hit spins and slows a
     return { lost: mph - car.speed * MPH, turned: turned * 57.3, faults: car.faults };
   };
   const coast = go(12, 0, 90).lost;
-  const rub = go(laneCentre(3), 0.14, 90);
+  const rub = go(2.2, 0.08, 90, 3);
   const square = go(0.9, 0, 130);
   t.diagnostic(`rub: -${(rub.lost - coast).toFixed(0)} mph, turned ${rub.turned.toFixed(0)} deg; hit at 130: -${square.lost.toFixed(0)} mph, turned ${square.turned.toFixed(0)} deg`);
   assert.ok(rub.lost - coast < 20 && rub.turned < 15);

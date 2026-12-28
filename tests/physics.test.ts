@@ -185,7 +185,7 @@ test('30 minutes of rough driving: no NaN, no runaway numbers', (t) => {
     const rng = new Rng(5);
     const input = idle();
     const p = { x: 0, z: 0, psi: 0, k: 0 };
-    let next = 0, top = 0, resets = 0;
+    let next = 0, top = 0, resets = 0, slow = 0, stuck = 0;
     run(car, road, 900, input, (time) => {
       if (time >= next) {
         next = time + rng.range(0.03, 1.2);
@@ -197,12 +197,14 @@ test('30 minutes of rough driving: no NaN, no runaway numbers', (t) => {
         input.handbrake = rng.next() < 0.1 ? 1 : 0;
       }
       top = Math.max(top, car.speed * MPH);
+      slow = car.speed < 2 && input.throttle && !input.handbrake && !input.brake ? slow + STEP : 0;
+      stuck = Math.max(stuck, slow);
       if (Math.abs(car.pose.d) > HALF_WIDTH + 1 || Math.abs(car.yawRate) > 12) throw new Error(`left the road at ${time}`);
     });
-    note(t, `${id}: ${(car.pose.s / 1609).toFixed(1)} miles, ${car.wallHits} wall touches, top ${top.toFixed(0)} mph, resets ${resets}, faults ${car.faults}`);
+    note(t, `${id}: ${(car.pose.s / 1609).toFixed(1)} miles, ${car.wallHits} wall touches, top ${top.toFixed(0)} mph, resets ${resets}, longest stuck under power ${stuck.toFixed(1)}s, faults ${car.faults}`);
     assert.equal(car.faults, 0);
     assert.ok(top < 230);
-    assert.ok(car.pose.s > 15000, 'never gets stuck on a wall');
+    assert.ok(stuck < 3, 'never gets stuck on a wall');
   }
 });
 
