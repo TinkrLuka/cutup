@@ -1,4 +1,4 @@
-// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|rear|wheels|glass|crash|drift|repair|webgl]   (build first)
+// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|wheels|glass|crash|drift|repair|webgl]   (build first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -95,16 +95,6 @@ if (mode === 'repair') {
     }
     return out.join(', ');
   }));
-}
-if (mode === 'rear') {
-  // the back of the car, from the same spots as the photos and as you see it when driving
-  await page.evaluate(() => { const c = window.cutup; if (c.traffic.enabled) c.act('KeyT'); document.querySelectorAll('body > :not(canvas)').forEach((e) => { e.style.visibility = 'hidden'; }); });
-  await page.keyboard.down('KeyW'); await wait(2500); await shot('b-chase'); await page.keyboard.up('KeyW');
-  await from('b-straight', [0, 1.45, 7.6], [0, 0.62, 0], 22);
-  await from('b-angle', [2.9, 1.25, 5.4], [0.25, 0.6, 1.2], 26);
-  await from('b-close', [1.5, 1, 4.1], [0.45, 0.6, 2], 30);
-  await page.evaluate(() => { const c = window.cutup; c.model.brakeLamp.emissiveIntensity = c.model.brakeGlow[1]; });
-  await from('b-brake', [0, 1.45, 7.6], [0, 0.62, 0], 22);
 }
 if (mode === 'drift') {
   await page.evaluate(() => { const c = window.cutup; if (c.traffic.enabled) c.act('KeyT'); c.act('KeyQ'); c.act('KeyH'); c.car.place(c.road, 300, -7, 70 / 2.237); c.rig.snap(); });
