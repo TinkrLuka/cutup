@@ -35,7 +35,7 @@ const seen = (env: THREE.Texture): N => Fn(() => {
   const rx: N = dot(r.xz, side), rz: N = dot(r.xz, street.ahead), up: N = r.y;
 
   // lower sky a little bluer and darker than the light it gives, as in the photos
-  const clouds: N = texture(env, equirectUV(r)).level(0).rgb.mul(vec3(0.62, 0.7, 0.8)).mul(smoothstep(-0.1, 0.75, up).mul(0.35).add(0.72));
+  const clouds: N = (texture(env, equirectUV(r)) as N).level(float(0)).rgb.mul(vec3(0.62, 0.7, 0.8)).mul(smoothstep(-0.1, 0.75, up).mul(0.35).add(0.72));
   // uneven far hills and trees along the horizon
   const hill: N = mx_noise_float((vec2(rx, rz) as N).normalize().mul(9)).mul(0.022).add(0.05);
   const col: N = mix(vec3(0.17, 0.185, 0.19), clouds, smoothstep(hill.sub(0.012), hill.add(0.012), up)).toVar();
