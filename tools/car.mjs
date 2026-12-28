@@ -1,4 +1,4 @@
-// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|crash|swap]   (build first)
+// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|crash|drift|swap|webgl]   (build first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -56,6 +56,12 @@ if (mode === 'crash') {
   await page.keyboard.press('KeyR'); await page.waitForTimeout(500); await shot('x-repaired'); await say('after R');
   await hit(145); await page.waitForTimeout(3000);
   await from('x-hard-front', [-3.2, 1.6, -5], [0, 0.5, -0.4], 34); await from('x-hard-side', [-6.5, 1.3, 0], [0, 0.55, 0]);
+}
+if (mode === 'drift') {
+  await page.evaluate(() => { const c = window.cutup; if (c.traffic.enabled) c.act('KeyT'); c.act('KeyQ'); c.act('KeyH'); c.car.place(c.road, 300, -7, 70 / 2.237); c.rig.snap(); });
+  const k = page.keyboard;
+  await k.down('KeyW'); await k.down('KeyD'); await wait(120); await k.down('Space'); await wait(300); await k.up('Space');
+  for (let i = 0; i < 4; i++) { await wait(160); await shot(`d-${i}`); console.log(i, await page.evaluate(() => { const c = window.cutup.car; return `${(c.speed * 2.237).toFixed(0)} mph, sliding ${(c.beta * 57.3).toFixed(0)} deg, d ${c.pose.d.toFixed(1)}, hurt ${c.hurt.toFixed(2)}`; })); }
 }
 if (mode === 'swap') {
   const names = () => page.evaluate(() => { const c = window.cutup; return `${c.settings.body} ${c.bodies.map((b) => b.root.visible)} ${c.car.spec.name}`; });

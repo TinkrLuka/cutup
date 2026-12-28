@@ -9,7 +9,8 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 | W A S D or arrows | Drive (hold brake when stopped to reverse) |
 | Space | Handbrake |
 | C | Chase or hood camera |
-| Q | Grip car or Drift car |
+| Q | Grip or Drift handling |
+| V | Body: RX-7 or the plain gray car |
 | T, [ and ] | Traffic on/off, less, more |
 | R | Reset |
 | P | Tuning panel |
@@ -19,6 +20,17 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 Traffic is on from the start (up to 130 cars). Driver types: commuter, truck, speeder, nervous, distracted. Their numbers are the `STYLES` table in `src/sim/traffic.ts`.
 
 Controller: left stick, triggers, A or RB handbrake, Y camera, X car, B reset, D-pad up traffic, Start panel.
+
+## The RX-7
+
+The player's car is the orange RX-7 from `~/Games/rx7-model` (its `rx7-game.glb`, copied to `public/rx7/car.glb`, textures beside it). V swaps it with the plain car, and the choice is remembered. The body is only the look: both use the same handling, so nothing about the driving changes.
+
+- `src/render/rx7.ts` loads it, scales it by 1.04 so its wheels sit where the driving model has them, and sets up wheels, steering, brake lamps and damage.
+- `src/render/rx7Materials.ts` is the paint, glass and metal. All of them share one small sky picture: reflection pictures must all be the same size, or materials rebuild and the game freezes.
+- Only the big outside panels cast shadows. Redrawing the whole car into the shadow every frame cost more than half the frame.
+- `node tools/car.mjs looks|crash|drift|swap|webgl` takes pictures of it in a hidden Chrome. `tests/rx7.test.ts` checks size, wheels, damage and repair.
+
+To add another car: same part names, one object per wheel and window, then a loader like `rx7.ts` that returns a `CarModel`, added to `bodies` in `src/main.ts`.
 
 ## Crashes
 
