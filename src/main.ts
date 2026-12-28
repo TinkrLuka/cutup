@@ -18,9 +18,11 @@ import { setCrackedGlass } from './damage/damage.ts';
 import { Effects, crackedGlassMaterial } from './render/effects.ts';
 import { STEP, type Pose } from './sim/car.ts';
 import { K, K_START } from './sim/knobs.ts';
-import { street } from './render/rx7Coat.ts';
+import { daylight, live, street } from './render/rx7Coat.ts';
 import { SPECS, type PresetId } from './sim/params.ts';
-import { Road } from './sim/road.ts';
+import { Road, useLanes } from './sim/road.ts';
+import { Route } from './sim/route.ts';
+import { Tokyo } from './world/tokyo.ts';
 import { Sim } from './sim/sim.ts';
 
 const query = new URLSearchParams(location.search);
@@ -41,13 +43,15 @@ async function boot(): Promise<void> {
   let preset: PresetId = 'grip';
 
   // ---- simulation
-  const road = new Road(Number(query.get('seed')) || 7);
+  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? 'highway', route = map === 'tokyo' ? new Route() : null;
+  if (route) useLanes(3, 3.4, 1.1);
+  const road = route ?? new Road(Number(query.get('seed')) || 7);
   const sim = await Sim.create(road, SPECS[preset], settings.tunes[preset]);
   const { car, traffic, crash } = sim;
   sim.damage = settings.damage; sim.forgive = settings.forgive;
   traffic.density = settings.density;
   traffic.limit = BUDGET.traffic; traffic.reach = BUDGET.trafficReach;
-  car.place(road, 60, 0, 0);
+  car.place(road, Number(query.get('at')) || (route ? 12 : 60), 0, 0);
 
   // ---- drawing
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -62,16 +66,22 @@ async function boot(): Promise<void> {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 2600);
-  const sun = lightScene(scene);
-  const roadMesh = new RoadMesh(road);
+  const flat = new THREE.Group(); // everything that drives lives on a flat road; a hilly map tilts this group
+  scene.add(flat);
+  const tokyo = route ? new Tokyo(route, scene) : null;
+  const sun = tokyo ? new THREE.DirectionalLight(0, 0) : lightScene(scene);
+  const roadMesh = tokyo ? null : new RoadMesh(road);
+  if (tokyo) { live.cube = tokyo.cube.texture; daylight.value = 0.1; scene.add(new THREE.HemisphereLight(0x8c93a8, 0x4a3a2c, 0.12)); }
   setCrackedGlass(crackedGlassMaterial());
   // The player drives the RX-7. The plain car only steps in if its file cannot be loaded.
-  const model: CarModel = await loadRx7(sun, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62)).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
+  const model: CarModel = await loadRx7(tokyo ? tokyo.lights : sun, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62)).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
   const effects = new Effects();
   const trafficMesh = new TrafficMesh();
   const skids = new Skids();
-  scene.add(roadMesh.group, model.root, trafficMesh.group, skids.mesh, effects.group);
-  if (model.glass) scene.add(model.glass.group);
+  if (roadMesh) scene.add(roadMesh.group);
+  flat.add(model.root, trafficMesh.group, skids.mesh, effects.group);
+  if (model.glass) flat.add(model.glass.group);
+  await tokyo?.ready();
   const rig = new Rig();
 
   const resize = (): void => {
@@ -89,10 +99,10 @@ async function boot(): Promise<void> {
   const hud = new Hud();
   if (PHONE) hud.addCounter();
   if (PHONE) { input.touch = new Touch(); input.touch.onAction = (code) => act(code); }
-  const sky = scene.children.find((o) => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight;
+  const sky = scene.children.find((o) => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight | undefined;
   const applyTune = (): void => {
     crash.retune();
-    sun.intensity = K.sunLight; sky.intensity = K.skyLight; model.sky?.(K.skyLight / K_START.skyLight); renderer.toneMappingExposure = K.exposure;
+    if (!tokyo) { sun.intensity = K.sunLight; if (sky) sky.intensity = K.skyLight; model.sky?.(K.skyLight / K_START.skyLight); } renderer.toneMappingExposure = K.exposure;
     car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState();
   };
   const panel = new Panel(settings, preset, applyTune);
@@ -141,7 +151,7 @@ async function boot(): Promise<void> {
   let wrecked = false;
   let lastHit = 0, lastGlass = 0, smokeAt = 0;
   const view: Pose = { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, heave: 0, steer: 0, s: 0, d: 0, spin: new Float64Array(4) };
-  let ox = car.pose.x, oz = car.pose.z; // render origin, in 64-bit world metres
+  let ox = route ? 0 : car.pose.x, oz = route ? 0 : car.pose.z; // render origin, in 64-bit world metres
   let originShifts = 0;
   let clock = 0, owed = 0, last = 0;
   const times = new Float32Array(180); // last 3 seconds or so of frame times
@@ -305,7 +315,7 @@ async function boot(): Promise<void> {
     for (let i = 0; i < 4; i++) view.spin[i] = mix(a.spin[i], b.spin[i], t);
 
     // Keep numbers sent to the graphics card small, however far the run goes.
-    if (Math.abs(view.x - ox) > 700 || Math.abs(view.z - oz) > 700) {
+    if (!route && (Math.abs(view.x - ox) > 700 || Math.abs(view.z - oz) > 700)) {
       skids.shift(view.x - ox, view.z - oz);
       effects.shift(view.x - ox, view.z - oz);
       model.glass?.shift(view.x - ox, view.z - oz);
@@ -313,8 +323,8 @@ async function boot(): Promise<void> {
       originShifts++;
     }
     const x = view.x - ox, z = view.z - oz;
-    roadMesh.update(view.s, ox, oz);
-    roadMesh.followGround(x, z);
+    roadMesh?.update(view.s, ox, oz);
+    roadMesh?.followGround(x, z);
     trafficMesh.update(traffic, crash, road, t, ox, oz, clock);
     skids.flush();
 
@@ -347,6 +357,15 @@ async function boot(): Promise<void> {
     camera.updateMatrixWorld();
     effects.update(simDt, camera);
     if (model.glass) { model.glass.carry.set(car.vx, tumbling ? crash.vy[0] : 0, car.vz); model.glass.update(simDt); }
+
+    if (tokyo) {
+      tokyo.frame(flat, view, x, z);
+      camera.position.applyMatrix4(flat.matrixWorld); camera.quaternion.premultiply(flat.quaternion); camera.updateMatrixWorld();
+      tokyo.update(view, traffic, car.brake > 0.05 && car.gear > 0, clock);
+      tokyo.render(renderer, scene, camera, model.root);
+      flat.position.set(0, 0, 0); flat.quaternion.identity(); flat.updateMatrixWorld(true); // back to flat: crashes and glass are worked out there
+      return;
+    }
 
     // Sun follows the car in whole shadow pixels, so shadow edges do not crawl.
     const texel = BUDGET.shadowSize / BUDGET.shadow;
@@ -384,6 +403,7 @@ async function boot(): Promise<void> {
       sim.step(input.controls);
       marks();
       events(now);
+      if (car.pose.s > road.finish) { car.place(road, 12, 0, 14); rig.snap(); skids.clear(); }
     }
     if (ran) input.consumed();
     if (car.dead && !wrecked) { wrecked = true; hud.hold(PHONE ? 'Your car is wrecked. Tap Reset for a new one' : 'Your car is wrecked. Press R for a new one'); }
@@ -410,7 +430,16 @@ async function boot(): Promise<void> {
 
   // ---- warm up: build every road piece and draw every kind of object once, before driving
   applyTune();
-  roadMesh.update(car.pose.s, ox, oz, 99);
+  roadMesh?.update(car.pose.s, ox, oz, 99);
+  if (route) {
+    const m = { x: 0, z: 0, psi: 0, k: 0 };
+    trafficMesh.rise = (s, d, tx, tz, out) => {
+      const me = car.pose; route.at(me.s, m);
+      const sn = Math.sin(m.psi), cs = Math.cos(m.psi), dx = tx - me.x, dz = tz - me.z, sl = route.slope(me.s), b = route.bank(me.s);
+      out.up = route.height(s) + route.bank(s) * d - route.height(me.s) - b * me.d - sl * (dx * sn - dz * cs) - b * (dx * cs + dz * sn);
+      out.steep = route.slope(s) - sl;
+    };
+  }
   traffic.setEnabled(true, car);
   progress('Preparing the graphics', 0.74);
   await breathe();

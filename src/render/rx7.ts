@@ -21,7 +21,7 @@ const CALIPERS = ['caliper_FL', 'caliper_FR', 'caliper_RL', 'caliper_RR'];
 /** big outside surfaces only: the rest is inside their shadow anyway, and each caster is drawn twice */
 const CASTS = /^(orange|black|hoodblack|rubber|frit|underside)$/;
 
-export async function loadRx7(sun: THREE.Light, progress: (part: number) => void = () => {}): Promise<CarModel> {
+export async function loadRx7(sun: THREE.Light | THREE.Light[], progress: (part: number) => void = () => {}): Promise<CarModel> {
   const base = `${import.meta.env.BASE_URL}rx7/`;
   const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`, (e) => progress(Math.min(1, e.loaded / 5_229_012))), rx7Materials(base, sun)]);
   const model = assembleRx7(file.scene, mats);

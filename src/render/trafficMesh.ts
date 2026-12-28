@@ -180,6 +180,10 @@ export class TrafficMesh {
     }
   }
 
+  /** On a map with hills: how far a spot lies above the flat plane under the player, and how much steeper it is there. */
+  rise: ((s: number, d: number, x: number, z: number, out: { up: number; steep: number }) => void) | null = null;
+  private hill = { up: 0, steep: 0 };
+
   update(tr: Traffic, crash: CrashWorld, road: Road, alpha: number, ox: number, oz: number, time: number): void {
     this.group.visible = tr.enabled;
     if (!tr.enabled) { for (let k = 0; k < this.copies.length; k++) this.free(k); return; }
@@ -223,6 +227,7 @@ export class TrafficMesh {
         m[0] = cs; m[1] = tr.lean[i]; m[2] = sn; m[3] = 0; m[4] = 1; m[5] = 0; m[6] = -sn; m[7] = tr.dive[i]; m[8] = cs;
         m[9] = p.x + Math.cos(p.psi) * d - ox; m[10] = 0; m[11] = p.z + Math.sin(p.psi) * d - oz;
       }
+      if (this.rise) { this.rise(tr.s[i], tr.d[i], m[9], m[11], this.hill); m[10] += this.hill.up; if (!body) m[7] -= this.hill.steep; }
       const copy = this.copyOf[i] >= 0 ? this.copies[this.copyOf[i]] : null;
       if (copy) {
         copy.root.position.set(m[9], m[10], m[11]);

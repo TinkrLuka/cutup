@@ -1,6 +1,6 @@
 import { PHONE } from '../device.ts';
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraPosition, dot, equirectUV, float, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { HALF_WIDTH, LANE_WIDTH } from '../sim/road.ts';
 
 // The clear coat of the RX-7. A still picture of a sky cannot show that the car moves, so each glossy pixel
@@ -18,10 +18,21 @@ export const street = {
   sky: uniform(1),
   sun: uniform(new THREE.Vector3(0.45, 0.82, 0.34).normalize()),
 };
+/** On the night map the paint mirrors a small live picture of everything around the car instead. */
+export const live: { cube: THREE.CubeTexture | null } = { cube: null };
+/** how bright things that are only painted bright are: smoke, broken glass. 1 by day */
+export const daylight = uniform(1);
 const POSTS = 24, WALL = 0.86;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
+
+const seenAtNight = (): N => Fn(() => {
+  const nor: N = normalWorldGeometry, eye: N = positionWorld.sub(cameraPosition).normalize();
+  const n: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), r: N = reflect(eye, n);
+  const c: N = (cubeTexture(live.cube!, r) as N).level(float(0.6)).rgb;
+  return vec4(c.min(24), float(1).sub(dot(n, eye.negate()).clamp(0, 1)).pow(5));
+})();
 
 /** What a mirror at this spot would show. */
 const seen = (env: THREE.Texture): N => Fn(() => {
@@ -71,7 +82,7 @@ const seen = (env: THREE.Texture): N => Fn(() => {
 
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
 export function coat(env: THREE.Texture, under: N, strength: number, alpha: N, warm = false): N {
-  const s: N = seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
+  const s: N = live.cube ? seenAtNight() : seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
   const f: N = s.w.mul(0.96).add(0.043).mul(strength).mul(hollow);
   return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? vec3(1.05, 0.9, 0.7) : vec3(1)).mul(f)), alpha);
 }
