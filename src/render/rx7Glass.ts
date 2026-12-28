@@ -309,7 +309,7 @@ export class BrokenPane implements PaneLook {
       if (this.used === 1) { this.used = 2; second.set(best.x, best.y, Math.random() * 6.28, 0); }
     }
     if (kind === 'tempered') {
-      this.want[n] = Math.max(this.want[n], over > 7 ? 3 : (loose ? 0.16 : 0.05) + over * 0.045);
+      this.want[n] = Math.max(this.want[n], over > 7 ? 3 : (loose ? 0.26 : 0.05) + over * 0.045);
     } else {
       const wide = kind === 'cover' ? 0.42 : 1;
       this.reach[n] = Math.min(1.75, Math.max(this.reach[n], 0.13 + over * 0.085));
