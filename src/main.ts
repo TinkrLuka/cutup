@@ -472,6 +472,19 @@ async function boot(): Promise<void> {
   // what you can make out of your own car in a wet road: body, tires, rims, lamps. Seats, dials and badges stay out of that picture
   if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !/^(orange|black|hoodblack|gloss|plastic|underside|rubber|tire|chrome|steel|steelp|red|tail|lamp|plate_rear|glass_rear)/.test(m.name)) tokyo.mirrorLess.push(o); });
   const show = (): void => { if (tokyo) for (let i = 0; i < 6; i++) tokyo.render(renderer, scene, camera, notInPaint); else renderer.render(scene, camera); };
+  /** Nothing hidden and nothing skipped for being out of sight. Returns the way back. */
+  const showAll = (): (() => void) => {
+    const undo: (() => void)[] = [], movable = [model.root, effects.group, trafficMesh.group, ...(model.glass ? [model.glass.group] : [])];
+    scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; undo.push(() => { o.frustumCulled = true; }); } });
+    for (const top of movable) top.traverse((o) => {
+      const crowd = o instanceof THREE.InstancedMesh ? o : null, plain = o instanceof THREE.Mesh ? o : null;
+      if (crowd && crowd.count === 0) { crowd.count = 1; undo.push(() => { crowd.count = 0; }); }
+      else if (crowd && crowd.parent === trafficMesh.group && !crowd.visible) return; // the plain boxes of the other map
+      if (o.visible || plain?.geometry.getAttribute('position')?.count === 0) return;
+      o.visible = true; undo.push(() => { o.visible = false; });
+    });
+    return () => { for (const f of undo) f(); };
+  };
   roadMesh?.update(car.pose.s, ox, oz, 99);
   if (route) {
     const m = { x: 0, z: 0, psi: 0, k: 0 };
@@ -525,6 +538,23 @@ async function boot(): Promise<void> {
     // the burst windows fly for a moment, so their pieces are known to the graphics chip as well
     for (let k = 0; k < 6; k++) { model.glass?.update(1 / 20); show(); }
     await new Promise(requestAnimationFrame);
+  }
+  if (tokyo) {
+    // Working out how to draw something the first time costs 5 to 50 ms. So everything that can ever show up is drawn
+    // now, wherever it stands: the whole route, every car whole and broken, blurred spokes, each pane in pieces.
+    for (const broken of [false, true]) {
+      model.apart?.(true);
+      if (broken) {
+        for (const p of model.damage.panes) p.look?.hit(99, p.centre.x, p.centre.y, p.centre.z, 0, 0, 1);
+        for (const c of samples) for (const p of c.damage.panes) for (const s of p.skins) if (s.glass) s.mesh.material = cracked;
+      }
+      const undo = showAll();
+      show();
+      undo();
+      await new Promise(requestAnimationFrame);
+    }
+    model.apart?.(false);
+    await (renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue.onSubmittedWorkDone();
   }
   const shape = { halfWid: 0.95, halfLen: 2.3, height: 1.4, mass: 1500, truck: false };
   for (let i = 0; i < 3; i++) crash.activate(i, shape, car.pose.x + i * 1.2, car.pose.z + i * 2, i, i * 9, -20, i);
