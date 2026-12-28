@@ -110,6 +110,7 @@ export class CrashWorld {
 
     const w = (this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }));
     w.timestep = DT;
+    w.numSolverIterations = 16; w.integrationParameters.numInternalPgsIterations = 8; // enough that a square hit stays square
     this.ground = w.createCollider(RAPIER.ColliderDesc.cuboid(900, 1, 900).setTranslation(0, -1, 0).setFriction(0.62).setRestitution(0.12)
       .setCollisionGroups(groups(GROUND, CAR | PLAYER)));
     for (let i = 0; i < WALLS * 2; i++) {

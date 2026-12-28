@@ -129,7 +129,7 @@ test('drivers react to a close pass in their own way', (t) => {
     let honks = 0, moved = 0, slowest = 99, fastest = 0, fault = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const { road, car, tr } = lone(kind, 25, laneCentre(3), 3, 28, fresh(seed));
-      car.place(road, 100, 0.95, 90 / MPH);
+      car.place(road, 100, laneCentre(3) - 2.75, 90 / MPH);
       const input = { ...idle(), throttle: 0.5 };
       run(car, road, 6, input, () => {
         tick(tr, road, car);
