@@ -84,7 +84,7 @@ export class Quality {
     // some browsers never say how busy the graphics chip is: then a long run of on-time frames counts as calm
     this.calm = (this.queue ? this.busy > 0 && this.busy < limit * 0.55 : true) && this.missed < 0.5 ? this.calm + dt : 0;
     const slow = this.over > 0.5 || this.missed > (PHONE ? 2.5 : 4);
-    if (slow && this.level === STEPS.length - 1 && this.relief < 2) { this.onRelief(++this.relief); this.over = this.missed = 0; this.wait = 2; }
+    if (PHONE && slow && this.level === STEPS.length - 1 && this.relief < 2) { this.onRelief(++this.relief); this.over = this.missed = 0; this.wait = 2; }
     if (slow && this.level < STEPS.length - 1) {
       this.drops++;
       if (this.triedUp < 6) this.patience = Math.min(120, this.patience * 2); // going up was a mistake
