@@ -1,6 +1,6 @@
 import { K } from './knobs.ts';
 import type { CarSpec, Tune } from './params.ts';
-import { HALF_WIDTH, type Road, type RoadPoint, type RoadPos } from './road.ts';
+import { type Road, type RoadPoint, type RoadPos } from './road.ts';
 
 export const STEP = 1 / 120;
 const SUB = 4;
@@ -587,7 +587,8 @@ export class Car {
     road.project(pose.x, pose.z, pose.s + this.speed * STEP * 0.9, this.pos);
     pose.s = this.pos.s;
     pose.d = this.pos.d;
-    if (Math.abs(pose.d) < HALF_WIDTH - 2.6) return;
+    const half = road.edge(pose.s, pose.d < 0 ? -1 : 1);
+    if (Math.abs(pose.d) < half - 2.6) return;
     road.at(pose.s, this.pt);
     const nx = Math.cos(this.pt.psi);
     const nz = Math.sin(this.pt.psi);
@@ -603,7 +604,7 @@ export class Car {
       const ox = sy * lx + cy * ly;
       const oz = -cy * lx + sy * ly;
       const along = ox * nz - oz * nx; // distance along the road from the car centre
-      const over = (pose.d + ox * nx + oz * nz + 0.5 * this.pt.k * along * along * -1) * side - HALF_WIDTH;
+      const over = (pose.d + ox * nx + oz * nz + 0.5 * this.pt.k * along * along * -1) * side - half;
       if (over > deepest) { deepest = over; px = pose.x + ox; pz = pose.z + oz; }
     }
     if (deepest <= 0) return;

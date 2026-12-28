@@ -1,11 +1,16 @@
 import { K } from './knobs.ts';
 import { Rng } from './rng.ts';
 
-export const LANES = 5;
-export const LANE_WIDTH = 4.4;
-export const SHOULDER = 2.6;
+// Live values: the map chosen at the start sets them once, before anything is built.
+export let LANES = 5;
+export let LANE_WIDTH = 4.4;
+export let SHOULDER = 2.6;
 /** centreline to barrier face */
-export const HALF_WIDTH = (LANES * LANE_WIDTH) / 2 + SHOULDER;
+export let HALF_WIDTH = (LANES * LANE_WIDTH) / 2 + SHOULDER;
+export function useLanes(lanes: number, width: number, shoulder: number): void {
+  LANES = lanes; LANE_WIDTH = width; SHOULDER = shoulder;
+  HALF_WIDTH = (LANES * LANE_WIDTH) / 2 + SHOULDER;
+}
 export const laneCentre = (lane: number): number => (lane - (LANES - 1) / 2) * LANE_WIDTH;
 
 const DS = 2;
@@ -34,6 +39,17 @@ export class Road {
   private lastCurve = false;
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   readonly straightOnly: boolean;
+  /** where a fixed map ends */
+  readonly finish: number = Infinity;
+  /** first and last metre with traffic on it */
+  readonly busy: [number, number] = [-Infinity, Infinity];
+
+  /** Centreline to the wall. side: -1 left, 1 right. */
+  edge(_s: number, _side: number): number { return HALF_WIDTH; }
+  /** Road surface height, slope along the road and tilt across it. Driving is worked out flat, drawing adds these. */
+  height(_s: number): number { return 0; }
+  slope(_s: number): number { return 0; }
+  bank(_s: number): number { return 0; }
 
   constructor(seed = 7, straightOnly = false) {
     this.rng = new Rng(seed);

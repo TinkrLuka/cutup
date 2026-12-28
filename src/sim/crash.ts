@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { K } from './knobs.ts';
-import { HALF_WIDTH, type Road, type RoadPoint, type RoadPos } from './road.ts';
+import { type Road, type RoadPoint, type RoadPos } from './road.ts';
 
 /**
  * Full 3D physics for cars that have crashed. Normal driving never comes here:
@@ -567,12 +567,12 @@ export class CrashWorld {
       const slot = ((k % WALLS) + WALLS) % WALLS;
       if (this.wallAt[slot] === k) continue;
       this.wallAt[slot] = k;
-      const p = road.at((k + 0.5) * SEGMENT, this.pt);
+      const s = (k + 0.5) * SEGMENT, p = road.at(s, this.pt);
       this.rot.x = this.rot.z = 0; this.rot.y = Math.sin(-p.psi / 2); this.rot.w = Math.cos(p.psi / 2);
       for (let e = 0; e < 4; e++) {
         const side = e < 2 ? -1 : 1;
         const tall = e & 1;
-        const off = side * (HALF_WIDTH + 0.45);
+        const off = side * (road.edge(s, side) + 0.45);
         const c = this.walls[slot * 4 + e];
         this.t.x = p.x + Math.cos(p.psi) * off - this.ox; this.t.y = tall ? 4 : 0.38; this.t.z = p.z + Math.sin(p.psi) * off - this.oz;
         c.setTranslation(this.t);

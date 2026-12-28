@@ -24,7 +24,7 @@ export const STYLES: Style[] = [
   { share: 0.14, slow: 26, fast: 32, gap: 1.05, accel: 1.4, restless: 0.12, moveTime: 2.8, signal: 1.1, wander: 0.42 },
 ];
 /** Where broken cars park, clear of the lanes. */
-const PARK = (LANES * LANE_WIDTH) / 2 + 1.3;
+const park = (): number => (LANES * LANE_WIDTH) / 2 + 1.3;
 
 export interface Honk { side: number; loud: number; tone: number; length: number }
 
@@ -182,12 +182,13 @@ export class Traffic {
     const r = this.rng;
     for (let attempt = 0; attempt < 10; attempt++) {
       const s = near + r.range(-spread, spread);
+      if (this.road && (s < this.road.busy[0] || s > this.road.busy[1])) continue;
       let pick = r.next();
       let kind = 0;
       while (kind < STYLES.length - 1 && pick > STYLES[kind].share) pick -= STYLES[kind++].share;
       const style = STYLES[kind];
       const truck = kind === TRUCK;
-      const lane = truck ? 3 + Math.floor(r.next() * 2) : Math.min(LANES - 1, Math.floor(r.next() * (kind === SPEEDER ? 4 : LANES)));
+      const lane = truck ? LANES - 2 + Math.floor(r.next() * 2) : Math.min(LANES - 1, Math.floor(r.next() * (kind === SPEEDER ? LANES - 1 : LANES)));
       const mask = this.lanesTaken(s, K.rowGap + 2, i);
       if (mask & (1 << lane) || this.bits(mask) >= this.abreast) continue;
       let rushed = false; // never appear in front of someone who could not stop
@@ -208,7 +209,7 @@ export class Traffic {
       this.lane[i] = this.goal[i] = lane;
       this.kind[i] = kind;
       // right lanes are slower
-      this.cruise[i] = (r.range(style.slow, style.fast) + (truck ? 0 : (2 - lane) * K.laneSlow)) * (1.05 - K.denseSlow * this.density);
+      this.cruise[i] = (r.range(style.slow, style.fast) + (truck ? 0 : ((LANES - 1) / 2 - lane) * K.laneSlow)) * (1.05 - K.denseSlow * this.density);
       this.wreck[i] = 0;
       this.phase[i] = r.range(0, 100);
       this.dive[i] = this.lean[i] = this.lost[i] = this.skid[i] = this.stale[i] = this.dodge[i] = this.scare[i] = this.slip[i] = this.riled[i] = this.crowded[i] = this.quiet[i] = 0;
@@ -234,6 +235,7 @@ export class Traffic {
 
   step(road: Road, car: Car): void {
     this.passCount = this.honkCount = 0;
+    this.road = road;
     if (!this.enabled) return;
     const dt = STEP;
     this.clock += dt;
@@ -256,7 +258,7 @@ export class Traffic {
       }
       this.ps[i] = this.s[i]; this.pd[i] = this.d[i]; this.pyaw[i] = this.yaw[i];
       const rel = this.s[i] - me.s;
-      if (rel < -K.behind - 25 || rel > this.ahead + 60 || (i >= target && Math.abs(rel) > 250)) { this.remove(i); continue; }
+      if (rel < -K.behind - 25 || rel > this.ahead + 60 || (i >= target && Math.abs(rel) > 250) || this.s[i] > road.busy[1]) { this.remove(i); continue; }
 
       const before = this.speed[i];
       if (this.crash.active[i + 1]) this.follow(i, road);
@@ -358,7 +360,7 @@ export class Traffic {
   /** A broken car creeps to the nearest shoulder with its hazards on, then parks. */
   private limp(i: number, dt: number): void {
     const side = this.d[i] >= 0 ? 1 : -1;
-    const to = side * PARK;
+    const to = side * park();
     const left = Math.abs(to - this.d[i]);
     if (left < 0.05) this.wreck[i] = 2;
     const want = this.wreck[i] === 2 ? 0 : K.limpSpeed;
@@ -375,6 +377,17 @@ export class Traffic {
     let lane = 0;
     for (let l = 1; l < LANES; l++) if (Math.abs(laneCentre(l) - this.d[i]) < Math.abs(laneCentre(lane) - this.d[i])) lane = l;
     this.lane[i] = this.goal[i] = lane;
+  }
+
+  /** Nobody corners harder than about 0.35 g: the fastest speed for the bend ahead. */
+  private bend(i: number): number {
+    const v = this.speed[i];
+    let most = 1e9;
+    for (let n = 0; n < 4; n++) {
+      const far = n * (4 + v * 0.8), k = Math.abs(this.road!.at(this.s[i] + far, this.pt).k);
+      if (k > 0.002) most = Math.min(most, Math.sqrt(3.4 / k + 2 * 2.2 * far));
+    }
+    return most;
   }
 
   /** What this driver sees: the car ahead, and whether the road is about to fill up. */
@@ -429,6 +442,8 @@ export class Traffic {
     const style = STYLES[this.kind[i]];
     let cruise = this.cruise[i] * K.paceAll;
     if (this.riled[i] > 0) cruise = Math.max(cruise, Math.min(K.chaseMax, car.u + K.chaseFaster));
+    if ((this.tick + i) % 8 === 0) this.bendMax[i] = this.bend(i);
+    if (cruise > this.bendMax[i]) cruise = this.bendMax[i];
     const toWreck = this.wreckS - this.s[i];
     if (toWreck > -8 && toWreck < 80) cruise *= K.lookWreck; // everyone slows down to look
     let accel = style.accel * (1 - (v / Math.max(cruise, 1)) ** 4);
@@ -503,7 +518,7 @@ export class Traffic {
 
   /** Is there room to move into this lane, without boxing in the road or the player? */
   private free(i: number, lane: number, car: Car): boolean {
-    if (lane < 0 || lane >= LANES || (this.kind[i] === TRUCK && lane < 2)) return false;
+    if (lane < 0 || lane >= LANES || (this.kind[i] === TRUCK && lane < LANES - 3)) return false;
     const s = this.s[i];
     for (let j = 0; j < MAX_TRAFFIC; j++) {
       if (j === i || !this.live[j] || this.wreck[j] === 2 || (this.lane[j] !== lane && this.goal[j] !== lane)) continue;
