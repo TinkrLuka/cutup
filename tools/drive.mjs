@@ -1,5 +1,5 @@
 // Drives the built game in a hidden Chrome window with fake key presses.
-// node tools/drive.mjs shots | perf | gl | near | soak       (needs `npx vite build` first)
+// node tools/drive.mjs shots | perf | gl | near | soak | extras       (needs `npx vite build` first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -103,6 +103,31 @@ if (mode === 'near') {
   console.log(await track, JSON.stringify(await state()));
   await setSpeed(60, 0); await put(13, 3.7, 26.8, -1); for (let i = 0; i < 4; i++) { await wait(120); await page.screenshot({ path: `shots/11-blinker-${i}.png`, clip: { x: 780, y: 340, width: 240, height: 140 } }); }
   await setSpeed(130, 3.2); await put(16, 3.7, 24, 0); await wait(900); await shot('12-crash');
+}
+if (mode === 'extras') {
+  // tuning panel: live, saved, restored after reload, reset
+  const mass = () => page.evaluate(() => window.cutup.car.tune.mass);
+  await key.press('KeyP');
+  await page.evaluate(() => { const i = [...document.querySelectorAll('#panel label')].find((l) => l.textContent.startsWith('Weight (kg)')).querySelector('input'); i.value = '1500'; i.dispatchEvent(new Event('input')); });
+  const live = await mass();
+  await page.reload(); await page.waitForFunction(() => window.cutup);
+  const kept = await mass();
+  await key.press('KeyP'); await page.click('text=Reset this car');
+  console.log(`weight slider: live ${live}, after reload ${kept}, after reset ${await mass()}`);
+  // pretend gamepad: half stick, right trigger
+  await page.evaluate(() => {
+    window.buzz = 0;
+    const b = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+    window.fake = { connected: true, axes: [0, 0, 0, 0], buttons: b, vibrationActuator: { playEffect: () => { window.buzz++; return Promise.resolve(); } } };
+    navigator.getGamepads = () => [window.fake];
+    dispatchEvent(new Event('gamepadconnected'));
+    b[7].value = 0.6; b[7].pressed = true;
+  });
+  await setSpeed(60); await wait(500);
+  await page.evaluate(() => { window.fake.axes[0] = 0.5; }); await wait(400);
+  console.log('pretend gamepad:', await page.evaluate(() => { const c = window.cutup.car; return `throttle ${c.throttle.toFixed(2)}, steer ${c.steerInput.toFixed(2)}`; }));
+  await page.evaluate(() => { window.fake.axes[0] = 1; window.fake.buttons[0].pressed = true; }); await wait(1500);
+  console.log('rumble calls during slide:', await page.evaluate(() => window.buzz));
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');
 await browser.close();
