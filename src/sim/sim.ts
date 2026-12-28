@@ -29,6 +29,7 @@ export class Sim {
   private constructor(road: Road, car: Car, crash: CrashWorld, seed: number) {
     this.road = road; this.car = car; this.crash = crash;
     this.traffic = new Traffic(crash, seed);
+    this.traffic.road = road;
     this.jolt = new Float64Array(crash.slots);
     car.canCrash = true;
   }

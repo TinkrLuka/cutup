@@ -121,6 +121,8 @@ export class Traffic {
   private nudge = new Float32Array(MAX_TRAFFIC);
   private beside = new Uint8Array(MAX_TRAFFIC);
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+  road: Road | null = null;
+  private bendMax = new Float32Array(MAX_TRAFFIC).fill(1e9);
   private hit = { depth: 0, nx: 0, nz: 0, px: 0, pz: 0 };
 
   constructor(crash: CrashWorld, seed = 11) {
@@ -134,7 +136,7 @@ export class Traffic {
   lamp(i: number): number { return this.signal[i] || (this.stale[i] > 0 ? this.staleSide[i] : 0); }
 
   /** At most this many of the five lanes may be filled side by side, so one is always open. */
-  private get abreast(): number { return this.density > 0.55 ? 4 : 3; }
+  private get abreast(): number { return Math.max(1, this.density > 0.55 ? LANES - 1 : LANES - 2); }
   /** Drivers sit closer together in heavy traffic. */
   private get squeeze(): number { return 1 - K.crowd * this.density; }
 
@@ -399,7 +401,7 @@ export class Traffic {
       if (j === i || !this.live[j] || this.wreck[j] === 2) continue;
       const ds = this.s[j] - this.s[i];
       if (ds <= 0 || ds > 150) continue;
-      const wide = Math.abs(this.d[j] - this.d[i]) < 2.2;
+      const wide = Math.abs(this.d[j] - this.d[i]) < LANE_WIDTH / 2;
       const same = this.lane[j] === this.lane[i] || this.goal[j] === this.goal[i] || this.goal[j] === this.lane[i];
       if (!wide && !same) continue;
       const g = ds - this.halfLen[i] - this.halfLen[j];
