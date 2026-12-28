@@ -101,7 +101,7 @@ if (mode === 'near') {
   await key.press('KeyT'); await setSpeed(130, 1.1); await put(45, 3.7, 28, 0);
   const track = page.evaluate(async () => { const c = window.cutup; let side = 0, roll = 0; const end = performance.now() + 2500; while (performance.now() < end) { await new Promise(requestAnimationFrame); side = Math.max(side, Math.abs(c.rig.nudgeX.x)); roll = Math.max(roll, Math.abs(c.rig.nudgeR.x)); } return `camera moved ${(side * 100).toFixed(1)} cm, rolled ${(roll * 57.3).toFixed(2)} deg`; });
   console.log(await track, JSON.stringify(await state()));
-  await setSpeed(60, 0); await put(13, 3.7, 26.8, -1); await wait(180); await shot('11-blinker');
+  await setSpeed(60, 0); await put(13, 3.7, 26.8, -1); for (let i = 0; i < 4; i++) { await wait(120); await page.screenshot({ path: `shots/11-blinker-${i}.png`, clip: { x: 780, y: 340, width: 240, height: 140 } }); }
   await setSpeed(130, 3.2); await put(16, 3.7, 24, 0); await wait(900); await shot('12-crash');
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');

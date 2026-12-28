@@ -52,6 +52,7 @@ export class Skids {
       const dx = x - this.lastX[i], dz = z - this.lastZ[i];
       const len = Math.hypot(dx, dz);
       if (len < 0.45) continue;
+      if (len > 4) { this.lastX[i] = x; this.lastZ[i] = z; this.lastA[i] = 0; continue; } // car was moved by a reset
       const nx = (-dz / len) * HALF, nz = (dx / len) * HALF;
       const o = this.next * 12;
       const p = this.pos;
