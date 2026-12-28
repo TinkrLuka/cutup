@@ -106,7 +106,7 @@ export class Tokyo {
       const e = Math.min(to, s + 2);
       for (const h of [0.17, 0.34]) m.pipe([s, w(s) + 0.21, TOP + h], [e, w(e) + 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
       // little lamps that draw the bend, as in the photo
-      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.11, 0.02, 0.035, [0.66, 0.84, 1, 34 * dotOf(Math.round((s - from) / 2))]);
+      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.17, 0.02, 0.06, [0.66, 0.84, 1, 13 * dotOf(Math.round((s - from) / 2))]);
       m.box(s + 1, w(s + 1) + 0.085, TOP - 0.15, 0.17, 0.03, 0.075, DARK);
     }
     // sound wall on the left: grey steel sheets with ribs between posts, in long pieces

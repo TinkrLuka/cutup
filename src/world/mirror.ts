@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { float, log2, screenUV, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { N } from './night.ts';
 
-const HOLD = 0.06;
+const HOLD = 0.15;
 
 /** The scene seen in the wet road: drawn upside down from below the road, at half size, with softer and softer copies. */
 export class Mirror {
