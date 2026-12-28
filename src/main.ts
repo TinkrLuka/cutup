@@ -364,6 +364,8 @@ async function boot(): Promise<void> {
     if (tokyo) {
       tokyo.frame(flat, view, x, z); street.floor.value = road.height(view.s);
       camera.position.applyMatrix4(flat.matrixWorld); camera.quaternion.premultiply(flat.quaternion); camera.updateMatrixWorld();
+      const eye = (window as unknown as { cutup?: { eye?: { at: number[]; to: number[]; fov: number } } }).cutup?.eye; // tests only: look from anywhere
+      if (eye) { camera.position.fromArray(tokyo.spot(eye.at)); camera.lookAt(new THREE.Vector3().fromArray(tokyo.spot(eye.to))); camera.fov = eye.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
       tokyo.update(view, traffic, car.brake > 0.05 && car.gear > 0, clock);
       tokyo.render(renderer, scene, camera, notInPaint);
       flat.position.set(0, 0, 0); flat.quaternion.identity(); flat.updateMatrixWorld(true); // back to flat: crashes and glass are worked out there

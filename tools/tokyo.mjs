@@ -1,5 +1,5 @@
 // Pictures and speed of the Tokyo map in a hidden Chrome. Needs `npx vite build` first.
-// node tools/tokyo.mjs shot 1390 1450,2,60 ...   car at metre, across, mph    node tools/tokyo.mjs drive   whole route, frame times
+// node tools/tokyo.mjs shot 1390 1450,2,60 ...   car at metre, across, mph, seconds @ free camera at s,d,h, to s,d,h, angle    node tools/tokyo.mjs drive   whole route, frame times
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -20,10 +20,11 @@ await page.waitForTimeout(700);
 if (mode === 'shot') {
   await page.addStyleTag({ content: '#hud, #help, #perf, #keys, .hud { display: none !important } body > *:not(canvas) { display: none !important }' });
   for (const a of rest) {
-    const [s, d = 0, mph = 0, free = 0] = a.split(',').map(Number);
+    const [car, eye] = a.split('@'), [s, d = 0, mph = 0, free = 0] = car.split(',').map(Number), e = eye?.split(',').map(Number);
+    await page.evaluate((e) => { window.cutup.eye = e ? { at: e.slice(0, 3), to: e.slice(3, 6), fov: e[6] ?? 40 } : null; }, e ?? null);
     await page.evaluate(([s, d, mph]) => { const c = window.cutup; c.traffic.setEnabled(false, c.car); c.car.place(c.road, s, d, mph / 2.237); c.traffic.setEnabled(true, c.car); c.rig.snap(); }, [s, d, mph]);
     await page.waitForTimeout(free ? free * 1000 : 260);
-    await page.screenshot({ path: `shots/t-${s}.png` });
+    await page.screenshot({ path: `shots/t-${s}${e ? '-eye' : ''}.png` });
   }
 } else if (mode === 'cost') {
   const out = await page.evaluate(async (s) => {

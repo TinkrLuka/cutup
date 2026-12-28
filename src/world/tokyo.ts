@@ -48,6 +48,8 @@ export class Tokyo {
     const patchy: N = sin(x.mul(5).add(z.mul(3))).mul(sin(z.mul(7).sub(x.mul(2)).add(y.mul(9)))).mul(0.12).add(1);
     scene.backgroundNode = mix(vec3(0.062, 0.043, 0.034), vec3(0.012, 0.0115, 0.0165), smoothstep(-0.02, 0.5, y)).mul(patchy);
   }
+  /** world position of a place on the road */
+  spot(p: number[]): number[] { return new Shape(this.route).world(p[0], p[1], p[2]); }
   ready(): Promise<unknown> { return mapsReady(); }
 
   private keep(m: THREE.Mesh, order = 0): THREE.Mesh { m.renderOrder = order; this.group.add(m); return m; }
