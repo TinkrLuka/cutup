@@ -31,7 +31,7 @@ export async function loadRx7(sun: THREE.Light, progress: (part: number) => void
   // soft dark patch where the car meets the road, baked from the model
   const map = await new THREE.TextureLoader().loadAsync(`${base}tex/ground_ao.png`);
   const shade = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
-  shade.opacityNode = texture(map, uv()).r.oneMinus().mul(0.7);
+  shade.opacityNode = texture(map, uv()).r.oneMinus().mul(0.88);
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 7.2), shade);
   contact.rotation.set(-Math.PI / 2, 0, -Math.PI / 2);
   contact.scale.set(2 * RX7_SCALE, 0.5 * RX7_SCALE, 1);
@@ -125,5 +125,5 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     get visible() { return shown; },
     set visible(on: boolean) { shown = on; for (const o of inside) o.visible = on; },
   };
-  return { root, body, cabin, wheels, spinners, struts, turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.5, 9], damage };
+  return { root, body, cabin, wheels, spinners, struts, turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.9, 16], damage };
 }

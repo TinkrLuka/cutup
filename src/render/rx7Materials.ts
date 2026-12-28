@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, lights, mix, output, smoothstep, vec3 } from 'three/tsl';
+import { attribute, float, lights, mix, output, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { coat } from './rx7Coat.ts';
 
 // The look of the RX-7. Same surfaces and numbers as the model's own viewer
@@ -21,7 +21,8 @@ const paintLook = (): Node => {
   const lit = smoothstep(0.03, 0.62, c.r);
   const hue = mix(vec3(0.86, 0.72, 0.5), vec3(0.94, 0.94, 0.15), lit);
   const hollow = mix(float(0.1), float(1), smoothstep(0.1, 0.72, ao)); // scoops and gaps go dark, sun or not
-  return c.mul(hue).mul(hollow);
+  const low = mix(float(0.74), float(1), smoothstep(0.1, 0.85, positionWorld.y)); // less light reaches the panels near the road
+  return c.mul(hue).mul(hollow).mul(low);
 };
 /** black and other shiny parts: the coat does the work, hollows go fully dark */
 const plainLook = (): Node => output.rgb.mul(mix(float(0.15), float(1), smoothstep(0.1, 0.7, attribute<'float'>('_ao', 'float'))));
@@ -146,7 +147,7 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
     screen: solid({ color: 0x030405, roughness: 0.1 }),
     redlens: solid({ color: 0xa00c0a, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.02 }),
     glass_front: pane(0.64, 0), glass_side: pane(0.24, 0), glass_rear: pane(0.14, 0.01),
-    lampclear: pane(0.06, 0.01, 1.58), lens: pane(0.05, 0.01), smoke: pane(0.93, 0.02),
+    lampclear: pane(0.06, 0.01, 1.58), lens: pane(0.05, 0.01), smoke: pane(0.955, 0.02),
     lens_fog: solid({ map: tex('lens_fog', true), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 }),
     lens_marker: solid({ map: tex('lens_marker', true), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 }),
     plate_front: solid({ map: tex('plate_front', true), roughness: 0.35 }),
@@ -166,7 +167,7 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
     m.clearcoat = 0;
     if (name !== 'orange') m.envMapIntensity = SKY * 0.35;
     if (name === 'smoke') m.specularIntensity = 0;
-    m.outputNode = coat(env, name === 'orange' ? paintLook() : name === 'smoke' ? output.rgb : plainLook(), strength, float(tint));
+    m.outputNode = coat(env, name === 'orange' ? paintLook() : name === 'smoke' ? output.rgb : plainLook(), strength, float(tint), name === 'orange');
   }
   // bent and torn-off panels show their inside
   for (const name of ['orange', 'black', 'hoodblack', 'gloss']) { all[name].side = two; all[name].shadowSide = THREE.BackSide; }
