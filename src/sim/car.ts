@@ -194,11 +194,11 @@ export class Car {
     } else {
       const target = input.steer;
       const away = target !== 0 && target * this.steerInput >= 0;
-      const rate = (away ? 6 - 2.9 * fast : 9.5 - 2.5 * fast) * tune.steerSpeed;
+      const rate = (away ? 7 - 3.3 * fast : 10.5 - 2.7 * fast) * tune.steerSpeed;
       this.steerInput += clamp(target - this.steerInput, -rate * dt, rate * dt);
     }
     const si = this.steerInput;
-    const shaped = si * (0.5 + 0.5 * Math.abs(si)); // small inputs stay small
+    const shaped = si * (0.55 + 0.45 * Math.abs(si)); // small inputs stay small
 
     const press = 0.5 * RHO * spec.liftArea * speedU * speedU; // downforce, N
     const cap = tune.grip * (G + press / mass); // rough cornering limit, m/s^2

@@ -25,7 +25,7 @@ export class Quality {
   private over = 0;
   private calm = 0;
   private missed = 0;
-  private wait = 2;
+  private wait = 3;
   private patience = 8;
   private triedUp = 99;
   private refresh = 1 / 60;
@@ -46,7 +46,8 @@ export class Quality {
     this.pending = false;
     const ms = performance.now() - this.started;
     this.onSample?.(ms);
-    if (ms < 200) this.busy = this.busy ? this.busy + (ms - this.busy) * 0.12 : ms;
+    // One late reply from the browser is not a slow frame: limit how far a sample can pull.
+    this.busy = this.busy ? this.busy + (Math.min(ms, this.busy + 5) - this.busy) * 0.1 : Math.min(ms, 9);
   };
 
   private set(level: number): void {
@@ -69,7 +70,7 @@ export class Quality {
     this.missed = Math.max(0, this.missed - dt * 0.8) + (dt > this.refresh * 1.6 && dt < 0.1 ? 1 : 0);
     this.over = this.busy > limit ? this.over + dt : Math.max(0, this.over - dt * 2);
     this.calm = this.busy > 0 && this.busy < limit * 0.55 && this.missed < 0.5 ? this.calm + dt : 0;
-    if ((this.over > 0.35 || this.missed > 4) && this.level < STEPS.length - 1) {
+    if ((this.over > 0.5 || this.missed > 4) && this.level < STEPS.length - 1) {
       if (this.triedUp < 6) this.patience = Math.min(120, this.patience * 2); // going up was a mistake
       this.set(this.level + 1);
     } else if (this.calm > this.patience && this.level > this.top) {

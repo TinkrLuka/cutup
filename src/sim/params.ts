@@ -98,8 +98,8 @@ export const SPECS: Record<PresetId, CarSpec> = {
   drift: {
     name: 'Drift',
     a: 1.4, b: 1.4, track: 1.6, cgHeight: 0.46,
-    wheelRadius: 0.33, wheelInertia: 1.2, engineInertia: 0.09, yawRadius: 1.24,
-    alphaFront: 0.14, alphaRear: 0.128, slipPeak: 0.13, loadSensitivity: 0.08,
+    wheelRadius: 0.33, wheelInertia: 1.2, engineInertia: 0.09, yawRadius: 1.16,
+    alphaFront: 0.125, alphaRear: 0.112, slipPeak: 0.13, loadSensitivity: 0.08,
     frontDrive: 0, diffLock: 0.8, centreLock: 0,
     redline: 8200, idle: 950, launchRpm: 4300,
     torque: [0.25, 0.35, 0.5, 0.68, 0.84, 0.95, 1, 1, 0.98, 0.92, 0.8],
@@ -119,7 +119,7 @@ export const DEFAULT_TUNE: Record<PresetId, Tune> = {
     power: 620, drag: 1, brakes: 1,
   },
   drift: {
-    grip: 1.2, rearGrip: 1.03, steerAmount: 1.06, steerSpeed: 1.15, straighten: 0.45, stability: 0.5,
+    grip: 1.2, rearGrip: 1.03, steerAmount: 1.06, steerSpeed: 1.45, straighten: 0.55, stability: 0.6,
     mass: 1290, softness: 1.25, slideGrip: 0.9, driftHelp: 1.3, counterSteer: 0.85, handbrake: 1,
     power: 440, drag: 1, brakes: 1,
   },

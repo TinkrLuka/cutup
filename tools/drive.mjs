@@ -81,10 +81,10 @@ if (mode === 'perf') {
     console.log(name, JSON.stringify(r), JSON.stringify(await state()));
   };
   await setSpeed(120); await autopilot(true, 150); await wait(1500);
-  await measure('traffic off', 18);
+  await measure('traffic off', 10);
   await page.evaluate(() => { window.cutup.settings.density = 1; window.cutup.traffic.density = 1; });
   await key.press('KeyT'); await wait(1500);
-  await measure('traffic on, 40 cars', 22);
+  await measure('traffic on, 40 cars', 10);
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');
 await browser.close();
