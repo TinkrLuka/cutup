@@ -22,7 +22,11 @@ Controller: left stick, triggers, A or RB handbrake, Y camera, X car, B reset, D
 
 ## Crashes
 
-Light touches use the normal driving model. Hits above about 17 mph closing speed hand the cars to a 3D physics engine (Rapier) in `src/sim/crash.ts`: they roll, pile up, and get handed back if they can still drive. `src/sim/sim.ts` adds up damage.
+Light touches use the normal driving model. Hits above about 17 mph closing speed hand the cars to a 3D physics engine (Rapier) in `src/sim/crash.ts`: they roll, pile up, and get handed back if they can still drive. The panel's "Forgiving crashes" slider (0 to 1, starts at 1) makes your car shove others aside and stay straight; with it on, only hits above about 47 mph closing speed (26 for trucks) take the wheel from you. At 0 it is raw physics.
+
+`tests/crash.test.ts` compares raw crashes with textbook formulas (momentum, energy, spin, braking, cornering) and checks the forgiving ones stay fair. `node tools/crashlab.ts grip 1` runs 656 crashes and prints the worst of each kind; the last number is the forgiveness.
+
+Gaps: lanes are 4.4 m and drivers leave at least about 2.2 m beside and 7 m behind each other (`SLOT` and `NOSE` in `src/sim/traffic.ts`), so the 1.9 m wide player car fits between. `src/sim/sim.ts` adds up damage.
 
 `src/damage/damage.ts` is the damage kit. It works on any three.js car model:
 
