@@ -12,6 +12,7 @@
     "drive": "node tools/drive.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "^0.188.0"
   },
   "devDependencies": {
