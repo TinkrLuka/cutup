@@ -131,6 +131,7 @@ async function boot(): Promise<void> {
     hud.setLive('car', SPECS[preset].name);
     hud.setLive('traffic', traffic.enabled ? `On, ${Math.round(settings.density * 100)}%` : 'Off');
     hud.setLive('sound', sound.muted ? 'Off' : 'On');
+    hud.setLive('map', route ? 'Tokyo night' : 'Highway');
     input.touch?.label('car', SPECS[preset].name); input.touch?.label('sound', sound.muted ? 'Sound off' : 'Sound on');
   };
   const act = (code: string): void => {
@@ -141,6 +142,7 @@ async function boot(): Promise<void> {
       case 'KeyP': panel.toggle(); break;
       case 'KeyM': sound.muted = !sound.muted; hud.toast(sound.muted ? 'Sound off' : 'Sound on'); break;
       case 'KeyH': hud.toggleHelp(); break;
+      case 'KeyN': localStorage.setItem('cutup.map', route ? 'highway' : 'tokyo'); location.search = ''; break;
       case 'BracketLeft': changeDensity(-0.1); break;
       case 'BracketRight': changeDensity(0.1); break;
     }

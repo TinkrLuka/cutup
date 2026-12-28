@@ -6,7 +6,7 @@ const TENTHS = Array.from({ length: 2000 }, (_, i) => (i / 10).toFixed(1));
 const HELP: [string, string, string][] = [
   ['W / Up', 'Gas', ''], ['S / Down', 'Brake, reverse', ''], ['A D / Left Right', 'Steer', ''], ['Space', 'Handbrake', ''],
   ['Q', 'Car', 'car'], ['T', 'Traffic', 'traffic'], ['[ ]', 'Less, more traffic', ''],
-  ['R', 'Reset and fix car', ''], ['P', 'Tuning sliders', ''], ['M', 'Sound', 'sound'], ['H', 'Hide this list', ''],
+  ['R', 'Reset and fix car', ''], ['P', 'Tuning sliders', ''], ['M', 'Sound', 'sound'], ['N', 'Map', 'map'], ['H', 'Hide this list', ''],
 ];
 const HIDE_KEY = 'cutup.keys.hidden';
 
