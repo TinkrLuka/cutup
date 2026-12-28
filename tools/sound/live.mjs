@@ -1,4 +1,4 @@
-// Hidden check that the sound player starts in a real browser, takes a bank and costs nothing on the game's own thread.
+// Hidden check that the sound starts in a real browser and costs nothing on the game's own thread.
 // Needs `npx vite build` first. Silent.
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
@@ -9,10 +9,7 @@ page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) log.pus
 await page.goto('http://127.0.0.1:5880/?test'); await page.waitForFunction(() => window.cutup, null, { timeout: 60000 });
 await page.keyboard.down('KeyW'); await page.waitForTimeout(1500);
 console.log(JSON.stringify(await page.evaluate(async () => {
-  const c = window.cutup, rate = 44100, data = new Float32Array(rate * 4), marks = []; let turn = 0;
-  for (let i = 0; i < data.length; i++) { const was = Math.floor(turn); turn += (900 + 7100 * i / data.length) / 60 / rate; if (Math.floor(turn) > was) marks.push(i); data[i] = 0.4 * Math.sin(turn * 4 * Math.PI); }
-  const cycles = Float64Array.from(marks), shot = [{ data: data.slice(0, 20000), rate }];
-  c.sound.use({ reels: [{ data, rate, cycles, gas: true }, { data, rate, cycles, gas: false }], loops: { road: { data, rate } }, shots: { crash: shot, pass: shot } });
+  const c = window.cutup;
   const gears = new Set(), seen = []; const end = performance.now() + 9000; let cost = 0, n = 0; const u = c.sound.update.bind(c.sound); c.sound.update = (...a) => { const t = performance.now(); u(...a); cost += performance.now() - t; n++; };
   while (performance.now() < end) { gears.add(c.car.gear); seen.push(c.car.boost); await new Promise((r) => setTimeout(r, 100)); }
   c.sound.play('hit', 0.8); c.sound.play('whoosh', 0.8, 1, 30, 2); await new Promise((r) => setTimeout(r, 500));

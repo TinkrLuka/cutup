@@ -80,6 +80,10 @@ export const GROUPS = {
     crowdTime: ['Patience when tailgated (s)', 1.2, 0.1, 10], crowdGap: ['Counts as tailgating (m)', 13, 1, 50], randomBrake: ['Distracted: random braking', 0.035, 0, 0.5], honkWait: ['Seconds between honks', 5, 0.2, 30],
     nearGap: ['Near miss within (m)', 1.15, 0.2, 3], nearSpeed: ['Near miss needs (m/s)', 9, 0, 40],
   },
+  'Sound of your car': {
+    sndExhaust: ['Exhaust', 1, 0, 2.5], sndDeep: ['Deeper (longer pipe)', 1, 0.6, 1.6], sndBright: ['Sharper', 1, 0.4, 2], sndRough: ['Uneven beat (brap)', 1, 0, 2.5], volPop: ['Exhaust pops', 1, 0, 2],
+    sndIntake: ['Air being sucked in', 1, 0, 3], sndTurbo: ['Turbo whistle', 1, 0, 4], sndBlow: ['Blow-off when you lift', 1, 0, 3], sndMech: ['Gear whine', 1, 0, 4], sndSpace: ['Echo from the street', 1, 0, 2.5],
+  },
   'Camera detail': {
     camSwingMax: ['Swing limit (rad)', 1.2, 0, 3], camTurn: ['Turn follow', 6.5, 0.5, 25], camTurnFast: ['Turn follow added at speed', 5, 0, 25], camTurnCrash: ['Turn follow in crashes', 2.2, 0, 15], camPush: ['Push and pull amount', 0.062, 0, 0.4], camPushHz: ['Push spring speed', 1.15, 0.2, 6], camPushDamp: ['Push spring calm', 0.72, 0.05, 0.99],
     camLean: ['Side lean', 0.012, 0, 0.08], camTilt: ['Side tilt', 0.0016, 0, 0.02], camLeanHz: ['Lean spring speed', 1.4, 0.2, 6], camLeanDamp: ['Lean spring calm', 0.8, 0.05, 0.99], camSpeedBack: ['Drops back at speed (m)', 0.35, 0, 4], camFovPush: ['View widens on gas', 3.2, 0, 20], camFovSpeed: ['View change speed', 5, 0.5, 20],
@@ -95,7 +99,7 @@ export const GROUPS = {
     smokeRise: ['Smoke rise', 0.9, 0, 5], smokeDrag: ['Smoke slows', 1.5, 0, 6], smokeEvery: ['Engine smoke gap (s)', 0.09, 0.03, 1], smokeAt: ['Engine smokes from damage', 0.55, 0, 1], smokeLife: ['Engine smoke time', 2.6, 0.3, 6],
   },
   'Sound mix': {
-    volHit: ['Crash volume', 1, 0, 2], volGlass: ['Glass volume', 1, 0, 2], volHorn: ['Horn volume', 1, 0, 2], volWhoosh: ['Passing whoosh volume', 1, 0, 2], volPop: ['Exhaust pop volume', 1, 0, 2], volSqueal: ['Tire squeal volume', 1, 0, 2], squealFrom: ['Squeal starts at slip', 0.82, 0.2, 3],
+    volHit: ['Crash volume', 1, 0, 2], volGlass: ['Glass volume', 1, 0, 2], volHorn: ['Horn volume', 1, 0, 2], volWhoosh: ['Passing whoosh volume', 1, 0, 2], volSqueal: ['Tire squeal volume', 1, 0, 2], squealFrom: ['Squeal starts at slip', 0.82, 0.2, 3],
   },
 } as const satisfies Record<string, Record<string, Def>>;
 
