@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Fn, attribute, cameraPosition, cubeTexture, dot, float, instancedBufferAttribute, max, mix, normalWorld, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
-import { carLight, grime, hazed, lampLight, map4, type N } from './night.ts';
+import { carLight, grime, hazed, lampLight, map4, night, type N } from './night.ts';
 
 // Everyday cars for the Tokyo map: made-up shapes in real sizes. A body is a skin over cross-sections along the
 // car; doors, windows, lamps and plates are drawn on it in side, rear and front view. The same pieces are used
@@ -243,7 +243,7 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     // straight highlight of the nearest lamps, so far cars still catch the light
     const coat: N = f.mul(0.9).add(mix(float(0.045), float(0.07), mask.g)).mul(gloss).mul(gutter).mul(float(1).sub(dirt));
     const brake: N = r.ride.w, on: N = mix(float(1), brake.mul(5).add(0.75), mask.b);
-    return hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(7), float(3.2), mask.b))));
+    return hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(7), float(3.2), mask.b)).mul(night.mirrored.mul(3).add(1))));
   })() as N;
   void vec4;
   return m;

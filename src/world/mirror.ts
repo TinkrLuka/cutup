@@ -54,7 +54,7 @@ export class Mirror {
       const w = Math.exp(-(i * i) / 6.5); all += w;
       // very bright points are held back a little so they smear instead of sparkle
       const c: N = (texture(this.target.texture, uv.add(vec2(0, step.mul(i)))) as N).level(level).rgb;
-      sum = sum.add(c.div(c.r.max(c.g).max(c.b).mul(0.02).add(1)).mul(w));
+      sum = sum.add(c.div(c.r.max(c.g).max(c.b).mul(0.0025).add(1)).mul(w));
     }
     const out: N = sum.div(all);
     return mix(out, out, 1);

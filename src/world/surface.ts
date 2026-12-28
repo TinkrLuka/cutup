@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, positionWorld, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
-import { carLight, carShadow, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
+import { carLight, carShadow, cover, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
 import type { Mirror } from './mirror.ts';
 
 /** 0 = dry, 1 = just rained */
@@ -34,7 +34,7 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     const patch: N = smoothstep(0.02, -0.02, out).mul(has), seam: N = smoothstep(0.045, 0.02, abs(out)).mul(has).mul(smoothstep(0.06, 0.02, wd));
     const newer: N = step(0.5, fract(id.mul(131)));
 
-    const crack: N = wide.x.mul(smoothstep(0.35, 0.6, far.y)).mul(float(1).sub(patch));
+    const crack: N = wide.x.mul(smoothstep(0.62, 0.85, far.y)).mul(float(1).sub(patch)).mul(0.8);
     // steel finger joints between bridge spans, and thin cold joints between lanes
     const span: N = abs(mod(s.add(11), 41).sub(20.5)), teeth: N = abs(mod(d, 0.12).sub(0.06)).sub(0.03).mul(1.6);
     const steel: N = cover(span, 0.17, ws), gap: N = cover(abs(span.sub(teeth.mul(smoothstep(0.05, 0.02, wd)))), 0.018, ws);
@@ -67,6 +67,7 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     const pool: N = smoothstep(0.7, 0.8, low.add(wet.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(0.05))).mul(float(1).sub(steel)).toVar();
     const damp: N = clamp(smoothstep(0.2, 0.75, low.add(wet.sub(0.7))).mul(0.75).add(0.2), 0, 1).mul(wet.mul(1.3).min(1)).toVar();
     base = base.mul(mix(float(1), float(0.56), max(damp, pool)));
+    base = mix(base, base.mul(vec3(0.92, 0.97, 1.04)), damp);
 
     const far1: N = positionWorld.sub(cameraPosition), dist: N = far1.length(), view: N = far1.div(dist);
     const flatN: N = normalize(attribute('normal', 'vec3')), grain: N = near.xy.sub(0.5).mul(2);
@@ -140,7 +141,7 @@ export function metal(): THREE.MeshBasicNodeMaterial {
 /** Things that shine by themselves. data: r g b, strength. */
 export function glow(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  m.colorNode = Fn(() => { const k: N = attribute('data', 'vec4'); return hazed(k.xyz.mul(k.w)); })() as N;
+  m.colorNode = Fn(() => { const k: N = attribute('data', 'vec4'); return hazed(k.xyz.mul(k.w).mul(night.mirrored.mul(9).add(1))); })() as N;
   return m;
 }
 void min; void sin;

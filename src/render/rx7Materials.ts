@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, lights, mix, output, positionWorld, smoothstep, vec3 } from 'three/tsl';
-import { coat, live } from './rx7Coat.ts';
+import { coat, live, street } from './rx7Coat.ts';
 
 // The look of the RX-7. Same surfaces and numbers as the model's own viewer
 // (~/Games/rx7-model/viewer/src/materials.ts), rebuilt for the game's WebGPU renderer.
@@ -16,7 +16,14 @@ export type Paint = THREE.MeshPhysicalNodeMaterial;
  * The orange, matched to spots measured on photos of the back of the real car: about 214,64,3 on the sunlit panel,
  * 195,54,2 lower down and 122,18,5 in shade. Red falls slowest, so shade turns deep and brown-red instead of neon.
  */
+const paintAtNight = (): Node => {
+  const c = output.rgb, ao = attribute<'float'>('_ao', 'float');
+  const grey = c.dot(vec3(0.5, 0.4, 0.1));
+  // under warm lamps the orange goes brownish and dull; the shine comes from the clear coat above it
+  return mix(c, vec3(grey), 0.1).mul(vec3(0.62, 0.86, 0.5)).mul(mix(float(0.06), float(1), smoothstep(0.1, 0.72, ao))).mul(mix(float(0.45), float(1), smoothstep(0.1, 0.9, positionWorld.y.sub(street.floor))));
+};
 const paintLook = (): Node => {
+  if (live.cube) return paintAtNight();
   const c = output.rgb, ao = attribute<'float'>('_ao', 'float');
   const lit = smoothstep(0.03, 0.62, c.r);
   const hue = mix(vec3(0.86, 0.72, 0.5), vec3(0.94, 0.94, 0.15), lit);

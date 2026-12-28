@@ -31,7 +31,7 @@ export class Tokyo {
   private on = new THREE.Vector3(); private up = new THREE.Vector3();
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
-  mirrorScale = 0.5;
+  mirrorScale = 0.7;
   cubeFaces = 1;
 
   constructor(route: Route, scene: THREE.Scene) {
@@ -46,7 +46,7 @@ export class Tokyo {
     // low cloud lit from below by the city: brown at the horizon, almost black above
     const y: N = normalWorldGeometry.y, x: N = normalWorldGeometry.x, z: N = normalWorldGeometry.z;
     const patchy: N = sin(x.mul(5).add(z.mul(3))).mul(sin(z.mul(7).sub(x.mul(2)).add(y.mul(9)))).mul(0.12).add(1);
-    scene.backgroundNode = mix(vec3(0.034, 0.025, 0.022), vec3(0.0055, 0.0062, 0.0105), smoothstep(-0.02, 0.42, y)).mul(patchy);
+    scene.backgroundNode = mix(vec3(0.062, 0.043, 0.034), vec3(0.012, 0.0115, 0.0165), smoothstep(-0.02, 0.5, y)).mul(patchy);
   }
   ready(): Promise<unknown> { return mapsReady(); }
 
@@ -200,6 +200,7 @@ export class Tokyo {
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
+    night.mirrored.value = 1;
     this.mirror.draw(renderer, scene, camera, this.on, this.up, [this.wetRoad], this.mirrorScale);
     const { faces } = this;
     if (faces.coordinateSystem !== renderer.coordinateSystem) { faces.coordinateSystem = renderer.coordinateSystem; faces.updateCoordinateSystem(); }
@@ -214,6 +215,7 @@ export class Tokyo {
       renderer.render(scene, faces.children[this.face] as THREE.PerspectiveCamera);
     }
     renderer.setRenderTarget(was);
+    night.mirrored.value = 0;
     hide.forEach((o, i) => { o.visible = shown[i]; });
     this.wetRoad.visible = true; this.plainRoad.visible = false;
     this.pipeline(renderer, scene, camera).render();

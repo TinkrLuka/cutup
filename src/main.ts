@@ -362,7 +362,7 @@ async function boot(): Promise<void> {
     if (model.glass) { model.glass.carry.set(car.vx, tumbling ? crash.vy[0] : 0, car.vz); model.glass.update(simDt); }
 
     if (tokyo) {
-      tokyo.frame(flat, view, x, z);
+      tokyo.frame(flat, view, x, z); street.floor.value = road.height(view.s);
       camera.position.applyMatrix4(flat.matrixWorld); camera.quaternion.premultiply(flat.quaternion); camera.updateMatrixWorld();
       tokyo.update(view, traffic, car.brake > 0.05 && car.gear > 0, clock);
       tokyo.render(renderer, scene, camera, notInPaint);

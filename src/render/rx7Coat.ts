@@ -16,6 +16,8 @@ export const street = {
   /** metres from the middle of the road, metres along it */
   at: uniform(new THREE.Vector2()),
   sky: uniform(1),
+  /** height of the road under the car */
+  floor: uniform(0),
   sun: uniform(new THREE.Vector3(0.45, 0.82, 0.34).normalize()),
 };
 /** On the night map the paint mirrors a small live picture of everything around the car instead. */
@@ -83,6 +85,6 @@ const seen = (env: THREE.Texture): N => Fn(() => {
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
 export function coat(env: THREE.Texture, under: N, strength: number, alpha: N, warm = false): N {
   const s: N = live.cube ? seenAtNight() : seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
-  const f: N = s.w.mul(0.96).add(0.043).mul(strength).mul(hollow);
+  const f: N = s.w.mul(0.96).add(live.cube ? 0.055 : 0.043).mul(strength).mul(hollow);
   return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? vec3(1.05, 0.9, 0.7) : vec3(1)).mul(f)), alpha);
 }

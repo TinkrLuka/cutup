@@ -18,6 +18,8 @@ export const night = {
   sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))) as N,
   count: uniform(1, 'int') as N,
   time: uniform(0) as N,
+  /** 1 while drawing what mirrors see: there lamps have their true strength, far beyond what a screen can show */
+  mirrored: uniform(0) as N,
   lamps: uniform(1) as N,
   heads: uniform(1) as N,
   /** which way the lamps lean: -1 they stand on the left */
@@ -82,7 +84,7 @@ export const carLight = (at: N, n: N): N => Fn(() => {
     const spread: N = exp(p.x.div(wide).pow(2).negate()).mul(0.75).add(exp(p.x.sub(f.mul(0.05)).div(f.mul(0.07).add(0.7)).pow(2).negate()).mul(0.65));
     const cut: N = smoothstep(0.1, -0.12, at.z.sub(0.62).add(f.mul(0.011)));
     const facing: N = clamp(n.z.mul(0.62).div(max(f, 1).mul(0.1).add(1)).add(n.x.negate().max(0)).add(abs(n.y).mul(0.12)), 0, 1);
-    sum.addAssign(vec3(1, 0.95, 0.86).mul(spread.mul(cut).mul(facing).mul(smoothstep(0.2, 4.5, f)).mul(float(5.2).div(f.max(0).mul(0.09).add(1).pow(2))).mul(z.w).mul(night.heads)));
+    sum.addAssign(vec3(1, 0.95, 0.86).mul(spread.mul(cut).mul(facing).mul(smoothstep(0.2, 4.5, f)).mul(float(9).div(f.max(0).mul(0.09).add(1).pow(2))).mul(z.w).mul(night.heads)));
     // red spill behind
     const b: N = p.y.negate().sub(z.x);
     const red: N = float(1).div(b.max(0).pow(2).add(p.x.pow(2).mul(0.8)).mul(0.55).add(0.9)).mul(smoothstep(-0.3, 0.7, b)).mul(c.w.mul(1.0).add(0.16));
@@ -92,11 +94,11 @@ export const carLight = (at: N, n: N): N => Fn(() => {
 })();
 
 /** Damp air between you and things: far lights glow into it. */
-export const HAZE = vec3(0.017, 0.0165, 0.021) as N;
+export const HAZE = vec3(0.03, 0.0235, 0.0225) as N;
 export const hazed = (col: N): N => {
   const far: N = length(positionWorld.sub(cameraPosition));
   const low: N = smoothstep(90, 0, positionWorld.y);
-  return mix(HAZE.mul(low.mul(1.5).add(0.6)), col, exp(far.mul(-0.00135)));
+  return mix(HAZE.mul(low.mul(1.5).add(0.6)), col, exp(far.mul(-0.0017)));
 };
 
 /** Place on the road of each corner: along, across, height above the road surface. */

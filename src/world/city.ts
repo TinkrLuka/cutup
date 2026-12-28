@@ -165,7 +165,7 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const a: N = map4(grime.concrete, vec2(uv.x, uv.y.negate()).div(6).add(seed)).toVar(), b: N = map4(grime.wear, uv.div(19).add(seed.mul(7))).toVar();
 
     // light on the wall: street glow from below, sky glow from above, and the lamps of the raised road
-    const glowUp: N = exp(positionWorld.y.max(0).mul(-0.075)).mul(0.17).add(0.006);
+    const glowUp: N = exp(positionWorld.y.max(0).mul(-0.06)).mul(0.24).add(0.012);
     const side3: N = vec3(nor.x, nor.z, nor.y); void side3;
     const toRoad: N = vec3(0, at.y.greaterThan(0).select(float(-0.96), float(0.96)), 0.28);
     const lamps: N = lampLight(at, normalize(toRoad)).mul(smoothstep(-9e3, -8e3, at.x)).mul(float(1).sub(roof).mul(abs(nor.y).oneMinus().mul(0.85).add(0.15)));
@@ -174,6 +174,12 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const tiles: N = max(cover(abs(mod(uv.x, 0.24).sub(0.12)), 0.006, wu), cover(abs(mod(uv.y, 0.07).sub(0.035)), 0.004, wv)).mul(smoothstep(0.05, 0.01, wv));
     let wall: N = tint.mul(a.x.mul(0.35).add(b.y.mul(0.3)).add(0.55)).mul(float(1).sub(smoothstep(0.3, 0.95, a.y.mul(0.6).add(b.z.mul(0.5))).mul(0.55)));
     wall = wall.mul(float(1).sub(tiles.mul(kind.greaterThan(1.5).select(float(0.35), float(0)))));
+
+    // roof machines: grilles, seams and a round fan
+    const box: N = step(6.5, kind).mul(step(kind, 7.5)), slat: N = smoothstep(0.3, 0.7, abs(fract(uv.y.mul(16)).sub(0.5)).mul(2));
+    const slats: N = mix(slat, float(0.5), smoothstep(0.02, 0.06, wv));
+    wall = mix(wall, vec3(0.2, 0.205, 0.2).mul(slats.mul(0.75).add(0.2)).mul(b.y.mul(0.6).add(0.4)), box);
+    wall = wall.mul(mix(float(1), float(0.62), step(7.5, kind).mul(step(kind, 8.5))));
 
     // window grid
     const cw: N = kind.lessThan(0.5).select(float(5.6), kind.lessThan(1.5).select(float(1.5).add(fract(seed.mul(31)).mul(1.6)), kind.lessThan(2.5).select(float(3.2), float(1.7))));
@@ -208,7 +214,7 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const fold: N = sin(x.mul(46).add(id.mul(20))).mul(0.12).add(0.8).mul(mix(float(0.55), float(1), smoothstep(0, 2.2, y)));
     const cloth: N = mix(vec3(0.5, 0.42, 0.33), vec3(0.42, 0.44, 0.4), id2).mul(fold);
     const far: N = smoothstep(0.35, 1.2, wu); // a window only a pixel or two wide: use its average
-    const inner: N = mix(mix(room, cloth, drawn), vec3(0.42, 0.4, 0.36), far).mul(warm).mul(id3.mul(1.1).add(0.55)).mul(1.15);
+    const inner: N = mix(mix(room, cloth.mul(0.7), drawn), vec3(0.36, 0.34, 0.3), far).mul(warm).mul(id3.mul(id3).mul(1.5).add(0.22)).mul(1.1);
     // dark glass mirrors the orange city glow
     const refl: N = mix(vec3(0.012, 0.014, 0.02), vec3(0.05, 0.036, 0.026), smoothstep(0.35, -0.2, eye.y.negate())).mul(float(1).sub(rz).pow(3).mul(1.6).add(0.35)).mul(id2.mul(0.7).add(0.6));
     const pane: N = mix(refl, inner, on.mul(0.94)).add(refl.mul(0.4)).mul(float(1).sub(frame.mul(0.88)));
