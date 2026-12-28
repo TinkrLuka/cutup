@@ -119,7 +119,7 @@ export const DEFAULT_TUNE: Record<PresetId, Tune> = {
     power: 620, drag: 1, brakes: 1,
   },
   drift: {
-    grip: 1.2, rearGrip: 1.03, steerAmount: 1.1, steerSpeed: 1.2, straighten: 0.45, stability: 0.5,
+    grip: 1.2, rearGrip: 1.03, steerAmount: 1.06, steerSpeed: 1.15, straighten: 0.45, stability: 0.5,
     mass: 1290, softness: 1.25, slideGrip: 0.9, driftHelp: 1.3, counterSteer: 0.85, handbrake: 1,
     power: 440, drag: 1, brakes: 1,
   },

@@ -94,7 +94,7 @@ test('collisions: a side rub slows a little, a square rear hit spins and slows a
     return { lost: mph - car.speed * MPH, turned: turned * 57.3, faults: car.faults };
   };
   const coast = go(12, 0, 90).lost;
-  const rub = go(laneCentre(3), 0.06, 90);
+  const rub = go(laneCentre(3), 0.14, 90);
   const square = go(0.9, 0, 130);
   t.diagnostic(`rub: -${(rub.lost - coast).toFixed(0)} mph, turned ${rub.turned.toFixed(0)} deg; hit at 130: -${square.lost.toFixed(0)} mph, turned ${square.turned.toFixed(0)} deg`);
   assert.ok(rub.lost - coast < 20 && rub.turned < 15);

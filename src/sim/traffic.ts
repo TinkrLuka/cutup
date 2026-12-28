@@ -358,12 +358,12 @@ export class Traffic {
     const slipX = -h.nz;
     const slipZ = h.nx;
     const slip = rvx * slipX + rvz * slipZ;
-    const jt = -Math.sign(slip) * Math.min(0.22 * j + 60, Math.abs(slip) * car.tune.mass * 0.2);
+    const jt = -Math.sign(slip) * Math.min(0.3 * j + 1400, Math.abs(slip) * car.tune.mass * 0.2);
     const jx = -h.nx * j + slipX * jt;
     const jz = -h.nz * j + slipZ * jt;
     car.impulse(h.px, h.pz, jx, jz, turn);
     // A hard, nearly square hit would only stop the car; make it step sideways too.
-    if (hard > 0) car.yawRate += (arm >= 0 ? 1 : -1) * hard * 2.6;
+    if (hard > 0) car.yawRate += (arm >= 0 ? -1 : 1) * hard * 2.6;
     car.refresh();
     this.speed[i] = Math.max(0, this.speed[i] - (jx * fx + jz * fz) / mass);
     this.vd[i] = -(jx * rx + jz * rz) / mass;

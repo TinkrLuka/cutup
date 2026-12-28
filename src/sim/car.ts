@@ -274,6 +274,7 @@ export class Car {
     const cs = Math.cos(pose.steer);
     const sn = Math.sin(pose.steer);
     const half = spec.track / 2;
+    const loose = this.dazed > 0 ? 0.55 : 1; // knocked cars really spin
     let sumX = 0;
     let sumY = 0;
 
@@ -296,7 +297,7 @@ export class Car {
         const wt = front ? -cl * sn + ct * cs : ct;
         const Fz = load[i];
         const vref = Math.max(Math.abs(wl), 3);
-        const mu = tune.grip * (front ? 1 : tune.rearGrip)
+        const mu = tune.grip * (front ? 1 : tune.rearGrip * loose)
           * (1 - spec.loadSensitivity * clamp(Fz / nominal - 1, -1, 1.5));
         const peak = mu * Fz;
         const ap = front ? spec.alphaFront : spec.alphaRear;
@@ -554,11 +555,17 @@ export class Car {
     const cvz = this.vz + this.yawRate * rx;
     const into = (cvx * nx + cvz * nz) * side;
     this.scrape = clamp(this.speed / 40, 0.15, 1);
+    // Rubbing along costs speed, and the wall turns the nose back down the road.
+    const rub = Math.max(0, 1 - (5 * STEP) / Math.max(this.speed, 5));
+    this.vx *= rub;
+    this.vz *= rub;
+    const off = wrap(this.pt.psi - pose.yaw);
+    if (this.dazed <= 0) this.yawRate += clamp(off * 4 - this.yawRate * 2.5, -5, 5) * STEP * 2.5;
     if (into <= 0) return;
     const arm = rx * nz - rz * nx;
     const e = into > 3 ? 0.22 : 0.05;
     const hard = smooth(into, 7, 15);
-    const turn = 0.45 + 0.55 * hard;
+    const turn = 0.3 + 0.25 * hard;
     const j = ((1 + e) * into) / (1 / tune.mass + (arm * arm * turn) / inertia);
     const tx = Math.sin(this.pt.psi);
     const tz = -Math.cos(this.pt.psi);

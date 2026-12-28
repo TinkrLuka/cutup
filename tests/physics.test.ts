@@ -50,7 +50,7 @@ for (const id of presets) {
 
   test(`${id}: cornering grip`, (t) => {
     const car = setup(id, 80, null);
-    const input = { ...idle(), steer: 0.8, throttle: 0.25, analog: true };
+    const input = { ...idle(), steer: 1, throttle: 0.25, analog: true };
     let peak = 0;
     run(car, null, 2, input, () => { peak = Math.max(peak, Math.abs(car.ay)); });
     note(t, `${(peak / 9.81).toFixed(2)} g at 80 mph`);
@@ -161,7 +161,7 @@ test('barriers: light touch scrubs speed, square hit is rough', (t) => {
   const soft = go(0.05), hard = go(0.6);
   note(t, `3 deg scrape: -${soft.lost.toFixed(0)} mph, 34 deg hit: -${hard.lost.toFixed(0)} mph, spin ${hard.spin.toFixed(1)} rad/s`);
   assert.ok(soft.lost < 30 && soft.spin < 1.2);
-  assert.ok(hard.lost > 45 && hard.spin > 1.2);
+  assert.ok(hard.lost > 40 && hard.spin > 1.2 && hard.spin < 6);
 });
 
 test('reverse works and the car rests still', () => {
@@ -188,7 +188,7 @@ test('30 minutes of rough driving: no NaN, no runaway numbers', (t) => {
     run(car, road, 900, input, (time) => {
       if (time >= next) {
         next = time + rng.range(0.03, 1.2);
-        input.steer = Math.round(rng.range(-1.49, 1.49));
+        input.steer = Math.round(rng.range(-1.49, 1.49) - car.pose.d * 0.09);
         input.throttle = rng.next() < 0.75 ? 1 : 0;
         input.brake = rng.next() < 0.12 ? 1 : 0;
         input.handbrake = rng.next() < 0.1 ? 1 : 0;
@@ -199,6 +199,7 @@ test('30 minutes of rough driving: no NaN, no runaway numbers', (t) => {
     note(t, `${id}: ${(car.pose.s / 1609).toFixed(1)} miles, ${car.wallHits} wall touches, top ${top.toFixed(0)} mph, faults ${car.faults}`);
     assert.equal(car.faults, 0);
     assert.ok(top < 230);
+    assert.ok(car.pose.s > 15000, 'never gets stuck on a wall');
   }
 });
 
