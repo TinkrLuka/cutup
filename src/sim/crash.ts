@@ -323,7 +323,7 @@ export class CrashWorld {
     const spin = (s.mass * (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4)) / 12 / TWIST;
     const on = Math.min(1, speed / 8);
     // angle from nose to travel; past sideways, going backwards is just as straight
-    const out = Math.atan2(this.vx[i] * -bz + this.vz[i] * bx, -(this.vx[i] * bx + this.vz[i] * bz));
+    const out = Math.atan2(this.vx[i] * bz - this.vz[i] * bx, -(this.vx[i] * bx + this.vz[i] * bz));
     const slip = Math.abs(out) < 1.9 ? out : 0;
     const want = Math.max(-12, Math.min(12, slip * 7 + w.y * 5)) * on * much;
     this.f.y -= spin * want;
