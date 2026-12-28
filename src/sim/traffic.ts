@@ -588,8 +588,9 @@ export class Traffic {
       if (!body) this.crashes++;
       this.wake(i, road);
       // and the car that was hit goes a little sideways, out of the way
-      const aside = into > 4.5 ? (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * into * 0.22 * easy : 0;
-      crash.push(slot, h.px, 0.5, h.pz, -jx + rx * aside, -jz + rz * aside);
+      const aside = into > 4.5 && !truck ? (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * into * 0.22 * easy : 0;
+      crash.push(slot, h.px, 0.5, h.pz, -jx, -jz);
+      if (aside) crash.push(slot, tx, 0.5, tz, rx * aside, rz * aside);
     } else {
       this.speed[i] = Math.max(0, this.speed[i] - (jx * fx + jz * fz) / mass);
       this.dodge[i] = side * 0.4;

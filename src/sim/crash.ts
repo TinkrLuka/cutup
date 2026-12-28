@@ -65,7 +65,7 @@ export class CrashWorld {
   readonly scrapes: Scrape[] = [];
   scrapeCount = 0;
   count = 0;
-  /** 0 = raw physics, 1 = the player's car is helped to stay straight and on its wheels */
+  /** 0 = raw physics, 1 = cars are helped to stay straight and on their wheels, yours most */
   forgive = 0;
 
   private world: RAPIER.World;
@@ -311,24 +311,24 @@ export class CrashWorld {
       twist += oz * this.f.x - ox * this.f.z;
     }
     this.f.x = this.f.z = 0; this.f.y = twist * (1 / TWIST - 1);
-    if (i === 0 && this.forgive > 0) this.help(s, bx, by, bz, w);
+    if (this.forgive > 0) this.help(i, this.forgive * (i ? 0.5 : 1), s, bx, by, bz, w);
     body.addTorque(this.f, false);
   }
 
-  /** Playable crashes: turn the player's car towards where it is going, and lean it back onto its wheels. */
-  private help(s: Shape, bx: number, by: number, bz: number, w: V): void {
-    const speed = Math.hypot(this.vx[0], this.vz[0]);
+  /** Playable crashes: turn a car towards where it is going, and lean it back onto its wheels. */
+  private help(i: number, much: number, s: Shape, bx: number, by: number, bz: number, w: V): void {
+    const speed = Math.hypot(this.vx[i], this.vz[i]);
     const spin = (s.mass * (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4)) / 12 / TWIST;
     const on = Math.min(1, speed / 8);
     // angle from nose to travel; past sideways, going backwards is just as straight
-    const out = Math.atan2(this.vx[0] * -bz + this.vz[0] * bx, -(this.vx[0] * bx + this.vz[0] * bz));
+    const out = Math.atan2(this.vx[i] * -bz + this.vz[i] * bx, -(this.vx[i] * bx + this.vz[i] * bz));
     const slip = Math.abs(out) < 1.9 ? out : 0;
-    const want = Math.max(-8, Math.min(8, slip * 6 + w.y * 4)) * on * this.forgive;
+    const want = Math.max(-8, Math.min(8, slip * 6 + w.y * 4)) * on * much;
     this.f.y -= spin * want;
     // roll only: the spin around the car's own length
     const roll = w.x * bx + w.y * by + w.z * bz;
     const tilt = this.lean;
-    const lift = Math.max(-14, Math.min(14, -tilt * 16 - roll * 5)) * this.forgive * ((s.mass * (s.halfWid ** 2 * 4 + s.height ** 2)) / 11 / ROLL);
+    const lift = Math.max(-14, Math.min(14, -tilt * 16 - roll * 5)) * much * ((s.mass * (s.halfWid ** 2 * 4 + s.height ** 2)) / 11 / ROLL);
     this.f.x += bx * lift; this.f.y += by * lift; this.f.z += bz * lift;
   }
 
