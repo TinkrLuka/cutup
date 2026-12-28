@@ -33,6 +33,7 @@ const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0)); // le
 
 async function boot(): Promise<void> {
   document.body.classList.toggle('phone', PHONE);
+  document.body.classList.toggle('framed', self !== top); // the page around it puts a button in the bottom right corner
   progress('Starting the crash physics', 0.03);
   await breathe();
   const settings = new Settings();

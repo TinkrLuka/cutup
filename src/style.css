@@ -67,6 +67,7 @@ body.phone #toast { top: 26%; font-size: 17px; width: 90%; text-align: center; }
 #t-base.on { opacity: 1; }
 #t-knob { position: absolute; left: 50px; top: 0; width: 52px; height: 52px; border-radius: 50%; background: rgb(255 255 255 / .82); }
 #t-pedals { position: fixed; right: calc(env(safe-area-inset-right) + 14px); bottom: calc(env(safe-area-inset-bottom) + 18px); display: grid; grid-template: 'hand hand' 54px 'brake gas' 128px / 92px 104px; gap: 10px; touch-action: none; }
+body.framed #t-pedals { bottom: calc(env(safe-area-inset-bottom) + 66px); }
 #t-pedals div { display: grid; place-items: center; border-radius: 10px; background: rgb(20 22 25 / .42); font-size: 15px; font-weight: 600; }
 #t-pedals .on { background: rgb(255 255 255 / .86); color: #1b1e22; }
 #t-hand { grid-area: hand; } #t-brake { grid-area: brake; } #t-gas { grid-area: gas; }
