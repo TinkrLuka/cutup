@@ -37,7 +37,7 @@ export const GROUPS = {
   'Skids': {
     skidFrom: ['Marks start at slip', 1.05, 0.2, 3], skidDark: ['Mark strength', 0.4, 0, 2], skidMax: ['Darkest mark', 0.6, 0, 1], skidWide: ['Mark width', 0.11, 0.03, 0.5],
     tireSmoke: ['Tire smoke', 0.6, 0, 3], tireSmokeFrom: ['Tire smoke starts at slip', 1.7, 0.5, 5], tireSmokeSize: ['Tire smoke size', 0.55, 0.1, 2.5], tireSmokeLife: ['Tire smoke time', 1.1, 0.2, 4],
-    afterSlide: ['Slide after a crash', 0.5, 0, 1], afterTime: ['Slide after a crash, time', 1.1, 0, 4], loseControl: ['Drivers who panic and skid', 0.12, 0, 1], panicSpin: ['Panic skid twist', 1.5, 0, 6], panicFrom: ['Panic skid needs (m/s)', 18, 0, 45],
+    afterSlide: ['Slide after a crash', 0.5, 0, 1], afterTime: ['Slide after a crash, time', 1.1, 0, 4], loseControl: ['Drivers who panic and skid', 0.12, 0, 1], panicSpin: ['Panic skid twist', 4, 0, 6], panicFrom: ['Panic skid needs (m/s)', 18, 0, 45],
     fishtail: ['Fishtail in hard braking', 0.09, 0, 0.5], fishtailSpeed: ['Fishtail speed', 7, 1, 20],
   },
   'Flips': {
