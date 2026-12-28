@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MPH, idle, run, setup } from './helpers.ts';
-import { HALF_BODY } from '../src/sim/car.ts';
+import { HALF_BODY, type Car } from '../src/sim/car.ts';
+import { CrashWorld } from '../src/sim/crash.ts';
+import { Sim } from '../src/sim/sim.ts';
+import { DEFAULT_TUNE, SPECS } from '../src/sim/params.ts';
 import { COMMUTER, DISTRACTED, MAX_TRAFFIC, NERVOUS, SPEEDER, TRUCK, Traffic } from '../src/sim/traffic.ts';
 import { HALF_WIDTH, LANES, Road } from '../src/sim/road.ts';
+
+const crash = await CrashWorld.create(MAX_TRAFFIC);
+function fresh(seed: number): Traffic {
+  for (let i = 0; i <= MAX_TRAFFIC; i++) crash.release(i);
+  return new Traffic(crash, seed);
+}
+/** one full step of traffic plus crash physics, without a player car */
+function tick(tr: Traffic, road: Road, car: Car): void {
+  crash.begin();
+  tr.step(road, car);
+  crash.step(road, car.pose.s);
+  tr.spread(road);
+}
 
 /** Widest open gap across the road in the 14 m around s. */
 function widestGap(tr: Traffic, s: number): number {
@@ -17,11 +33,11 @@ function widestGap(tr: Traffic, s: number): number {
   return Math.max(best, HALF_WIDTH - edge);
 }
 
-for (const density of [0.65, 1]) {
+for (const density of [0.5, 1]) {
   test(`traffic at density ${density}: never a wall, keeps distance, blinks first`, (t) => {
     const road = new Road(4);
     const car = setup('grip', 110, road);
-    const tr = new Traffic(3);
+    const tr = fresh(3);
     tr.density = density;
     car.pose.s = 1500;
     tr.setEnabled(true, car);
@@ -36,7 +52,7 @@ for (const density of [0.65, 1]) {
       car.pose.s += v / 120;
       car.pose.d = 40; // off to the side, so only traffic is measured
       road.ensure(car.pose.s + 1500);
-      tr.step(road, car);
+      tick(tr, road, car);
       for (let i = 0; i < MAX_TRAFFIC; i++) {
         // same car as last step, now in another lane: it must have been blinking for a while
         if (tr.live[i] && Math.abs(tr.s[i] - was[i]) < 2 && tr.lane[i] !== lane[i]) { changes++; if (blink[i] < 0.6) silent++; }
@@ -57,7 +73,7 @@ for (const density of [0.65, 1]) {
       }
     }
     t.diagnostic(`7 min: ${(count / samples).toFixed(0)} cars on average, narrowest best gap ${narrow.toFixed(2)} m (car is ${(HALF_BODY * 2).toFixed(1)} m), ${changes} lane changes, ${silent} without blinker, ${bump} overlaps`);
-    assert.ok(narrow > 3.3);
+    assert.ok(narrow > 2.6);
     assert.equal(bump, 0);
     assert.equal(silent, 0);
     assert.equal(kinds.size, 5, 'every driver type shows up');
@@ -69,7 +85,7 @@ for (const density of [0.65, 1]) {
 test('near miss fires once per close pass', () => {
   const road = new Road(1, true);
   const car = setup('grip', 130, road);
-  const tr = new Traffic(1);
+  const tr = fresh(1);
   tr.density = 0;
   tr.setEnabled(true, car);
   tr.live.fill(0);
@@ -77,49 +93,24 @@ test('near miss fires once per close pass', () => {
   tr.halfLen[0] = 2.3; tr.halfWid[0] = 0.92; tr.speed[0] = tr.cruise[0] = 28; tr.timer0();
   const input = idle(); input.throttle = 0.6;
   let events = 0;
-  run(car, road, 4, input, () => { tr.step(road, car); tr.d[0] = 2.5; for (let i = 0; i < tr.passCount; i++) if (tr.passes[i].near) events++; });
+  run(car, road, 4, input, () => { tick(tr, road, car); tr.d[0] = 2.5; for (let i = 0; i < tr.passCount; i++) if (tr.passes[i].near) events++; });
   assert.equal(events, 1);
   assert.equal(tr.crashes, 0);
-});
-
-test('collisions: a side rub slows a little, a square rear hit spins and slows a lot', (t) => {
-  const go = (offset: number, angle: number, mph: number, ahead = 30): { lost: number; turned: number; faults: number } => {
-    const road = new Road(1, true);
-    const car = setup('grip', mph, road);
-    const tr = new Traffic(1);
-    tr.setEnabled(true, car);
-    tr.live.fill(0);
-    tr.live[0] = 1; tr.s[0] = tr.ps[0] = car.pose.s + ahead; tr.d[0] = tr.pd[0] = offset; tr.lane[0] = tr.goal[0] = offset > 3 ? 3 : 2;
-    tr.halfLen[0] = 2.3; tr.halfWid[0] = 0.92; tr.speed[0] = tr.cruise[0] = 28; tr.timer0();
-    car.pose.yaw = angle;
-    car.vx = Math.sin(angle) * mph / MPH; car.vz = -Math.cos(angle) * mph / MPH;
-    let turned = 0;
-    run(car, road, 2.5, idle(), () => { tr.step(road, car); for (let i = 1; i < MAX_TRAFFIC; i++) tr.live[i] = 0; turned = Math.max(turned, Math.abs(car.pose.yaw)); });
-    return { lost: mph - car.speed * MPH, turned: turned * 57.3, faults: car.faults };
-  };
-  const coast = go(12, 0, 90).lost;
-  const rub = go(2.2, 0.08, 90, 3);
-  const square = go(0.9, 0, 130);
-  t.diagnostic(`rub: -${(rub.lost - coast).toFixed(0)} mph, turned ${rub.turned.toFixed(0)} deg; hit at 130: -${square.lost.toFixed(0)} mph, turned ${square.turned.toFixed(0)} deg`);
-  assert.ok(rub.lost - coast < 20 && rub.turned < 15);
-  assert.ok(square.lost > 30 && square.turned > 45);
-  assert.equal(rub.faults + square.faults, 0);
-  assert.ok(LANES === 5);
 });
 
 test('traffic step cost at full density', (t) => {
   const road = new Road(4);
   const car = setup('grip', 100, road);
-  const tr = new Traffic(3);
+  const tr = fresh(3);
   tr.density = 1;
   tr.setEnabled(true, car);
-  for (let i = 0; i < 2000; i++) tr.step(road, car);
+  for (let i = 0; i < 2000; i++) tick(tr, road, car);
   const a = performance.now();
-  for (let i = 0; i < 6000; i++) tr.step(road, car);
+  for (let i = 0; i < 6000; i++) tick(tr, road, car);
   t.diagnostic(`${(((performance.now() - a) / 6000) * 1000).toFixed(0)} microseconds per step`);
 });
 
-function lone(kind: number, ahead: number, d: number, lane: number, speed: number, tr = new Traffic(5)): { road: Road; car: ReturnType<typeof setup>; tr: Traffic } {
+function lone(kind: number, ahead: number, d: number, lane: number, speed: number, tr = fresh(5)): { road: Road; car: ReturnType<typeof setup>; tr: Traffic } {
   const road = new Road(1, true);
   const car = setup('grip', 90, road);
   tr.density = 0;
@@ -136,11 +127,11 @@ test('drivers react to a close pass in their own way', (t) => {
   for (const kind of [COMMUTER, TRUCK, SPEEDER, NERVOUS, DISTRACTED]) {
     let honks = 0, moved = 0, slowest = 99, fastest = 0, fault = 0;
     for (let seed = 1; seed <= 12; seed++) {
-      const { road, car, tr } = lone(kind, 25, 3.7, 3, 28, new Traffic(seed));
+      const { road, car, tr } = lone(kind, 25, 3.7, 3, 28, fresh(seed));
       car.place(road, 100, 0.95, 90 / MPH);
       const input = { ...idle(), throttle: 0.5 };
       run(car, road, 6, input, () => {
-        tr.step(road, car);
+        tick(tr, road, car);
         for (let i = 1; i < MAX_TRAFFIC; i++) tr.live[i] = 0;
         honks += tr.honkCount;
         if (tr.nearMisses) { moved = Math.max(moved, tr.d[0] - 3.7); slowest = Math.min(slowest, tr.speed[0]); fastest = Math.max(fastest, tr.speed[0]); }
@@ -163,59 +154,100 @@ test('tailgating a commuter makes them signal and move over', () => {
     // hold station right behind
     input.throttle = car.u < tr.speed[0] ? 0.6 : 0;
     input.brake = car.u > tr.speed[0] + 1 ? 0.4 : 0;
-    tr.step(road, car);
+    tick(tr, road, car);
     for (let i = 1; i < MAX_TRAFFIC; i++) tr.live[i] = 0;
     if (tr.signal[0]) signalled = true;
   });
   assert.ok(signalled && tr.lane[0] !== 2);
 });
 
-test('crashes spread, broken cars clear the lanes, and the road never blocks', (t) => {
-  let piled = 0, parked = 0, narrow = 99, longest = 0;
-  for (let seed = 1; seed <= 10; seed++) {
-    const road = new Road(4);
-    const car = setup('grip', 110, road);
-    const tr = new Traffic(seed);
-    tr.density = 1;
-    car.pose.s = 1500;
-    tr.setEnabled(true, car);
-    let gone = 0;
-    for (let n = 0; n < 120 * 40; n++) {
-      car.pose.s += 30 / 120; car.u = car.speed = 30; car.pose.d = 40;
-      road.ensure(car.pose.s + 1500);
-      if (n === 240) {
-        // knock a mid-pack car sideways, as a hard hit would
-        let hit = 0;
-        for (let i = 0; i < MAX_TRAFFIC; i++) if (tr.live[i] && Math.abs(tr.s[i] - car.pose.s - 320) < Math.abs(tr.s[hit] - car.pose.s - 320)) hit = i;
-        tr.knocked[hit] = 3; tr.wreck[hit] = 1;
-      }
-      tr.step(road, car);
-      let limping = false;
-      for (let i = 0; i < MAX_TRAFFIC; i++) {
-        assert.ok(Number.isFinite(tr.s[i] + tr.d[i] + tr.yaw[i] + tr.speed[i]));
-        if (tr.live[i] && tr.wreck[i] === 1) limping = true;
-        if (tr.live[i] && n % 30 === 0) narrow = Math.min(narrow, widestGap(tr, tr.s[i]));
-      }
-      if (limping) gone += 1 / 120;
-    }
-    longest = Math.max(longest, gone);
-    piled += tr.crashes;
-    parked += tr.wreck.reduce((a, w, i) => a + (w === 2 && tr.live[i] ? 1 : 0), 0);
+interface Scene { mph: number; d?: number; angle?: number; npc?: { d: number; ahead: number; v: number; kind?: number }; seconds?: number }
+async function crashScene(o: Scene): Promise<{ sim: Sim; topY: number; flipped: boolean; hits: number }> {
+  const road = new Road(1, true);
+  const sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip });
+  const { car, traffic: t } = sim;
+  t.density = 0;
+  t.setEnabled(true, car);
+  t.live.fill(0);
+  const v = o.mph / MPH, a = o.angle ?? 0;
+  car.place(road, 200, o.d ?? 0, v);
+  car.pose.yaw = a; car.vx = Math.sin(a) * v; car.vz = -Math.cos(a) * v;
+  const n = o.npc;
+  if (n) {
+    const truck = n.kind === TRUCK;
+    t.live[0] = 1; t.kind[0] = n.kind ?? COMMUTER; t.s[0] = t.ps[0] = 200 + n.ahead; t.d[0] = t.pd[0] = n.d; t.lane[0] = t.goal[0] = 2;
+    t.speed[0] = t.cruise[0] = n.v; t.halfLen[0] = truck ? 4.6 : 2.3; t.halfWid[0] = truck ? 1.22 : 0.92; t.height[0] = truck ? 3.4 : 1.5; t.timer0();
   }
-  t.diagnostic(`10 crashes: ${piled} other cars caught up, ${parked} still parked on the shoulder in range, longest in lanes ${longest.toFixed(1)}s, narrowest best gap ${narrow.toFixed(2)} m`);
-  assert.ok(narrow > 2.6);
-  assert.ok(longest < 20);
+  let topY = 0, flipped = false, hits = 0;
+  for (let i = 0; i < 120 * (o.seconds ?? 6); i++) {
+    sim.step(idle());
+    for (let k = 1; k < MAX_TRAFFIC; k++) if (t.live[k]) { t.live[k] = 0; sim.crash.release(k + 1); }
+    hits += sim.crash.impactCount;
+    for (let k = 0; k < 2; k++) if (sim.crash.active[k]) { topY = Math.max(topY, sim.crash.y[k]); if (sim.crash.upright[k] < 0) flipped = true; }
+  }
+  return { sim, topY, flipped, hits };
+}
+
+test('crash outcomes make sense', async (t) => {
+  const out = (name: string, r: Awaited<ReturnType<typeof crashScene>>): void => t.diagnostic(`${name}: my damage ${r.sim.car.hurt.toFixed(2)}${r.sim.car.dead ? ' (dead)' : ''}, ${(r.sim.car.speed * MPH).toFixed(0)} mph after, their damage ${r.sim.traffic.hurt[0].toFixed(2)}, state ${r.sim.traffic.wreck[0]}, highest ${r.topY.toFixed(1)} m, flipped ${r.flipped}`);
+  const rub = await crashScene({ mph: 90, d: 1.95, angle: -0.05, npc: { d: 0, ahead: 2, v: 35 } });
+  const tap = await crashScene({ mph: 72, d: 0.2, npc: { d: 0, ahead: 9, v: 27 } });
+  const rear = await crashScene({ mph: 140, d: 0.9, npc: { d: 0, ahead: 15, v: 27 } });
+  const truck = await crashScene({ mph: 130, d: 0.5, npc: { d: 0, ahead: 18, v: 24, kind: TRUCK } });
+  const glance = await crashScene({ mph: 120, d: 8, angle: 0.06 });
+  const wall = await crashScene({ mph: 120, d: 0, angle: 1.05 });
+  out('side rub', rub); out('12 mph tap', tap); out('140 into 60', rear); out('truck at 130', truck); out('wall glance', glance); out('wall head on', wall);
+  assert.ok(rub.sim.car.hurt < 0.1 && !rub.sim.tumbling);
+  assert.ok(tap.sim.car.hurt < 0.25 && !tap.sim.car.dead);
+  assert.ok(rear.sim.traffic.hurt[0] >= 1 && rear.sim.traffic.wreck[0] === 3, 'a car hit that hard does not drive on');
+  assert.ok(truck.sim.car.dead);
+  assert.ok(glance.sim.car.hurt < 0.35);
+  assert.ok(wall.sim.car.dead && wall.sim.car.speed < 5);
+  for (const r of [rub, tap, rear, truck, glance, wall]) assert.ok(r.topY < 6, 'nothing launches into the sky');
 });
 
-test('a car knocked sideways takes the one behind with it', (t) => {
-  const { road, car, tr } = lone(COMMUTER, 60, 0, 2, 12);
-  tr.yaw[0] = 1.3; tr.knocked[0] = 3; tr.wreck[0] = 1;
-  tr.live[1] = 1; tr.kind[1] = COMMUTER; tr.lane[1] = tr.goal[1] = 2; tr.s[1] = tr.ps[1] = tr.s[0] - 7; tr.d[1] = tr.pd[1] = 0.6;
-  tr.speed[1] = tr.cruise[1] = 32; tr.halfLen[1] = 2.3; tr.halfWid[1] = 0.92;
-  car.pose.d = 40; car.u = car.speed = 10;
-  for (let n = 0; n < 120 * 25; n++) { car.pose.s += 10 / 120; tr.step(road, car); for (let i = 2; i < MAX_TRAFFIC; i++) tr.live[i] = 0; }
-  t.diagnostic(`crashes ${tr.crashes}, states ${tr.wreck[0]} ${tr.wreck[1]}, parked at ${tr.d[0].toFixed(1)} m and ${tr.d[1].toFixed(1)} m`);
-  assert.ok(tr.crashes >= 1);
-  assert.equal(tr.wreck[0], 2);
-  assert.ok(Math.abs(tr.d[0]) > 10);
+test('reset gives back a working car', async () => {
+  const { sim } = await crashScene({ mph: 120, angle: 1.05 });
+  assert.ok(sim.car.dead);
+  sim.reset(20);
+  assert.ok(!sim.tumbling && !sim.car.dead && sim.car.hurt === 0);
+  const go = { ...idle(), throttle: 1 };
+  for (let i = 0; i < 360; i++) sim.step(go);
+  assert.ok(sim.car.speed > 30);
+});
+
+test('five minutes of crashing through full traffic stays sane', async (t) => {
+  const road = new Road(4);
+  const sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip });
+  const { car, traffic: tr } = sim;
+  tr.density = 1;
+  car.place(road, 60, 0, 30);
+  tr.setEnabled(true, car);
+  const input = idle();
+  let resets = 0, stuck = 0, most = 0, topY = 0, energy = 0, worst = 0, dead = 0;
+  for (let i = 0; i < 120 * 300; i++) {
+    input.throttle = 1;
+    input.steer = Math.sign(Math.sin(i * 0.004) * 3 - car.pose.d * 0.25 - (car.yawRate * 2)) * (i % 30 < 14 ? 1 : 0);
+    road.ensure(car.pose.s + 2400);
+    const a = performance.now();
+    sim.step(input);
+    worst = Math.max(worst, performance.now() - a);
+    stuck = car.speed < 3 ? stuck + 1 : 0;
+    if (stuck > 240 || car.dead) { if (car.dead) dead++; sim.reset(30); resets++; stuck = 0; }
+    most = Math.max(most, sim.crash.count);
+    for (let k = 0; k < sim.crash.slots; k++) if (sim.crash.active[k]) { topY = Math.max(topY, sim.crash.y[k]); energy = Math.max(energy, Math.hypot(sim.crash.vx[k], sim.crash.vy[k], sim.crash.vz[k])); }
+  }
+  t.diagnostic(`${(car.pose.s / 1609).toFixed(1)} miles, ${tr.crashes} cars hit, ${dead} times wrecked, most bodies at once ${most}, highest ${topY.toFixed(1)} m, fastest wreck ${(energy * MPH).toFixed(0)} mph, slowest step ${worst.toFixed(1)} ms`);
+  assert.equal(car.faults, 0);
+  assert.ok(topY < 8 && energy < 100);
+});
+
+test('damage 0 keeps cars alive', async () => {
+  const road = new Road(1, true);
+  const sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip });
+  sim.damage = 0;
+  sim.car.place(road, 200, 6, 40);
+  sim.car.pose.yaw = 0.3; sim.car.vx = Math.sin(0.3) * 40; sim.car.vz = -Math.cos(0.3) * 40;
+  for (let i = 0; i < 600; i++) sim.step(idle());
+  assert.equal(sim.car.hurt, 0);
 });

@@ -1,5 +1,5 @@
 // Drives the built game in a hidden Chrome window with fake key presses.
-// node tools/drive.mjs shots | perf | gl | near | soak | extras | alive       (needs `npx vite build` first)
+// node tools/drive.mjs shots | perf | gl | near | soak | extras | alive | crash       (needs `npx vite build` first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -9,7 +9,7 @@ mkdirSync('shots', { recursive: true });
 const port = 5300 + Math.floor(Math.random() * 90);
 const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: ['shots', 'gl', 'alive'].includes(mode) ? 1 : 2 });
+const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: ['shots', 'gl', 'alive', 'crash'].includes(mode) ? 1 : 2 });
 const log = [];
 page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'info') log.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
 page.on('pageerror', (e) => log.push(`pageerror: ${String(e).slice(0, 400)}`));
@@ -31,7 +31,7 @@ const autopilot = (on, cruise = 130) => page.evaluate(([on, cruise]) => {
     for (let l = 0; l < 5; l++) {
       const x = (l - 2) * 3.7;
       let room = 200;
-      if (tr.enabled) for (let i = 0; i < 40; i++) if (tr.live[i]) {
+      if (tr.enabled) for (let i = 0; i < c.traffic.live.length; i++) if (tr.live[i]) {
         const ds = tr.s[i] - me.s;
         if (ds > -5 && ds < room && Math.abs(tr.d[i] - x) < 2.4) room = ds;
       }
@@ -141,12 +141,32 @@ if (mode === 'alive') {
     const c = window.cutup; c.traffic.density = c.settings.density = 0.8; c.act('KeyT');
     const n = window.seen = { horns: 0, blinks: new Set(), brakes: new Set(), kinds: {} };
     const play = c.sound.play.bind(c.sound); c.sound.play = (t, ...a) => { if (t === 'horn') n.horns++; play(t, ...a); };
-    setInterval(() => { const t = c.traffic; for (let i = 0; i < 40; i++) if (t.live[i] && Math.abs(t.s[i] - c.car.pose.s) < 200) { if (t.lamp(i)) n.blinks.add(i); if (t.braking[i]) n.brakes.add(i); } }, 50);
+    setInterval(() => { const t = c.traffic; for (let i = 0; i < c.traffic.live.length; i++) if (t.live[i] && Math.abs(t.s[i] - c.car.pose.s) < 200) { if (t.lamp(i)) n.blinks.add(i); if (t.braking[i]) n.brakes.add(i); } }, 50);
   });
   await setSpeed(95); await autopilot(true, 105); await wait(4000); await shot('13-alive'); await wait(9000); await shot('14-alive');
-  await page.evaluate(() => { const c = window.cutup, t = c.traffic, me = c.car.pose; let b = -1; for (let i = 0; i < 40; i++) { const ds = t.s[i] - me.s; if (t.live[i] && t.kind[i] !== 1 && ds > 70 && ds < 260 && (b < 0 || ds < t.s[b] - me.s)) b = i; } if (b >= 0) { t.knocked[b] = 2; t.wreck[b] = 1; t.yaw[b] = 0.8; } });
+  await page.evaluate(() => { const c = window.cutup, t = c.traffic, me = c.car.pose; let b = -1; for (let i = 0; i < c.traffic.live.length; i++) { const ds = t.s[i] - me.s; if (t.live[i] && t.kind[i] !== 1 && ds > 70 && ds < 260 && (b < 0 || ds < t.s[b] - me.s)) b = i; } if (b >= 0) { t.knocked[b] = 2; t.wreck[b] = 1; t.yaw[b] = 0.8; } });
   await wait(1800); await shot('15-wreck'); await key.press('KeyH'); await wait(400); await shot('16-keys-hidden');
-  console.log(await page.evaluate(() => { const n = window.seen; const k = [0, 0, 0, 0, 0]; const t = window.cutup.traffic; for (let i = 0; i < 40; i++) if (t.live[i]) k[t.kind[i]]++; return `horns ${n.horns}, blinked ${n.blinks.size}, braked ${n.brakes.size}, commuter/truck/speeder/nervous/distracted ${k.join('/')}`; }));
+  console.log(await page.evaluate(() => { const n = window.seen; const k = [0, 0, 0, 0, 0]; const t = window.cutup.traffic; for (let i = 0; i < c.traffic.live.length; i++) if (t.live[i]) k[t.kind[i]]++; return `horns ${n.horns}, blinked ${n.blinks.size}, braked ${n.brakes.size}, commuter/truck/speeder/nervous/distracted ${k.join('/')}`; }));
+}
+if (mode === 'crash') {
+  // Staged crashes, photographed just after the hit and once everything has stopped.
+  const stage = async (name, mph, d, npc, angle = 0) => {
+    await page.evaluate(([mph, d, npc, angle]) => {
+      const c = window.cutup, t = c.traffic; c.act('KeyR');
+      t.density = 0.01; for (let i = 0; i < t.live.length; i++) { t.live[i] = 0; c.crash.release(i + 1); }
+      const v = mph / 2.237, car = c.car; car.place(c.road, 300, d, v); const yaw = car.pose.yaw + angle; car.pose.yaw = car.prev.yaw = yaw; car.vx = Math.sin(yaw) * v; car.vz = -Math.cos(yaw) * v; c.rig.snap();
+      npc.forEach((n, i) => { const tr = n.kind === 1; t.live[i] = 1; t.born[i]++; t.hurt[i] = t.wreck[i] = 0; t.kind[i] = n.kind ?? 0; t.s[i] = t.ps[i] = 300 + n.ahead; t.d[i] = t.pd[i] = n.d; t.lane[i] = t.goal[i] = Math.round(n.d / 3.7) + 2; t.speed[i] = t.cruise[i] = n.v; t.halfLen[i] = tr ? 4.6 : 2.3; t.halfWid[i] = tr ? 1.22 : 0.93; t.height[i] = tr ? 3.4 : 1.52; t.shade[i] = 0.5; t.signal[i] = 0; t.yaw[i] = t.pyaw[i] = 0; });
+    }, [mph, d, npc, angle]);
+    await page.waitForFunction(() => window.cutup.crash.count > 0 || window.cutup.car.hurt > 0, null, { timeout: 4000 }).catch(() => console.log('no contact'));
+    await wait(450); await shot(`${name}-a`); await wait(3200); await shot(`${name}-b`);
+    console.log('   ', await page.evaluate(() => { const c = window.cutup; return `hurt ${c.car.hurt.toFixed(2)} dead ${c.car.dead}; npc ${[...c.traffic.live].map((l, i) => l ? `${c.traffic.hurt[i].toFixed(2)}/${c.traffic.wreck[i]}` : '').filter(Boolean).join(' ')}; glass ${c.model.damage.panes.map((p) => p.state).join('')} parts off ${c.model.damage.parts.filter((p) => p.gone).map((p) => p.object.name).join(',')}`; }));
+  };
+  if (!(await page.evaluate(() => window.cutup.traffic.enabled))) await key.press('KeyT');
+  await key.press('KeyH');
+  await stage('c1-rear', 120, 0.7, [{ d: 0, ahead: 40, v: 27 }, { d: 3.7, ahead: 52, v: 26 }, { d: -3.7, ahead: 30, v: 27 }]);
+  await stage('c2-wall', 100, 4, [], 0.6);
+  await stage('c3-truck', 120, 0.4, [{ d: 0, ahead: 40, v: 23, kind: 1 }]);
+  await key.press('KeyR'); await wait(700); await shot('c4-repaired');
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');
 await browser.close();
