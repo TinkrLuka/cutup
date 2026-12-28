@@ -68,7 +68,11 @@ if (mode === 'shot') {
       const me = c.car.pose, v = c.car.speed;
       let want = top / 2.237;
       for (let a = 0; a < 90; a += 6) { const k = Math.abs(c.road.at(me.s + a, p).k); if (k > 0.002) want = Math.min(want, Math.sqrt(6 / k + 2 * 6 * a)); }
-      c.road.at(me.s + 6 + v * 0.35, p);
+      // the lane with most room, moved into gently; slow down behind whoever is left
+      const wide = c.road.edge(me.s) > 5, lanes = wide ? [-3.4, 0, 3.4] : [0], room = lanes.map((d) => { let r = 160; for (let i = 0; i < c.traffic.live.length; i++) if (c.traffic.live[i]) { const x = c.traffic.s[i] - me.s; if (x > -7 && x < r && Math.abs(c.traffic.d[i] - d) < 2.3) r = x < 7 ? 0 : x; } return r + (Math.abs(d - (window.lane ?? 0)) < 1 ? 25 : 0) - Math.abs(d - me.d) * 4; });
+      const pick = lanes[room.indexOf(Math.max(...room))]; window.lane = pick; window.aim = (window.aim ?? 0) + Math.max(-0.05, Math.min(0.05, pick - (window.aim ?? 0)));
+      for (let i = 0; i < c.traffic.live.length; i++) if (c.traffic.live[i]) { const x = c.traffic.s[i] - me.s; if (x > 0 && x < 60 && Math.abs(c.traffic.d[i] - me.d) < 2.2) want = Math.min(want, c.traffic.speed[i] + Math.max(0, x - 11) * 0.5); }
+      c.road.at(me.s + 6 + v * 0.35, p); p.x += Math.cos(p.psi) * window.aim; p.z += Math.sin(p.psi) * window.aim;
       const err = Math.atan2(p.x - me.x, -(p.z - me.z)) - me.yaw, e = Math.atan2(Math.sin(err), Math.cos(err));
       const q = c.input.controls; window.drive = { steer: Math.max(-1, Math.min(1, e * 3.2)), throttle: v < want ? 1 : 0, brake: v > want + 2 ? 0.7 : 0 };
       Object.assign(q, window.drive);
