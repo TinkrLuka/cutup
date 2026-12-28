@@ -103,7 +103,8 @@ export class Rig {
       const side = nx - lean * K.camLean;
       cam.position.set(x - sn * dist + cs * side, height, z + cs * dist + sn * side);
       const down = Math.atan2(tune.height - K.camLookAt, tune.distance + K.camLookFar);
-      cam.rotation.set(-down + push * 0.02 + sy, -yaw + sx, -lean * K.camTilt + nr, 'YXZ');
+      const low = cam.aspect < 1 ? 0.12 : 0; // upright phone: lift the car above the pedals
+      cam.rotation.set(-down - low + push * 0.02 + sy, -yaw + sx, -lean * K.camTilt + nr, 'YXZ');
     }
     // a tall narrow screen would only show one lane: open the view until the road fits
     if (cam.aspect < 1.2) this.shown = (Math.atan(Math.max(Math.tan((this.fov * Math.PI) / 360), 0.5 / cam.aspect)) * 360) / Math.PI; else this.shown = this.fov;

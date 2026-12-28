@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { PHONE } from '../device.ts';
 import { DamageModel } from '../damage/damage.ts';
 import type { CarModel } from './carMesh.ts';
 import { texture, uv } from 'three/tsl';
@@ -23,7 +24,7 @@ export async function loadRx7(sun: THREE.Light, progress: (part: number) => void
   const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`, (e) => progress(Math.min(1, e.loaded / 5_229_012))), rx7Materials(base, sun)]);
   const model = assembleRx7(file.scene, mats);
   // crack pictures, drawn by tools/glass-maps.mjs
-  const [web, cells] = await Promise.all(['glass_web', 'glass_cells'].map((n) => new THREE.TextureLoader().loadAsync(`${base}tex/${n}.png`)));
+  const [web, cells] = await Promise.all(['glass_web', 'glass_cells'].map((n) => new THREE.TextureLoader().loadAsync(`${base}tex/${n}${PHONE ? '_s' : ''}.png`)));
   for (const t of [web, cells]) { t.anisotropy = 8; t.flipY = false; t.wrapS = t.wrapT = t === web ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping; }
   model.glass = rx7Glass(model.damage, web, cells, (mats.glass_front as THREE.MeshPhysicalNodeMaterial).envMap);
   // soft dark patch where the car meets the road, baked from the model

@@ -18,7 +18,7 @@ while (!(await page.$('#load button'))) { const t = await page.textContent('#loa
 console.log(steps.filter((_, i) => i % 4 === 0 || i > steps.length - 5).join(' | '));
 console.log('ready to tap after', Date.now() - t0, 'ms with the processor slowed 4 times'); await shot('start');
 await page.tap('#load button'); await page.waitForTimeout(700); await shot('drive');
-await page.evaluate(() => { window.f = []; let l = 0; const w = (t) => { if (l) window.f.push(t - l); l = t; requestAnimationFrame(w); }; requestAnimationFrame(w); });
+await page.evaluate(() => { window.f = []; window.slow = []; let l = 0; const t0 = performance.now(); const P = WebGL2RenderingContext.prototype, o = P.linkProgram; window.built = 0; P.linkProgram = function (q) { window.built++; return o.call(this, q); }; const w = (t) => { if (l) { window.f.push(t - l); if (t - l > 25) window.slow.push(`${((t - t0) / 1000).toFixed(1)}s ${(t - l).toFixed(0)}ms, ${window.built} programs, crashes ${window.cutup.traffic.crashes}, hurt ${window.cutup.car.hurt.toFixed(2)}, sharpness changes ${window.cutup.quality.changes}`); } l = t; requestAnimationFrame(w); }; requestAnimationFrame(w); });
 const box = async (s) => { const b = await (await page.$(s)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 const gas = await box('#t-gas'), hand = await box('#t-hand'), base = { x: upright ? 90 : 170, y: upright ? 600 : 280 };
 const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, id) => ({ ...p, id })) });
@@ -30,5 +30,6 @@ await touch('touchEnd', []); await page.waitForTimeout(200); console.log('let go
 const thumb = { x: gas.x, y: (gas.y + hand.y) / 2 - 15 }; await touch('touchStart', [thumb]); await page.waitForTimeout(100); console.log('one thumb between both:', await see()); await touch('touchEnd', []);
 await touch('touchStart', [gas]); await page.evaluate(() => { const c = window.cutup; setInterval(() => { if (c.car.dead || c.car.speed < 8) c.act('KeyR'); c.car.place(c.road, c.car.pose.s, 0, 55); }, 3000); }); await page.waitForTimeout(12000); await shot('crash'); await touch('touchEnd', []);
 console.log(await page.evaluate(() => { const f = window.f.slice().sort((a, b) => a - b); return `${f.length} frames, middle ${f[f.length >> 1].toFixed(1)} ms, slowest 1% ${f[Math.floor(f.length * 0.99)].toFixed(1)} ms, longest ${f.at(-1).toFixed(0)} ms, over 25 ms: ${f.filter((x) => x > 25).length}; page moved ${scrollY}, zoom ${visualViewport.scale}`; }), await see());
+console.log((await page.evaluate(() => window.slow)).join('\n'));
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].slice(0, 8).join('\n') : 'console clean');
 await browser.close(); await server.close(); process.exit(0);

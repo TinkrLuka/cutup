@@ -7,10 +7,11 @@ import { chromium } from 'playwright-core';
 import { writeFileSync } from 'node:fs';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const page = await browser.newPage();
-const maps = await page.evaluate(() => {
+for (const [size, tail] of [[2048, ''], [1024, '_s']]) { // the small ones are for phones
+const maps = await page.evaluate((N) => {
   let seed = 20261228;
   const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const N = 2048, TAU = Math.PI * 2;
+  const TAU = Math.PI * 2;
   const canvas = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; };
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -102,6 +103,7 @@ const maps = await page.evaluate(() => {
   }
   h.putImageData(im, 0, 0);
   return [c.toDataURL('image/png'), e.toDataURL('image/png')];
-});
-['glass_web', 'glass_cells'].forEach((n, i) => { const b = Buffer.from(maps[i].split(',')[1], 'base64'); writeFileSync(new URL(`../public/rx7/tex/${n}.png`, import.meta.url), b); console.log(n, (b.length / 1e6).toFixed(1), 'MB'); });
+}, size);
+['glass_web', 'glass_cells'].forEach((n, i) => { const b = Buffer.from(maps[i].split(',')[1], 'base64'); writeFileSync(new URL(`../public/rx7/tex/${n}${tail}.png`, import.meta.url), b); console.log(n + tail, (b.length / 1e6).toFixed(1), 'MB'); });
+}
 await browser.close();
