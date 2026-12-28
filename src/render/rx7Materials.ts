@@ -76,11 +76,12 @@ function reflections(): THREE.DataTexture {
 }
 
 /** Night: every part mirrors, and is softly lit by, what really stands around the car right now. */
-const nightAround = (): Node => {
+const nightAround = (dull: number): Node => {
   const eye = positionWorld.sub(cameraPosition).normalize() as Node, n = normalWorld as Node, r = reflect(eye, n), cube = (d: Node, l: Node): Node => (cubeTexture(live.cube!, d) as Node).level(l).rgb;
-  const metal = materialMetalness as Node, tone = materialColor as Node, f0 = mix(vec3(0.04), tone, metal) as Node, edge = float(1).sub(n.dot(eye.negate()).clamp(0, 1)).pow(5) as Node, rough = materialRoughness as Node;
-  const open = attribute<'float'>('_ao', 'float').clamp(0, 1) as Node, shiny = f0.add(vec3(1).sub(f0).mul(edge).mul(float(1).sub(rough))), mirror = cube(around(r), rough.sqrt().mul(6)).min(25);
-  return mirror.mul(shiny).add(cube(n, float(6)).min(3).mul(tone).mul(float(1).sub(metal)).mul(0.9)).mul(open);
+  const metal = materialMetalness as Node, tone = materialColor as Node, f0 = mix(vec3(0.04 * dull), tone, metal) as Node, edge = float(1).sub(n.dot(eye.negate()).clamp(0, 1)).pow(5) as Node, rough = materialRoughness as Node;
+  const open = attribute<'float'>('_ao', 'float').clamp(0, 1) as Node, shiny = f0.add(vec3(1).sub(f0).mul(edge).mul(float(1).sub(rough)).mul(mix(float(dull), float(1), metal))), mirror = cube(around(r), rough.sqrt().mul(6)).min(mix(float(9), float(0.35), rough.sqrt()));
+  // the street lamps themselves already light the car as lamps, so only the rest of the street counts here
+  return mirror.mul(shiny).add(cube(n, float(6)).min(0.12).mul(tone).mul(float(1).sub(metal)).mul(0.9)).mul(open);
 };
 
 /** `sun`: the car is lit by the sun and by the sky it reflects. The game's flat sky light would light it twice. */
@@ -102,7 +103,7 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   };
   const solid = (p: P): Paint => {
     const m = new THREE.MeshPhysicalNodeMaterial(p);
-    if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround()); else { m.envMap = env; m.envMapIntensity = SKY; }
+    if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround(p.specularIntensity ?? 1)); else { m.envMap = env; m.envMapIntensity = SKY; }
     m.lightsNode = lit;
     m.aoNode = attribute<'float'>('_ao', 'float').clamp(0, 1); // baked shading, stored in the model
     return m;
