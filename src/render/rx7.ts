@@ -163,6 +163,11 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   // The first hit swaps in the separate parts, which can bend and fall off.
   const intact = whole(car, body, PHONE ? simpleCabin(mats) : null);
   body.add(intact);
+  if (PHONE) {
+    // the simple cabin stays when the car is hurt, so the many small interior pieces are never drawn
+    const cabin = intact.children.find((o) => (o as THREE.Mesh).material && ((o as THREE.Mesh).material as THREE.Material).name === 'cabin');
+    if (cabin) { body.add(cabin); get('interior').visible = get('steering').visible = false; }
+  }
   car.visible = false;
   damage.onTouched = (hurt) => { car.visible = hurt; intact.visible = !hurt; };
   // hood camera: the driver's view starts at the windshield, so nothing behind it is drawn

@@ -66,7 +66,10 @@ if (mode === 'cpu') {
     const show = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ${(v / frames).toFixed(2)}`).join(' | ');
     console.log(`${name}: ${frames} frames, ${(busy / frames).toFixed(2)} ms of script per frame\n  with everything below it: ${show(incl, 34)}\n  itself: ${show(self, 16)}`);
   };
-  await place(70); await page.keyboard.down('KeyW'); await run('driving in traffic', 5000);
+  // held on the shoulder at 70 mph beside dense traffic, so every run sees the same things
+  await page.evaluate(() => { const c = window.cutup; setInterval(() => { c.car.place(c.road, c.car.pose.s, -12.2, 31); }, 60); });
+  await page.waitForTimeout(700); await run('whole car', 5000);
+  await page.evaluate(() => { const d = window.cutup.model.damage; d.hit(0, 0.6, -2.3, 0, 0, 1, 16, 1); }); await page.waitForTimeout(1500); await run('damaged car', 5000);
 }
 if (mode === 'slow') {
   // a device that is far too slow: does the game give up sharpness and cars before it gives up smoothness?
