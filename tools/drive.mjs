@@ -29,7 +29,7 @@ const autopilot = (on, cruise = 130) => page.evaluate(([on, cruise]) => {
     const car = c.car, tr = c.traffic, me = car.pose;
     let best = -1e9;
     for (let l = 0; l < 5; l++) {
-      const x = (l - 2) * 3.7;
+      const x = (l - 2) * 4.4;
       let room = 200;
       if (tr.enabled) for (let i = 0; i < c.traffic.live.length; i++) if (tr.live[i]) {
         const ds = tr.s[i] - me.s;
@@ -40,7 +40,7 @@ const autopilot = (on, cruise = 130) => page.evaluate(([on, cruise]) => {
     }
     const look = 6 + car.speed * 0.55;
     c.road.at(me.s + look, p);
-    const tx = p.x + Math.cos(p.psi) * (lane - 2) * 3.7 - me.x, tz = p.z + Math.sin(p.psi) * (lane - 2) * 3.7 - me.z;
+    const tx = p.x + Math.cos(p.psi) * (lane - 2) * 4.4 - me.x, tz = p.z + Math.sin(p.psi) * (lane - 2) * 4.4 - me.z;
     const want = Math.atan2(tx, -tz) - (me.yaw + car.beta) - car.yawRate * 0.22;
     const e = Math.atan2(Math.sin(want), Math.cos(want));
     send('KeyD', e > 0.012); send('KeyA', e < -0.012);
@@ -101,15 +101,15 @@ if (mode === 'soak') {
 if (mode === 'near') {
   // Pass one car with a 0.7 m gap, then sit behind a blinking car, then hit one square.
   const put = (ds, d, v, sig) => page.evaluate(([ds, d, v, sig]) => { const c = window.cutup, t = c.traffic; t.live.fill(0); t.density = 0.01; t.live[0] = 1; t.s[0] = t.ps[0] = c.car.pose.s + ds; t.d[0] = t.pd[0] = d; t.lane[0] = t.goal[0] = 3; t.speed[0] = t.cruise[0] = v; t.halfLen[0] = 2.3; t.halfWid[0] = 0.92; t.height[0] = 1.5; t.shade[0] = 0.4; t.yaw[0] = t.knocked[0] = 0; t.timer0(); if (sig) { t.signal[0] = sig; t.goal[0] = 2; } }, [ds, d, v, sig]);
-  await key.press('KeyT'); await setSpeed(130, 1.1); await put(45, 3.7, 28, 0);
+  await key.press('KeyT'); await setSpeed(130, 1.1); await put(45, 4.4, 28, 0);
   const track = page.evaluate(async () => { const c = window.cutup; let side = 0, roll = 0; const end = performance.now() + 2500; while (performance.now() < end) { await new Promise(requestAnimationFrame); side = Math.max(side, Math.abs(c.rig.nudgeX.x)); roll = Math.max(roll, Math.abs(c.rig.nudgeR.x)); } return `camera moved ${(side * 100).toFixed(1)} cm, rolled ${(roll * 57.3).toFixed(2)} deg`; });
   console.log(await track, JSON.stringify(await state()));
-  await setSpeed(60, 0); await put(13, 3.7, 26.8, -1); for (let i = 0; i < 4; i++) { await wait(120); await page.screenshot({ path: `shots/11-blinker-${i}.png`, clip: { x: 780, y: 340, width: 240, height: 140 } }); }
+  await setSpeed(60, 0); await put(13, 4.4, 26.8, -1); for (let i = 0; i < 4; i++) { await wait(120); await page.screenshot({ path: `shots/11-blinker-${i}.png`, clip: { x: 780, y: 340, width: 240, height: 140 } }); }
   await page.evaluate(() => { const c = window.cutup; window.horns = 0; const play = c.sound.play.bind(c.sound); c.sound.play = (t, ...x) => { if (t === 'horn') window.horns++; play(t, ...x); }; });
-  await setSpeed(60, 0); await put(17, 3.7, 26.8, -1); await page.evaluate(() => { const t = window.cutup.traffic; t.kind[0] = 1; t.halfLen[0] = 4.6; t.halfWid[0] = 1.22; t.height[0] = 3.4; }); await wait(250); await shot('17-truck');
-  for (let i = 0; i < 5; i++) { await setSpeed(110, 1.0); await put(38, 3.7, 28, 0); await page.evaluate(() => { const t = window.cutup.traffic; t.kind[0] = 2; t.signal[0] = 0; }); await wait(2600); }
+  await setSpeed(60, 0); await put(17, 4.4, 26.8, -1); await page.evaluate(() => { const t = window.cutup.traffic; t.kind[0] = 1; t.halfLen[0] = 4.6; t.halfWid[0] = 1.22; t.height[0] = 3.4; }); await wait(250); await shot('17-truck');
+  for (let i = 0; i < 5; i++) { await setSpeed(110, 1.0); await put(38, 4.4, 28, 0); await page.evaluate(() => { const t = window.cutup.traffic; t.kind[0] = 2; t.signal[0] = 0; }); await wait(2600); }
   console.log('horns from 5 close passes on a speeder:', await page.evaluate(() => window.horns));
-  await setSpeed(130, 3.2); await put(16, 3.7, 24, 0); await wait(900); await shot('12-crash');
+  await setSpeed(130, 3.2); await put(16, 4.4, 24, 0); await wait(900); await shot('12-crash');
 }
 if (mode === 'extras') {
   // tuning panel: live, saved, restored after reload, reset
@@ -155,7 +155,7 @@ if (mode === 'crash') {
       const c = window.cutup, t = c.traffic; c.act('KeyR');
       t.density = 0.01; for (let i = 0; i < t.live.length; i++) { t.live[i] = 0; c.crash.release(i + 1); }
       const v = mph / 2.237, car = c.car; car.place(c.road, 300, d, v); const yaw = car.pose.yaw + angle; car.pose.yaw = car.prev.yaw = yaw; car.vx = Math.sin(yaw) * v; car.vz = -Math.cos(yaw) * v; c.rig.snap();
-      npc.forEach((n, i) => { const tr = n.kind === 1; t.live[i] = 1; t.born[i]++; t.hurt[i] = t.wreck[i] = 0; t.kind[i] = n.kind ?? 0; t.s[i] = t.ps[i] = 300 + n.ahead; t.d[i] = t.pd[i] = n.d; t.lane[i] = t.goal[i] = Math.round(n.d / 3.7) + 2; t.speed[i] = t.cruise[i] = n.v; t.halfLen[i] = tr ? 4.6 : 2.3; t.halfWid[i] = tr ? 1.22 : 0.93; t.height[i] = tr ? 3.4 : 1.52; t.shade[i] = 0.5; t.signal[i] = 0; t.yaw[i] = t.pyaw[i] = 0; });
+      npc.forEach((n, i) => { const tr = n.kind === 1; t.live[i] = 1; t.born[i]++; t.hurt[i] = t.wreck[i] = 0; t.kind[i] = n.kind ?? 0; t.s[i] = t.ps[i] = 300 + n.ahead; t.d[i] = t.pd[i] = n.d; t.lane[i] = t.goal[i] = Math.round(n.d / 4.4) + 2; t.speed[i] = t.cruise[i] = n.v; t.halfLen[i] = tr ? 4.6 : 2.3; t.halfWid[i] = tr ? 1.22 : 0.93; t.height[i] = tr ? 3.4 : 1.52; t.shade[i] = 0.5; t.signal[i] = 0; t.yaw[i] = t.pyaw[i] = 0; });
     }, [mph, d, npc, angle]);
     await page.waitForFunction(() => window.cutup.crash.count > 0 || window.cutup.car.hurt > 0, null, { timeout: 4000 }).catch(() => console.log('no contact'));
     await wait(450); await shot(`${name}-a`); await wait(3200); await shot(`${name}-b`);
@@ -163,7 +163,7 @@ if (mode === 'crash') {
   };
   if (!(await page.evaluate(() => window.cutup.traffic.enabled))) await key.press('KeyT');
   await key.press('KeyH');
-  await stage('c1-rear', 120, 0.7, [{ d: 0, ahead: 40, v: 27 }, { d: 3.7, ahead: 52, v: 26 }, { d: -3.7, ahead: 30, v: 27 }]);
+  await stage('c1-rear', 120, 0.7, [{ d: 0, ahead: 40, v: 27 }, { d: 4.4, ahead: 52, v: 26 }, { d: -4.4, ahead: 30, v: 27 }]);
   await stage('c2-wall', 100, 4, [], 0.6);
   await stage('c3-truck', 120, 0.4, [{ d: 0, ahead: 40, v: 23, kind: 1 }]);
   await key.press('KeyR'); await wait(700); await shot('c4-repaired');
@@ -189,7 +189,7 @@ if (mode === 'hits') {
   await page.evaluate(() => { const c = window.cutup, p = c.probe; window.slowFrames = []; let seen = 0, hits = 0, was = 0; p.n = p.g = 0; p.on = true;
     setInterval(() => { if (c.car.dead || c.car.speed < 8) c.act('KeyR'); }, 1500);
     const w = () => { while (seen < p.n) { if (p.dt[seen] > 20 || p.cpu[seen] > 12) window.slowFrames.push(`#${seen} ${p.dt[seen].toFixed(0)}ms cpu ${p.cpu[seen].toFixed(0)} bodies ${c.crash.count} crashes ${c.traffic.crashes}`); seen++; } requestAnimationFrame(w); }; w(); });
-  for (let i = 0; i < 10; i++) { await setSpeed(130, (i % 5) * 3.7 - 7.4); await wait(2500); }
+  for (let i = 0; i < 10; i++) { await setSpeed(130, (i % 5) * 4.4 - 7.4); await wait(2500); }
   console.log(await page.evaluate(() => { const p = window.cutup.probe; const s = Array.from(p.cpu.subarray(0, p.n)).sort((a, b) => a - b); return JSON.stringify({ frames: p.n, late: Array.from(p.dt.subarray(0, p.n)).filter((d) => d > 25).length, cpuMedian: s[p.n >> 1].toFixed(1), cpu99: s[Math.floor(p.n * 0.99)].toFixed(1), slow: window.slowFrames.slice(0, 25) }); }), JSON.stringify(await state()));
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');

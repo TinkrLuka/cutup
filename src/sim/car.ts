@@ -87,6 +87,10 @@ export class Car {
   wantsCrash = false;
   /** true when a crash world is there to take over */
   canCrash = false;
+  /** 0 = raw physics, 1 = the car helps you stay straight after a hit */
+  forgive = 0;
+  /** seconds of that help left */
+  steady = 0;
   /** damage, 1 = finished */
   hurt = 0;
   /** bent wheels pull to one side */
@@ -165,7 +169,7 @@ export class Car {
     this.u = this.speed = speed;
     this.sx = this.sxv = this.sy = this.syv = this.sh = this.shv = 0;
     this.steerInput = this.throttle = this.brake = 0;
-    this.pressed = this.dazed = this.scrape = this.hit = this.shifting = this.stopped = 0;
+    this.steady = this.pressed = this.dazed = this.scrape = this.hit = this.shifting = this.stopped = 0;
     this.wheelSlip.fill(0);
     this.wheelW.fill(speed / this.spec.wheelRadius);
     this.gear = this.gearFor(speed);
@@ -181,6 +185,7 @@ export class Car {
     this.scrape = 0;
     this.wallDent.strength = 0;
     if (this.dazed > 0) this.dazed = Math.max(0, this.dazed - dt);
+    if (this.steady > 0) this.steady = Math.max(0, this.steady - dt);
 
     const L = spec.a + spec.b;
     const mass = tune.mass;
@@ -206,17 +211,18 @@ export class Car {
     } else {
       const target = input.steer;
       const away = target !== 0 && target * this.steerInput >= 0;
-      const rate = (away ? 7 - 3.3 * fast : 10.5 - 2.7 * fast) * tune.steerSpeed;
+      const rate = (away ? 7 - 1.4 * fast : 10.5 - 1 * fast) * tune.steerSpeed;
       this.steerInput += clamp(target - this.steerInput, -rate * dt, rate * dt);
     }
     const si = this.steerInput;
     const shaped = si * (0.55 + 0.45 * Math.abs(si)); // small inputs stay small
 
     const press = 0.5 * RHO * spec.liftArea * speedU * speedU; // downforce, N
-    const cap = tune.grip * (G + press / mass); // rough cornering limit, m/s^2
+    const agile = 1 + 0.1 * fast; // a little extra bite at speed, so lane changes stay quick
+    const cap = tune.grip * agile * (G + press / mass); // rough cornering limit, m/s^2
     const under = (spec.alphaFront - spec.alphaRear) / cap; // extra steer per m/s^2
     const perAccel = L / (speedU * speedU) + under;
-    const normalRange = Math.min(cap * perAccel * 1.06 + 0.004, spec.maxLock) * tune.steerAmount;
+    const normalRange = Math.min(cap * perAccel * (1.06 + 0.08 * fast) + 0.004, spec.maxLock) * tune.steerAmount;
     // Sliding: plenty of lock to catch it, only a little more to push it further.
     const catching = shaped * beta > 0;
     const range = normalRange + (Math.min(spec.maxLock, normalRange + (catching ? 0.32 : 0.1)) - normalRange) * slide;
@@ -255,6 +261,11 @@ export class Car {
         const pathRate = this.ay / Math.max(this.speed, 6);
         const pull = (beta - want) * 6.5 - (this.yawRate - pathRate) * 3.4;
         help += clamp(pull, -3.4, 3.4) * tune.driftHelp * slide * (1 - 0.6 * input.handbrake);
+      }
+      if (this.steady > 0) {
+        // Just been hit: like a road car's stability control, pull the nose back to where the car is going.
+        const back = beta * 7 - (this.yawRate - yawRef) * 5;
+        help += clamp(back, -7, 7) * this.forgive * Math.min(1, this.steady * 2) * (1 - 0.8 * input.handbrake);
       }
       help *= smooth(this.speed, 4, 12) * awake;
     }
@@ -309,7 +320,7 @@ export class Car {
         const wt = front ? -cl * sn + ct * cs : ct;
         const Fz = load[i];
         const vref = Math.max(Math.abs(wl), 3);
-        const mu = tune.grip * (front ? 1 : tune.rearGrip)
+        const mu = tune.grip * agile * (front ? 1 : tune.rearGrip)
           * (1 - spec.loadSensitivity * clamp(Fz / nominal - 1, -1, 1.5));
         const peak = mu * Fz;
         const ap = front ? spec.alphaFront : spec.alphaRear;
@@ -611,11 +622,11 @@ export class Car {
     if (this.dazed <= 0) this.yawRate += clamp(off * 4 - this.yawRate * 2.5, -5, 5) * STEP * 2.5;
     this.pressed = 0.2;
     if (into <= 0) return;
-    if (this.canCrash && into > 10) { this.wantsCrash = true; this.registerHit(into, side); return; }
+    if (this.canCrash && into > 10 + 6 * this.forgive) { this.wantsCrash = true; this.registerHit(into, side); return; }
     const arm = rx * nz - rz * nx;
     const e = into > 3 ? 0.22 : 0.05;
     const hard = smooth(into, 7, 15);
-    const turn = 0.3 + 0.25 * hard;
+    const turn = (0.3 + 0.25 * hard) * (1 - 0.5 * this.forgive);
     const j = ((1 + e) * into) / (1 / tune.mass + (arm * arm * turn) / inertia);
     const tx = Math.sin(this.pt.psi);
     const tz = -Math.cos(this.pt.psi);
@@ -628,6 +639,7 @@ export class Car {
   }
 
   registerHit(closing: number, side: number): void {
+    if (closing > 0.8) this.steady = 1.3;
     if (closing > 1.2 && closing > this.hit) { this.hit = closing; this.hitSide = side; }
     if (closing > 9 && !this.canCrash) this.dazed = Math.max(this.dazed, Math.min(1.6, closing * 0.09));
   }

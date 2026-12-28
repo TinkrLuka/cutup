@@ -1,5 +1,5 @@
 // Crash lab: straight and offset hits, with the numbers that show whether they make sense.
-// node tools/crashlab.ts
+// node tools/crashlab.ts [grip|drift] [forgive 0..1]
 import { Sim } from '../src/sim/sim.ts';
 import { Road } from '../src/sim/road.ts';
 import { DEFAULT_TUNE, SPECS, type PresetId } from '../src/sim/params.ts';
@@ -27,8 +27,11 @@ export interface Setup {
   mph: number; preset?: PresetId; offset?: number; angle?: number;
   npc?: { mph: number; truck?: boolean; ahead?: number; yaw?: number; lateral?: number } | null;
   throttle?: number; steer?: number; brake?: number; seconds?: number;
+  /** 0 = raw physics (default here), 1 = what the game uses */
+  forgive?: number;
 }
 
+const FORGIVE = process.argv[1]?.endsWith('crashlab.ts') ? Number(process.argv[3] ?? 0) : 0;
 let cached: Sim | null = null;
 const road = new Road(1, true);
 
@@ -43,6 +46,7 @@ export async function lab(o: Setup): Promise<Lab> {
   t.live.fill(0);
   car.pose.s = 200;
   sim.reset(0);
+  sim.forgive = o.forgive ?? FORGIVE;
   car.setSpec(SPECS[id], { ...DEFAULT_TUNE[id] });
   const v = o.mph / MPH, npc = o.npc ?? null;
   car.place(road, 200, npc ? o.offset ?? 0 : o.offset ?? 6, v);

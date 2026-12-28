@@ -8,6 +8,8 @@ export class Settings {
   density = 0.9;
   /** how easily cars break, 0 = never for good */
   damage = 1;
+  /** 0 = raw crash physics, 1 = you can hit cars and usually keep going */
+  forgive = 1;
 
   constructor() {
     try {
@@ -17,6 +19,7 @@ export class Settings {
       this.merge(this.tunes.drift, saved.drift, TUNE_SLIDERS);
       this.merge(this.camera, saved.camera, CAMERA_SLIDERS);
       if (Number.isFinite(saved.damage)) this.damage = Math.min(2, Math.max(0, saved.damage));
+      if (Number.isFinite(saved.forgive)) this.forgive = Math.min(1, Math.max(0, saved.forgive));
       if (saved.version !== 2) {
         // saved before the higher camera and heavier traffic: take the new view, keep the rest
         this.camera.distance = DEFAULT_CAMERA.distance;
@@ -39,7 +42,7 @@ export class Settings {
   }
 
   text(): string {
-    return JSON.stringify({ grip: this.tunes.grip, drift: this.tunes.drift, camera: this.camera, density: this.density, damage: this.damage, version: 2 }, null, 2);
+    return JSON.stringify({ grip: this.tunes.grip, drift: this.tunes.drift, camera: this.camera, density: this.density, damage: this.damage, forgive: this.forgive, version: 2 }, null, 2);
   }
 
   reset(id: PresetId): void {
@@ -47,6 +50,7 @@ export class Settings {
     Object.assign(this.camera, DEFAULT_CAMERA);
     this.density = 0.9;
     this.damage = 1;
+    this.forgive = 1;
     this.save();
   }
 }

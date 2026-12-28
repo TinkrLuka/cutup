@@ -35,6 +35,7 @@ export class Panel {
     heading('Traffic and crashes');
     this.row('Density', 0.1, 1, 0.05, () => this.settings.density, (v) => { this.settings.density = v; });
     this.row('Crash damage', 0, 2, 0.05, () => this.settings.damage, (v) => { this.settings.damage = v; });
+    this.row('Forgiving crashes', 0, 1, 0.05, () => this.settings.forgive, (v) => { this.settings.forgive = v; });
 
     const buttons = document.createElement('div');
     buttons.className = 'row';

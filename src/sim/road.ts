@@ -1,7 +1,7 @@
 import { Rng } from './rng.ts';
 
 export const LANES = 5;
-export const LANE_WIDTH = 3.7;
+export const LANE_WIDTH = 4.4;
 export const SHOULDER = 2.6;
 /** centreline to barrier face */
 export const HALF_WIDTH = (LANES * LANE_WIDTH) / 2 + SHOULDER;

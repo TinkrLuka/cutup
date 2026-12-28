@@ -65,6 +65,8 @@ export class CrashWorld {
   readonly scrapes: Scrape[] = [];
   scrapeCount = 0;
   count = 0;
+  /** 0 = raw physics, 1 = the player's car is helped to stay straight and on its wheels */
+  forgive = 0;
 
   private world: RAPIER.World;
   private bodies: RAPIER.RigidBody[] = [];
@@ -86,6 +88,7 @@ export class CrashWorld {
   private lx0 = 0; private lx1 = 0; private lz0 = 0; private lz1 = 0; private ly0 = 0; private ly1 = 0;
   private nx = 0; private ny = 0; private nz = 0;
   private reading = 0;
+  private lean = 0;
   private other!: RAPIER.Collider;
   private self!: RAPIER.Collider;
 
@@ -268,6 +271,7 @@ export class CrashWorld {
     const ux = 2 * (qx * qy - qw * qz), uy = 1 - 2 * (qx * qx + qz * qz), uz = 2 * (qy * qz + qw * qx);
     const bx = 2 * (qx * qz + qw * qy), by = 2 * (qy * qz - qw * qx), bz = 1 - 2 * (qx * qx + qy * qy);
     let twist = 0;
+    this.lean = Math.asin(Math.max(-1, Math.min(1, ry)));
     for (let n = 0; n < 4; n++) {
       const lx = (n & 1 ? 1 : -1) * s.halfWid * 0.84;
       const lz = (n < 2 ? -0.61 : 0.61) * s.halfLen;
@@ -307,7 +311,25 @@ export class CrashWorld {
       twist += oz * this.f.x - ox * this.f.z;
     }
     this.f.x = this.f.z = 0; this.f.y = twist * (1 / TWIST - 1);
+    if (i === 0 && this.forgive > 0) this.help(s, bx, by, bz, w);
     body.addTorque(this.f, false);
+  }
+
+  /** Playable crashes: turn the player's car towards where it is going, and lean it back onto its wheels. */
+  private help(s: Shape, bx: number, by: number, bz: number, w: V): void {
+    const speed = Math.hypot(this.vx[0], this.vz[0]);
+    const spin = (s.mass * (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4)) / 12 / TWIST;
+    const on = Math.min(1, speed / 8);
+    // angle from nose to travel; past sideways, going backwards is just as straight
+    const out = Math.atan2(this.vx[0] * -bz + this.vz[0] * bx, -(this.vx[0] * bx + this.vz[0] * bz));
+    const slip = Math.abs(out) < 1.9 ? out : 0;
+    const want = Math.max(-8, Math.min(8, slip * 6 + w.y * 4)) * on * this.forgive;
+    this.f.y -= spin * want;
+    // roll only: the spin around the car's own length
+    const roll = w.x * bx + w.y * by + w.z * bz;
+    const tilt = this.lean;
+    const lift = Math.max(-14, Math.min(14, -tilt * 16 - roll * 5)) * this.forgive * ((s.mass * (s.halfWid ** 2 * 4 + s.height ** 2)) / 11 / ROLL);
+    this.f.x += bx * lift; this.f.y += by * lift; this.f.z += bz * lift;
   }
 
   private onManifold = (m: RAPIER.TempContactManifold, flipped: boolean): void => {

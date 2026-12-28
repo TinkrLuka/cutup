@@ -29,7 +29,7 @@ async function boot(): Promise<void> {
   const road = new Road(Number(query.get('seed')) || 7);
   const sim = await Sim.create(road, SPECS[preset], settings.tunes[preset]);
   const { car, traffic, crash } = sim;
-  sim.damage = settings.damage;
+  sim.damage = settings.damage; sim.forgive = settings.forgive;
   traffic.density = settings.density;
   car.place(road, 60, 0, 0);
 
@@ -68,7 +68,7 @@ async function boot(): Promise<void> {
   const input = new Input();
   const sound = new Sound();
   const hud = new Hud();
-  const applyTune = (): void => { car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; sim.damage = settings.damage; showState(); };
+  const applyTune = (): void => { car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState(); };
   const panel = new Panel(settings, preset, applyTune);
 
   const reset = (): void => {

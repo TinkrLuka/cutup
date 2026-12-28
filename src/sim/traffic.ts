@@ -8,6 +8,8 @@ const AHEAD = 600;
 const BEHIND = 110;
 /** closing speed (m/s) above which a hit goes to full 3D physics */
 export const HARD = 7.5;
+/** open road kept beside and behind another car: a bit more than the player's car needs (1.9 x 4.64 m) */
+export const SLOT = 2.4, NOSE = 7;
 const ABREAST_GAP = 20;
 
 /** Driver types. Each has its own speed, patience, following distance and reactions. */
@@ -115,6 +117,8 @@ export class Traffic {
 
   private rng: Rng;
   private tick = 0;
+  private nudge = new Float32Array(MAX_TRAFFIC);
+  private beside = new Uint8Array(MAX_TRAFFIC);
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private hit = { depth: 0, nx: 0, nz: 0, px: 0, pz: 0 };
 
@@ -379,6 +383,17 @@ export class Traffic {
       if (g < gap) { gap = g; lead = Math.max(0, car.u); }
     }
 
+    // someone alongside: sit still in the lane and leave a slot the player's car fits through
+    let nudge = 0, beside = 0;
+    for (let j = 0; j < MAX_TRAFFIC; j++) {
+      if (j === i || !this.live[j] || Math.abs(this.s[j] - this.s[i]) > this.halfLen[i] + this.halfLen[j] + 8) continue;
+      const step = this.lane[j] - this.lane[i];
+      if (step !== 1 && step !== -1) continue;
+      beside = 1;
+      nudge -= step * Math.max(0, (SLOT + this.halfWid[i] + this.halfWid[j] - LANE_WIDTH) / 2);
+    }
+    this.nudge[i] = nudge; this.beside[i] = beside;
+
     // never close the last gaps: hang back instead of joining a row that is full
     const ahead = this.lanesTaken(this.s[i] + ABREAST_GAP * 0.6, ABREAST_GAP * 0.62, i);
     const mine = (1 << this.lane[i]) | (1 << this.goal[i]);
@@ -408,7 +423,7 @@ export class Traffic {
     if (this.seenSlow[i] < 1e8) accel = Math.min(accel, (this.seenSlow[i] - 2.5 - v) * 1.2);
 
     if (gap < 1e8) {
-      const want = 3 + Math.max(0, v * style.gap * this.squeeze + (v * (v - lead)) / (2 * Math.sqrt(1.6 * 3.2)));
+      const want = NOSE + Math.max(0, v * style.gap * this.squeeze + (v * (v - lead)) / (2 * Math.sqrt(1.6 * 3.2)));
       const q = want / Math.max(gap, 0.6);
       accel = Math.min(accel, 1.6 * (1 - (v / Math.max(cruise, 1)) ** 4 - q * q));
     }
@@ -453,7 +468,7 @@ export class Traffic {
     } else {
       const t = this.clock + this.phase[i];
       const roam = style.wander * (Math.sin(t * 0.55) + 0.5 * Math.sin(t * 1.27));
-      const near = laneCentre(this.lane[i]) + roam + this.dodge[i];
+      const near = laneCentre(this.lane[i]) + this.nudge[i] + (this.beside[i] ? roam * 0.15 : roam) + this.dodge[i];
       const drift = (near - this.d[i]) * Math.min(1, dt * (Math.abs(this.dodge[i]) > 0.1 ? 2.6 : 0.8));
       this.d[i] += drift;
       this.yaw[i] += (Math.atan2(drift / dt, Math.max(v, 8)) - this.yaw[i]) * Math.min(1, dt * 6);
@@ -474,7 +489,7 @@ export class Traffic {
       const ds = this.s[j] - s;
       const closing = this.speed[i] - this.speed[j];
       const own = this.halfLen[i] + this.halfLen[j] - 4.6; // longer vehicles need more room
-      if (ds > -9 - own + Math.min(0, closing * 2.5) && ds < 10 + own + Math.max(0, closing * 2.5)) return false;
+      if (ds > -12 - own + Math.min(0, closing * 2.5) && ds < 13 + own + Math.max(0, closing * 2.5)) return false;
     }
     const mask = this.lanesTaken(s, ABREAST_GAP, i);
     if (this.bits(mask | (1 << lane) | (1 << this.lane[i])) > this.abreast) return false;
@@ -522,7 +537,11 @@ export class Traffic {
     if (!this.overlap(me.x, me.z, me.yaw, HALF_LENGTH, HALF_BODY, tx, tz, tyaw, this.halfLen[i], this.halfWid[i])) return;
     const h = this.hit; // normal points from the player to the other car
     const mass = this.massOf(i);
-    const total = car.tune.mass + mass;
+    // Forgiving hits: the player's car counts as heavier than it is, so it shoves cars aside and rolls on.
+    const easy = car.forgive;
+    const truck = this.kind[i] === TRUCK;
+    const mine = car.tune.mass * (1 + (truck ? 0.4 : 1.2) * easy);
+    const total = mine + mass;
     const fx = Math.sin(p.psi), fz = -Math.cos(p.psi), rx = Math.cos(p.psi), rz = Math.sin(p.psi);
     const ovx = body ? crash.vx[slot] : fx * this.speed[i], ovz = body ? crash.vz[slot] : fz * this.speed[i];
     const ax = h.px - me.x, az = h.pz - me.z;
@@ -539,7 +558,7 @@ export class Traffic {
       this.s[i] += (h.nx * fx + h.nz * fz) * (h.depth - back);
       this.d[i] += (h.nx * rx + h.nz * rz) * (h.depth - back);
     }
-    if (into > HARD) {
+    if (into > HARD + (truck ? 4 : 13) * easy) {
       // Too hard for simple physics: both cars become real 3D bodies this very step.
       car.wantsCrash = true;
       this.wake(i, road);
@@ -550,24 +569,27 @@ export class Traffic {
     car.scrape = Math.max(car.scrape, 0.5);
     if (into <= 0) return;
     const arm = ax * h.nz - az * h.nx;
-    const turn = 0.3;
-    const inertia = car.tune.mass * car.spec.yawRadius ** 2;
-    const j = (1.18 * into) / (1 / car.tune.mass + 1 / mass + (arm * arm * turn) / inertia);
+    const turn = 0.3 * (1 - 0.6 * easy);
+    const inertia = mine * car.spec.yawRadius ** 2;
+    const j = (1.18 * into) / (1 / mine + 1 / mass + (arm * arm * turn) / inertia);
     const slipX = -h.nz, slipZ = h.nx;
     const slip = rvx * slipX + rvz * slipZ;
-    const jt = -Math.sign(slip) * Math.min(0.2 * j + 200, Math.abs(slip) * car.tune.mass * 0.2);
+    const jt = -Math.sign(slip) * Math.min(0.2 * j + 200, Math.abs(slip) * mine * 0.2);
     const jx = -h.nx * j + slipX * jt, jz = -h.nz * j + slipZ * jt;
-    car.impulse(h.px, h.pz, jx, jz, turn);
+    const own = car.tune.mass / mine;
+    car.impulse(h.px, h.pz, jx * own, jz * own, turn);
     car.refresh();
     if (into > 1.2) {
       const y = 0.55;
-      crash.dent(0, me.x, me.z, me.yaw, h.px, y, h.pz, -h.nx, -h.nz, j / car.tune.mass, 0.6);
+      crash.dent(0, me.x, me.z, me.yaw, h.px, y, h.pz, -h.nx, -h.nz, j / mine, 0.6);
       crash.dent(slot, tx, tz, tyaw, h.px, y, h.pz, h.nx, h.nz, j / mass, 0.6);
     }
     if (into > 4.5 || body) {
       if (!body) this.crashes++;
       this.wake(i, road);
-      crash.push(slot, h.px, 0.5, h.pz, -jx, -jz);
+      // and the car that was hit goes a little sideways, out of the way
+      const aside = into > 4.5 ? (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * into * 0.22 * easy : 0;
+      crash.push(slot, h.px, 0.5, h.pz, -jx + rx * aside, -jz + rz * aside);
     } else {
       this.speed[i] = Math.max(0, this.speed[i] - (jx * fx + jz * fz) / mass);
       this.dodge[i] = side * 0.4;

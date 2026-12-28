@@ -12,6 +12,8 @@ export class Sim {
   readonly crash: CrashWorld;
   /** scales how fast cars break. 0 = nothing breaks for good. */
   damage = 1;
+  /** 0 = raw physics. 1 = you can shove cars aside, and hits do not throw you around as much. */
+  forgive = 1;
   /** speed change of the biggest hit to the player this step, m/s */
   shock = 0;
   private jolt: Float64Array;
@@ -42,6 +44,7 @@ export class Sim {
   step(input: Controls): void {
     const { car, crash, road, traffic } = this;
     crash.begin();
+    car.forgive = crash.forgive = this.forgive;
     this.shock = 0;
     if (crash.active[0]) this.tumble(input); else car.step(input, road);
     const w = car.wallDent;
@@ -65,7 +68,7 @@ export class Sim {
     crash.brake[0] = Math.max(crash.brake[0], input.brake);
     const straight = car.speed < 6 || Math.abs(Math.atan2(car.v, car.u)) < 0.6;
     const wheelsDown = crash.upright[0] > 0.96 && Math.abs(crash.y[0]) < 0.12;
-    if (!car.dead && age > 0.45 && crash.calm[0] > 0.3 && wheelsDown && straight && crash.tumble[0] < 1.2) crash.release(0);
+    if (!car.dead && age > 0.45 - 0.2 * this.forgive && crash.calm[0] > 0.3 - 0.15 * this.forgive && wheelsDown && straight && crash.tumble[0] < 1.2) { crash.release(0); car.steady = 1.3; }
     else if (age > 2.5 && crash.upright[0] < 0.5 && crash.tumble[0] < 0.4) car.dead = true; // on its roof or side
   }
 
@@ -77,7 +80,7 @@ export class Sim {
       const h = crash.impacts[n];
       const old = jolt[h.slot];
       jolt[h.slot] += h.strength;
-      const limit = h.slot ? 15 : 21;
+      const limit = h.slot ? 15 : 21 * (1 + 0.3 * this.forgive);
       const add = ((jolt[h.slot] / limit) ** 1.7 - (old / limit) ** 1.7) * this.damage;
       if (h.slot === 0) {
         car.hurt += add;
