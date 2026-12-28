@@ -75,14 +75,21 @@ export function wheelBlur(hub: THREE.Object3D): WheelLook {
 
   const at: number[] = [], alpha: number[] = [], ao: number[] = [], idx: number[] = [];
   const SEG = 64;
-  let last = 0;
+  // average profile, then smoothed: a real blur has soft bands, not grooves
+  let depth: number[] = [], seen: number[] = [], last = 0;
   for (let r = 0; r < RINGS; r++) {
     let n = 0, x = 0;
     for (let a = 0; a < AROUND; a++) { const v = cover[r * AROUND + a]; if (v > -1e8) { n++; x += v; } }
     if (n) last = x / n;
+    depth.push(last); seen.push(n / AROUND);
+  }
+  const soft = (l: number[]): number[] => l.map((v, i) => (l[Math.max(0, i - 1)] + v * 2 + l[Math.min(l.length - 1, i + 1)]) / 4);
+  for (let k = 0; k < 6; k++) depth = soft(depth);
+  for (let k = 0; k < 2; k++) seen = soft(seen);
+  for (let r = 0; r < RINGS; r++) {
     for (let s = 0; s <= SEG; s++) {
       const w = (s / SEG) * Math.PI * 2, q = ((r + 0.5) / RINGS) * reach;
-      at.push(last * out, Math.cos(w) * q, Math.sin(w) * q); alpha.push(n / AROUND); ao.push(0.85);
+      at.push(depth[r] * out, Math.cos(w) * q, Math.sin(w) * q); alpha.push(seen[r]); ao.push(0.85);
       if (r && s < SEG) { const i = r * (SEG + 1) + s, j = i - SEG - 1; if (out > 0) idx.push(j, i, i + 1, j, i + 1, j + 1); else idx.push(j, i + 1, i, j, j + 1, i + 1); }
     }
   }
@@ -96,7 +103,7 @@ export function wheelBlur(hub: THREE.Object3D): WheelLook {
   const smear = (chrome ?? (metal[0].material as THREE.MeshPhysicalNodeMaterial)).clone() as THREE.MeshPhysicalNodeMaterial;
   smear.name = 'spoke_blur';
   smear.lightsNode = (chrome ?? (metal[0].material as THREE.MeshPhysicalNodeMaterial)).lightsNode;
-  smear.roughness = 0.42;
+  smear.roughness = 0.62;
   smear.color.setRGB(0.72, 0.73, 0.75);
   smear.transparent = true; smear.depthWrite = false; smear.side = THREE.DoubleSide;
   smear.opacityNode = attribute<'float'>('aCover', 'float').mul(fade).mul(0.92);
