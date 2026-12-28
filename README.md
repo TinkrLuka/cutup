@@ -26,12 +26,17 @@ The player's car is the orange RX-7 from `~/Games/rx7-model` (its `rx7-game.glb`
 - `src/render/rx7.ts` loads it, scales it by 1.04 so its wheels sit where the driving model has them, and sets up wheels, steering, brake lamps and damage.
 - `src/render/rx7Materials.ts` is the paint, glass and metal. All of them share one small sky picture: reflection pictures must all be the same size, or materials rebuild and the game freezes.
 - Only the big outside panels cast shadows. Redrawing the whole car into the shadow every frame cost more than half the frame.
-- `node tools/car.mjs looks|wheels|glass|crash|drift|repair|webgl` takes pictures of it in a hidden Chrome. `tests/rx7.test.ts` checks size, wheels, damage and repair.
+- `src/render/rx7Coat.ts` is the clear coat. It mirrors clouds, hills, barriers, posts and lane lines from where the car really is.
+- `node tools/car.mjs looks|rear|wheels|glass|crash|drift|repair|webgl` takes pictures of it in a hidden Chrome. `tests/rx7.test.ts` checks size, wheels, damage and repair.
 
 - `src/render/rx7Glass.ts` breaks its windows. Windshield: laminated, so it cracks in a web around the hit, whitens and sags but stays in. Side and rear windows: tempered, so they burst into cubes and leave crumbs along the frame. Lamp covers crack and lose pieces. The crack pictures come from `node tools/glass-maps.mjs`.
 - `src/render/rx7Wheels.ts` blurs the spokes when a wheel turns too fast to see. A locked wheel shows its spokes.
 
 To add another car: same part names, one object per wheel and window, then a loader like `rx7.ts` that returns a `CarModel`, and load it in `src/main.ts`.
+
+## Phone
+
+The same build runs on a phone. `src/device.ts` notices a touch screen and picks smaller budgets (cars, shadow, debris, starting sharpness), `src/touch.ts` is the thumb controls. Add `?phone` to try it on a computer. `node tools/phone.mjs [upright]` plays it as a phone with the processor slowed 4 times. `base: './'` in the Vite config lets the `dist` folder run from any address.
 
 ## Crashes
 
