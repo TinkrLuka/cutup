@@ -96,7 +96,6 @@ export class Car {
   private gearHold = 0;
   private stopped = 0;
   private limitCut = 0;
-  private scraping = 0;
   private torquePeak = 1;
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private pos: RoadPos = { s: 0, d: 0 };
@@ -154,7 +153,7 @@ export class Car {
     this.u = this.speed = speed;
     this.sx = this.sxv = this.sy = this.syv = this.sh = this.shv = 0;
     this.steerInput = this.throttle = this.brake = 0;
-    this.dazed = this.scrape = this.hit = this.shifting = this.stopped = this.scraping = 0;
+    this.dazed = this.scrape = this.hit = this.shifting = this.stopped = 0;
     this.wheelSlip.fill(0);
     this.wheelW.fill(speed / this.spec.wheelRadius);
     this.gear = this.gearFor(speed);
@@ -554,7 +553,6 @@ export class Car {
     const cvx = this.vx - this.yawRate * rz;
     const cvz = this.vz + this.yawRate * rx;
     const into = (cvx * nx + cvz * nz) * side;
-    this.scraping = 0.1;
     this.scrape = clamp(this.speed / 40, 0.15, 1);
     if (into <= 0) return;
     const arm = rx * nz - rz * nx;
