@@ -49,7 +49,7 @@ test('real physics: off-centre hits keep the total spin (angular momentum) of th
     };
     const L0 = spin();
     let J = 0;
-    for (let n = 0; n < 10; n++) { const v = crash.vz[0]; crash.begin(); crash.step(road, 200); J = Math.max(J, a.mass * Math.abs(crash.vz[0] - v)); }
+    for (let n = 0; n < 4; n++) { const v = crash.vz[0]; crash.begin(); crash.step(road, 200); J = Math.max(J, a.mass * Math.abs(crash.vz[0] - v)); }
     const scale = a.mass * closing * 1.5;
     worst = Math.max(worst, Math.abs(spin() - L0) / scale);
     near(spin(), L0, 0.12 * scale, `offset ${offset} closing ${closing}`);

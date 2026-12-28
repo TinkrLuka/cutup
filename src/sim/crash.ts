@@ -90,6 +90,7 @@ export class CrashWorld {
   private nx = 0; private ny = 0; private nz = 0;
   private reading = 0;
   private lean = 0;
+  private onWall = false;
   private other!: RAPIER.Collider;
   private self!: RAPIER.Collider;
 
@@ -324,7 +325,7 @@ export class CrashWorld {
     // angle from nose to travel; past sideways, going backwards is just as straight
     const out = Math.atan2(this.vx[i] * -bz + this.vz[i] * bx, -(this.vx[i] * bx + this.vz[i] * bz));
     const slip = Math.abs(out) < 1.9 ? out : 0;
-    const want = Math.max(-8, Math.min(8, slip * 6 + w.y * 4)) * on * much;
+    const want = Math.max(-16, Math.min(16, slip * 7 + w.y * 5)) * on * much;
     this.f.y -= spin * want;
     // roll only: the spin around the car's own length
     const roll = w.x * bx + w.y * by + w.z * bz;
@@ -367,11 +368,13 @@ export class CrashWorld {
 
   private onPair = (other: RAPIER.Collider): void => {
     this.other = other;
+    if (other !== this.ground && !this.owner.has(other.handle)) this.onWall = true;
     this.world.contactPair(this.self, other, this.onManifold);
   };
 
   private contacts(i: number): void {
     this.reading = i;
+    this.onWall = false;
     this.hx = this.hy = this.hz = this.hw = this.nx = this.ny = this.nz = 0;
     this.lx0 = this.ly0 = this.lz0 = 1e12;
     this.lx1 = this.ly1 = this.lz1 = -1e12;
@@ -390,7 +393,15 @@ export class CrashWorld {
     if (strength > 1 && this.upright[i] > 0.5) {
       const s = this.shapes[i];
       const px = this.vx[i] - this.bx[i], pz = this.vz[i] - this.bz[i];
-      const ax = this.hx / this.hw - this.x[i], az = this.hz / this.hw - this.z[i];
+      let ax = this.hx / this.hw - this.x[i], az = this.hz / this.hw - this.z[i];
+      if (this.onWall) {
+        // Nose or tail into a wall: the corner that lands first folds until the whole width is pushing.
+        const yaw = this.yaw(i), fx = Math.sin(yaw), fz = -Math.cos(yaw);
+        const square = Math.min(1, Math.abs(px * fx + pz * fz) / (Math.hypot(px, pz) + 1e-6));
+        const out = ax * -fz + az * fx; // how far to the right of the middle
+        const fold = out * (1 - 1 / (1 + (strength / 8) * square ** 6));
+        ax -= -fz * fold; az -= fx * fold;
+      }
       this.yawRate[i] = this.bw[i] + ((ax * pz - az * px) * 12 * TWIST) / (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4);
       const w = this.bodies[i].angvel(this.b) as V;
       w.y = -this.yawRate[i];
