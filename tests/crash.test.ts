@@ -125,6 +125,31 @@ test('you can hit cars and keep going, but not through everything', async (t) =>
   assert.ok(wall.dead && parked.dead);
 });
 
+test('big hits: the tail stays behind you, nobody ends up on the roof', async (t) => {
+  let n = 0, most = 0, up = 1;
+  for (const preset of presets) for (const mph of [80, 110, 140]) {
+    for (const offset of [-1.3, -0.6, 0, 0.6, 1.3]) for (const angle of [-8, 0, 8]) for (const truck of [false, true]) {
+      const r = await lab({ preset, mph, offset, angle, forgive: 1, npc: { mph: 55, truck }, seconds: 3 });
+      if (r.control === -2) continue;
+      n++; most = Math.max(most, r.turned); up = Math.min(up, r.up);
+    }
+  }
+  t.diagnostic(`${n} hits, turned at most ${most.toFixed(0)} deg, least upright ${up.toFixed(2)}`);
+  assert.ok(most < 60 && up > 0.5);
+});
+
+test('turning at speed: a lane change takes no longer at 140 than at 60', (t) => {
+  for (const id of presets) {
+    const took = [60, 140].map((mph) => {
+      const road = new Road(1, true), car = setup(id, mph, road, 0), from = car.pose.d, input = idle();
+      input.steer = 1; input.throttle = 0.5;
+      return run(car, road, 3, input, () => car.pose.d - from > 3.7);
+    });
+    t.diagnostic(`${id}: 3.7 m sideways in ${took.map((s) => s.toFixed(2)).join(' s at 60, ')} s at 140`);
+    assert.ok(took[1] <= took[0] * 1.05);
+  }
+});
+
 test('gaps in heavy traffic fit the player car', async (t) => {
   const road = new Road(5);
   const sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip });

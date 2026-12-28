@@ -562,6 +562,10 @@ export class Traffic {
       // Too hard for simple physics: both cars become real 3D bodies this very step.
       car.wantsCrash = true;
       this.wake(i, road);
+      if (easy > 0 && !truck) { // it peels off to the side instead of riding on your nose
+        const push = (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * Math.min(into, 30) * 0.16 * easy;
+        crash.push(slot, tx, 0.5, tz, rx * push, rz * push);
+      }
       this.crashes++;
       car.registerHit(into, side);
       return;
