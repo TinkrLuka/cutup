@@ -4,8 +4,8 @@ import type { CrashWorld, Shape } from './crash.ts';
 import { HALF_WIDTH, LANES, LANE_WIDTH, laneCentre, type Road, type RoadPoint, type RoadPos } from './road.ts';
 
 export const MAX_TRAFFIC = 130;
-const AHEAD = 820;
-const BEHIND = 130;
+const AHEAD = 600;
+const BEHIND = 110;
 /** closing speed (m/s) above which a hit goes to full 3D physics */
 export const HARD = 7.5;
 const ABREAST_GAP = 20;
@@ -113,7 +113,7 @@ export class Traffic {
   crashes = 0;
   enabled = false;
   /** 0..1, share of the pool in use */
-  density = 0.8;
+  density = 0.9;
 
   private rng: Rng;
   private tick = 0;

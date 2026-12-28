@@ -5,7 +5,7 @@ const KEY = 'cutup.settings.v1';
 export class Settings {
   readonly tunes: Record<PresetId, Tune> = { grip: { ...DEFAULT_TUNE.grip }, drift: { ...DEFAULT_TUNE.drift } };
   readonly camera: CameraTune = { ...DEFAULT_CAMERA };
-  density = 0.8;
+  density = 0.9;
   /** how easily cars break, 0 = never for good */
   damage = 1;
 
@@ -45,7 +45,7 @@ export class Settings {
   reset(id: PresetId): void {
     Object.assign(this.tunes[id], DEFAULT_TUNE[id]);
     Object.assign(this.camera, DEFAULT_CAMERA);
-    this.density = 0.8;
+    this.density = 0.9;
     this.damage = 1;
     this.save();
   }

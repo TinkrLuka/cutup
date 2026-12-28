@@ -139,14 +139,13 @@ if (mode === 'extras') {
 if (mode === 'alive') {
   // Dense traffic while weaving: pictures plus a count of what drivers did.
   await page.evaluate(() => {
-    const c = window.cutup; c.traffic.density = c.settings.density = 0.8; c.act('KeyT');
+    const c = window.cutup;  c.act('KeyT');
     const n = window.seen = { horns: 0, blinks: new Set(), brakes: new Set(), kinds: {} };
     const play = c.sound.play.bind(c.sound); c.sound.play = (t, ...a) => { if (t === 'horn') n.horns++; play(t, ...a); };
     setInterval(() => { const t = c.traffic; for (let i = 0; i < c.traffic.live.length; i++) if (t.live[i] && Math.abs(t.s[i] - c.car.pose.s) < 200) { if (t.lamp(i)) n.blinks.add(i); if (t.braking[i]) n.brakes.add(i); } }, 50);
   });
   await setSpeed(95); await autopilot(true, 105); await wait(4000); await shot('13-alive'); await wait(9000); await shot('14-alive');
-  await page.evaluate(() => { const c = window.cutup, t = c.traffic, me = c.car.pose; let b = -1; for (let i = 0; i < c.traffic.live.length; i++) { const ds = t.s[i] - me.s; if (t.live[i] && t.kind[i] !== 1 && ds > 70 && ds < 260 && (b < 0 || ds < t.s[b] - me.s)) b = i; } if (b >= 0) { t.knocked[b] = 2; t.wreck[b] = 1; t.yaw[b] = 0.8; } });
-  await wait(1800); await shot('15-wreck'); await key.press('KeyH'); await wait(400); await shot('16-keys-hidden');
+  await shot('15-dense'); await key.press('KeyH'); await wait(400); await shot('16-keys-hidden');
   console.log(await page.evaluate(() => { const n = window.seen; const k = [0, 0, 0, 0, 0]; const t = window.cutup.traffic; for (let i = 0; i < c.traffic.live.length; i++) if (t.live[i]) k[t.kind[i]]++; return `horns ${n.horns}, blinked ${n.blinks.size}, braked ${n.brakes.size}, commuter/truck/speeder/nervous/distracted ${k.join('/')}`; }));
 }
 if (mode === 'crash') {
