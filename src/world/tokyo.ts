@@ -36,7 +36,7 @@ export class Tokyo {
   mirrorScale = 0.7;
   /** share of a frame the shutter is open; 0 switches the speed blur off */
   readonly shutter = uniform(0.5);
-  private before = uniform(new THREE.Matrix4()); private unproject = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());
+  private before = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());
   private wasView = new THREE.Matrix4(); private nowView = new THREE.Matrix4(); private fresh = true;
   cubeFaces = 1;
   /** tests: skip blur, glow and film response */
@@ -247,7 +247,8 @@ export class Tokyo {
     this.nowView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (this.fresh || this.leap(camera)) this.wasView.copy(this.nowView);
     this.fresh = false;
-    this.before.value.copy(this.wasView); this.unproject.value.copy(this.nowView).invert(); this.toCar.value.copy(hide[0].matrixWorld).invert();
+    const back = this.nowView.clone().invert();
+    this.before.value.multiplyMatrices(this.wasView, back); this.toCar.value.copy(hide[0].matrixWorld).invert().multiply(back);
     if (this.plain) renderer.render(scene, camera); else this.pipeline(renderer, scene, camera).render();
     this.wasView.copy(this.nowView);
   }
@@ -262,15 +263,15 @@ export class Tokyo {
     const halo: N = bloom(picture.min(vec4(30)), 0.3, 0.7, 1.2);
     post.outputNode = Fn(() => {
       const at: N = screenUV, z: N = depth.sample(at).r, clip: N = vec4(at.x.mul(2).sub(1), float(1).sub(at.y).mul(2).sub(1), z, 1);
-      const w0: N = this.unproject.mul(clip), place: N = w0.xyz.div(w0.w), car: N = this.toCar.mul(vec4(place, 1)).xyz;
+      const carAt = (cl: N): N => { const v: N = this.toCar.mul(cl); return v.xyz.div(v.w); }, car: N = carAt(clip).toVar();
       // the car moves along with the camera and stays sharp
       const mine: N = step(abs(car.x), 1.15).mul(step(abs(car.z), 2.45)).mul(step(0.05, car.y)).mul(step(car.y, 1.7));
-      const p1: N = this.before.mul(vec4(place, 1)), old: N = vec2(p1.x.div(p1.w).mul(0.5).add(0.5), float(0.5).sub(p1.y.div(p1.w).mul(0.5)));
+      const p1: N = this.before.mul(clip), old: N = vec2(p1.x.div(p1.w).mul(0.5).add(0.5), float(0.5).sub(p1.y.div(p1.w).mul(0.5)));
       const move: N = at.sub(old).mul(this.shutter).mul(float(1).sub(mine)).clamp(-0.035, 0.035).toVar();
       const jitter: N = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       let sum: N = picture.sample(at).rgb, all: N = float(1);
       for (const i of [-3, -2, -1, 1, 2, 3]) {
-        const q: N = at.add(move.mul(float(i).add(jitter).div(6))), zz: N = depth.sample(q).r, ww: N = this.unproject.mul(vec4(q.x.mul(2).sub(1), float(1).sub(q.y).mul(2).sub(1), zz, 1)) as N, cc: N = (this.toCar.mul(ww.div(ww.w)) as N).xyz;
+        const q: N = at.add(move.mul(float(i).add(jitter).div(6))), cc: N = carAt(vec4(q.x.mul(2).sub(1), float(1).sub(q.y).mul(2).sub(1), depth.sample(q).r, 1)).toVar();
         const ok: N = float(1).sub(step(abs(cc.x), 1.15).mul(step(abs(cc.z), 2.45)).mul(step(0.05, cc.y)).mul(step(cc.y, 1.7))); // do not smear the car onto the road
         sum = sum.add(picture.sample(q).rgb.min(40).mul(ok)); all = all.add(ok);
       }
