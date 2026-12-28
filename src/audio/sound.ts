@@ -1,0 +1,68 @@
+import workletUrl from './worklet.ts?worker&url';
+import { PARAMS, type SoundEvent } from './dsp.ts';
+import type { Car } from '../sim/car.ts';
+import type { PresetId } from '../sim/params.ts';
+
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+export class Sound {
+  muted = false;
+  private ctx: AudioContext | null = null;
+  private node: AudioWorkletNode | null = null;
+  private params: AudioParam[] = [];
+  private msg: SoundEvent = { type: 'pop', amount: 0, pan: 0 };
+  private squeal = 0;
+  private lastLoad = 0;
+  private ups = 0;
+
+  /** Must be called from a key press or click. */
+  async start(): Promise<void> {
+    if (this.ctx) return;
+    try {
+      const ctx = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
+      await ctx.audioWorklet.addModule(workletUrl);
+      const node = new AudioWorkletNode(ctx, 'car-sound', { numberOfInputs: 0, outputChannelCount: [2] });
+      this.params = PARAMS.map((n) => node.parameters.get(n) as AudioParam);
+      node.connect(ctx.destination);
+      this.node = node;
+      await ctx.resume();
+    } catch (e) {
+      console.warn('Sound is off:', e);
+    }
+  }
+
+  get state(): string { return this.ctx?.state ?? 'none'; }
+
+  setPaused(paused: boolean): void {
+    if (!this.ctx) return;
+    void (paused ? this.ctx.suspend() : this.ctx.resume());
+  }
+
+  play(type: SoundEvent['type'], amount: number, pan = 0): void {
+    if (!this.node) return;
+    this.msg.type = type; this.msg.amount = amount; this.msg.pan = pan;
+    this.node.port.postMessage(this.msg);
+  }
+
+  update(car: Car, preset: PresetId, volume: number, dt: number): void {
+    if (!this.node) return;
+    const p = this.params;
+    let slip = 0;
+    for (let i = 0; i < 4; i++) slip = Math.max(slip, (car.wheelSlip[i] - 0.82) * Math.min(1, car.wheelLoad[i] / 2500));
+    const want = clamp01(slip * 0.75) * clamp01(car.speed / 7 + slip * 0.2);
+    this.squeal += (want - this.squeal) * (1 - Math.exp(-(want > this.squeal ? 16 : 9) * dt));
+    p[0].value = car.rpm;
+    p[1].value = car.limiter > 0.5 ? car.load * 0.3 : car.load;
+    p[2].value = car.speed;
+    p[3].value = this.squeal;
+    p[4].value = car.scrape;
+    p[5].value = preset === 'drift' ? 1 : 0;
+    p[6].value = this.muted ? 0 : volume;
+    const revs = car.rpm / car.spec.redline;
+    if (car.upshifts !== this.ups) {
+      this.ups = car.upshifts;
+      if (car.throttle > 0.5) this.play('pop', 0.45 + 0.4 * revs);
+    } else if (this.lastLoad > 0.7 && car.throttle < 0.3 && revs > 0.55 && car.shifting <= 0) this.play('pop', 0.35 * revs);
+    if (car.shifting <= 0) this.lastLoad = car.throttle;
+  }
+}

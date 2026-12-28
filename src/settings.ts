@@ -1,0 +1,42 @@
+import { CAMERA_SLIDERS, DEFAULT_CAMERA, DEFAULT_TUNE, TUNE_SLIDERS, type CameraTune, type PresetId, type SliderDef, type Tune } from './sim/params.ts';
+
+const KEY = 'cutup.settings.v1';
+
+export class Settings {
+  readonly tunes: Record<PresetId, Tune> = { grip: { ...DEFAULT_TUNE.grip }, drift: { ...DEFAULT_TUNE.drift } };
+  readonly camera: CameraTune = { ...DEFAULT_CAMERA };
+  density = 0.65;
+
+  constructor() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+      if (!saved) return;
+      this.merge(this.tunes.grip, saved.grip, TUNE_SLIDERS);
+      this.merge(this.tunes.drift, saved.drift, TUNE_SLIDERS);
+      this.merge(this.camera, saved.camera, CAMERA_SLIDERS);
+      if (Number.isFinite(saved.density)) this.density = Math.min(1, Math.max(0.1, saved.density));
+    } catch { /* unreadable settings: keep the defaults */ }
+  }
+
+  private merge<T>(into: T, from: Record<string, unknown> | undefined, defs: SliderDef<T>[]): void {
+    for (const d of defs) {
+      const v = from?.[d.key];
+      if (typeof v === 'number' && Number.isFinite(v)) (into as Record<string, number>)[d.key] = Math.min(d.max, Math.max(d.min, v));
+    }
+  }
+
+  save(): void {
+    try { localStorage.setItem(KEY, this.text()); } catch { /* private window */ }
+  }
+
+  text(): string {
+    return JSON.stringify({ grip: this.tunes.grip, drift: this.tunes.drift, camera: this.camera, density: this.density }, null, 2);
+  }
+
+  reset(id: PresetId): void {
+    Object.assign(this.tunes[id], DEFAULT_TUNE[id]);
+    Object.assign(this.camera, DEFAULT_CAMERA);
+    this.density = 0.65;
+    this.save();
+  }
+}

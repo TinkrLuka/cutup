@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MPH, idle, run, setup } from './helpers.ts';
 import { HALF_BODY } from '../src/sim/car.ts';
 import { MAX_TRAFFIC, Traffic } from '../src/sim/traffic.ts';
-import { HALF_WIDTH, LANES, Road, laneCentre } from '../src/sim/road.ts';
+import { HALF_WIDTH, LANES, Road } from '../src/sim/road.ts';
 
 /** Widest open gap across the road in the 14 m around s. */
 function widestGap(tr: Traffic, s: number): number {
