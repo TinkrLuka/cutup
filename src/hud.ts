@@ -40,7 +40,7 @@ export class Hud {
   }
 
   /** Current choice next to its key, e.g. which car is active. */
-  setLive(id: 'car' | 'camera' | 'traffic' | 'sound', text: string): void { this.live[id].textContent = text; }
+  setLive(id: 'body' | 'car' | 'camera' | 'traffic' | 'sound', text: string): void { this.live[id].textContent = text; }
 
   /** Message that stays until cleared with ''. */
   hold(text: string): void {

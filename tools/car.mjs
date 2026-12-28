@@ -1,0 +1,68 @@
+// Pictures of the player's car in a hidden Chrome window. node tools/car.mjs [looks|crash|swap]   (build first)
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+import { mkdirSync } from 'node:fs';
+const mode = process.argv[2] ?? 'looks';
+mkdirSync('shots', { recursive: true });
+const port = 5500 + Math.floor(Math.random() * 90);
+const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required'] });
+const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: 1 });
+const log = [];
+page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'info') log.push(m.text().slice(0, 400)); });
+page.on('pageerror', (e) => log.push(String(e).slice(0, 400)));
+const shot = (n) => page.screenshot({ path: `shots/${n}.png` });
+const t0 = Date.now();
+await page.goto(`http://127.0.0.1:${port}/?test${mode === 'webgl' ? '&webgl' : ''}`);
+await page.waitForFunction(() => window.cutup, null, { timeout: 60000 });
+console.log('ready in', Date.now() - t0, 'ms', await page.evaluate(() => window.cutup.backend));
+await page.waitForTimeout(400);
+/** Freeze the game and look at the car from anywhere: metres from the car, +x right, -z ahead. */
+const from = async (name, eye, at, fov = 32) => {
+  await page.evaluate(async ([eye, at, fov]) => {
+    const { renderer, camera, scene, model } = window.cutup;
+    window.loop ??= renderer.getAnimationLoop?.() ?? null;
+    renderer.setAnimationLoop(null);
+    const V = camera.position.constructor;
+    const e = model.root.localToWorld(new V(...eye)), a = model.root.localToWorld(new V(...at));
+    camera.up.set(0, 1, 0); camera.rotation.order = 'XYZ'; camera.position.copy(e); camera.lookAt(a); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    renderer.render(scene, camera);
+    await new Promise(requestAnimationFrame);
+  }, [eye, at, fov]);
+  await shot(name);
+};
+const VIEWS = { front: [[-3.4, 1.35, -5.2], [0, 0.5, 0]], side: [[-7, 1.1, 0], [0, 0.55, 0]], rear: [[3.6, 1.5, 5.2], [0, 0.55, 0]], wheel: [[-2.6, 0.6, -2.2], [-0.85, 0.32, -1.2]] };
+if (mode === 'looks' || mode === 'webgl') {
+  await page.keyboard.press('KeyT');
+  await shot('r-chase');
+  await page.keyboard.press('KeyC'); await page.waitForTimeout(300); await shot('r-hood'); await page.keyboard.press('KeyC');
+  await page.keyboard.down('KeyS'); await page.waitForTimeout(120); await page.keyboard.up('KeyS');
+  await page.evaluate(() => { document.querySelectorAll('body > :not(canvas)').forEach((e) => { e.style.visibility = 'hidden'; }); });
+  for (const [n, [e, a]] of Object.entries(VIEWS)) await from(`r-${n}`, e, a);
+}
+if (mode === 'crash') {
+  const hit = (mph) => page.evaluate((mph) => {
+    const { sim, car, traffic: t, crash, model, rig, road } = window.cutup;
+    sim.reset(0); model.damage.repair();
+    for (let i = 0; i < t.live.length; i++) { t.live[i] = 0; crash.release(i + 1); }
+    t.density = 0.031;
+    const s = car.pose.s; car.place(road, s, 0.5, mph / 2.237); rig.snap();
+    t.live[0] = 1; t.kind[0] = 0; t.s[0] = t.ps[0] = s + 25; t.d[0] = t.pd[0] = 0; t.lane[0] = t.goal[0] = 2; t.speed[0] = t.cruise[0] = 24; t.halfLen[0] = 2.3; t.halfWid[0] = 0.92; t.height[0] = 1.5; t.hurt[0] = t.wreck[0] = 0; t.yaw[0] = 0; t.timer0();
+  }, mph);
+  const say = async (n) => console.log(n, await page.evaluate(() => { const { model, car } = window.cutup; const d = model.damage; return JSON.stringify({ hurt: +car.hurt.toFixed(2), bend: +d.deepest.toFixed(2), lost: d.parts.filter((p) => p.gone).map((p) => p.object.name), wheels: d.wheels.filter((w) => w.gone).length, glass: d.panes.map((p) => p.state).join(''), vertices: d.vertices }); }));
+  await hit(95); await page.waitForTimeout(2300); await shot('x-light-chase'); await say('95 mph into 54');
+  await hit(145); await page.waitForTimeout(700); await shot('x-hard-now'); await page.waitForTimeout(2600); await shot('x-hard-chase'); await say('145 mph into 54');
+  await page.keyboard.press('KeyR'); await page.waitForTimeout(500); await shot('x-repaired'); await say('after R');
+  await hit(145); await page.waitForTimeout(3000);
+  await from('x-hard-front', [-3.2, 1.6, -5], [0, 0.5, -0.4], 34); await from('x-hard-side', [-6.5, 1.3, 0], [0, 0.55, 0]);
+}
+if (mode === 'swap') {
+  const names = () => page.evaluate(() => { const c = window.cutup; return `${c.settings.body} ${c.bodies.map((b) => b.root.visible)} ${c.car.spec.name}`; });
+  console.log(await names());
+  await page.keyboard.press('KeyV'); await page.waitForTimeout(300); console.log(await names()); await shot('s-plain');
+  await page.reload(); await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }); console.log('reload:', await names());
+  await page.keyboard.press('KeyV'); await page.keyboard.press('KeyQ'); await page.waitForTimeout(300); console.log(await names());
+  await page.keyboard.down('KeyW'); await page.keyboard.down('KeyD'); await page.waitForTimeout(700); await page.keyboard.down('Space'); await page.waitForTimeout(500); await page.keyboard.up('Space'); await page.waitForTimeout(400); await shot('s-drift');
+}
+console.log(log.length ? log.join('\n') : 'console clean');
+await browser.close(); await server.close(); process.exit(0);

@@ -453,7 +453,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { sim, crash, effects, get model() { return model; }, bodies, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, act, renderer, camera, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { sim, crash, effects, get model() { return model; }, bodies, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 
