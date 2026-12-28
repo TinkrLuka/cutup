@@ -2,7 +2,7 @@
 // node tools/tokyo.mjs shot 1390 1450,2,60 ...   car at metre, across, mph, seconds @ free camera at s,d,h, to s,d,h, angle    node tools/tokyo.mjs drive   whole route, frame times
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 const [mode = 'shot', ...rest] = process.argv.slice(2);
 mkdirSync('shots', { recursive: true });
 const port = 5700 + Math.floor(Math.random() * 90);
@@ -53,10 +53,11 @@ if (mode === 'shot') {
     const r = await page.evaluate(async (shots) => {
       const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), L = [];
       for (const b of shots) { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()); g.canvas.width = i.width; g.canvas.height = i.height; g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data, l = new Float32Array(d.length / 4); for (let k = 0; k < l.length; k++) l[k] = Math.max(d[k * 4], d[k * 4 + 1], d[k * 4 + 2]); L.push(l); }
-      let flash = 0, worst = 0; for (let f = 1; f + 1 < L.length; f++) for (let k = 0; k < L[f].length; k++) { const a = L[f][k] - L[f - 1][k], b = L[f][k] - L[f + 1][k], v = Math.sign(a) === Math.sign(b) ? Math.min(Math.abs(a), Math.abs(b)) : 0; if (v > 25) flash++; if (v > worst) worst = v; }
-      return { flashesPerPicture: +(flash / (L.length - 2)).toFixed(1), strongest: Math.round(worst) };
+      let flash = 0, worst = 0; const map = new Float32Array(L[0].length); for (let f = 1; f + 1 < L.length; f++) for (let k = 0; k < L[f].length; k++) { const a = L[f][k] - L[f - 1][k], b = L[f][k] - L[f + 1][k], v = Math.sign(a) === Math.sign(b) ? Math.min(Math.abs(a), Math.abs(b)) : 0; if (v > 25) { flash++; map[k]++; } if (v > worst) worst = v; }
+      const d = g.getImageData(0, 0, g.canvas.width, g.canvas.height); for (let k = 0; k < map.length; k++) if (map[k]) { d.data[k * 4] = 255; d.data[k * 4 + 1] = Math.min(255, map[k] * 25); d.data[k * 4 + 2] = 255; } g.putImageData(d, 0, 0);
+      return { map: g.canvas.toDataURL('image/png').slice(22), flashesPerPicture: +(flash / (L.length - 2)).toFixed(1), strongest: Math.round(worst) };
     }, shots);
-    console.log(from, JSON.stringify(r));
+    writeFileSync(`shots/sparkle-${from}.png`, Buffer.from(r.map, 'base64')); delete r.map; console.log(from, JSON.stringify(r));
   }
 } else if (mode === 'pile') {
   // drive hard into heavy traffic again and again without resets, and say what each slow picture was busy with
