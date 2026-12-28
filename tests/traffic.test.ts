@@ -136,13 +136,14 @@ test('drivers react to a close pass in their own way', (t) => {
   for (const kind of [COMMUTER, TRUCK, SPEEDER, NERVOUS, DISTRACTED]) {
     let honks = 0, moved = 0, slowest = 99, fastest = 0, fault = 0;
     for (let seed = 1; seed <= 12; seed++) {
-      const { road, car, tr } = lone(kind, 25, 2.75, 3, 28, new Traffic(seed));
+      const { road, car, tr } = lone(kind, 25, 3.7, 3, 28, new Traffic(seed));
+      car.place(road, 100, 0.95, 90 / MPH);
       const input = { ...idle(), throttle: 0.5 };
       run(car, road, 6, input, () => {
         tr.step(road, car);
         for (let i = 1; i < MAX_TRAFFIC; i++) tr.live[i] = 0;
         honks += tr.honkCount;
-        if (tr.nearMisses) { moved = Math.max(moved, tr.d[0] - 2.75); slowest = Math.min(slowest, tr.speed[0]); fastest = Math.max(fastest, tr.speed[0]); }
+        if (tr.nearMisses) { moved = Math.max(moved, tr.d[0] - 3.7); slowest = Math.min(slowest, tr.speed[0]); fastest = Math.max(fastest, tr.speed[0]); }
       });
       fault += tr.crashes;
     }
@@ -204,4 +205,17 @@ test('crashes spread, broken cars clear the lanes, and the road never blocks', (
   t.diagnostic(`10 crashes: ${piled} other cars caught up, ${parked} still parked on the shoulder in range, longest in lanes ${longest.toFixed(1)}s, narrowest best gap ${narrow.toFixed(2)} m`);
   assert.ok(narrow > 2.6);
   assert.ok(longest < 20);
+});
+
+test('a car knocked sideways takes the one behind with it', (t) => {
+  const { road, car, tr } = lone(COMMUTER, 60, 0, 2, 12);
+  tr.yaw[0] = 1.3; tr.knocked[0] = 3; tr.wreck[0] = 1;
+  tr.live[1] = 1; tr.kind[1] = COMMUTER; tr.lane[1] = tr.goal[1] = 2; tr.s[1] = tr.ps[1] = tr.s[0] - 7; tr.d[1] = tr.pd[1] = 0.6;
+  tr.speed[1] = tr.cruise[1] = 32; tr.halfLen[1] = 2.3; tr.halfWid[1] = 0.92;
+  car.pose.d = 40; car.u = car.speed = 10;
+  for (let n = 0; n < 120 * 25; n++) { car.pose.s += 10 / 120; tr.step(road, car); for (let i = 2; i < MAX_TRAFFIC; i++) tr.live[i] = 0; }
+  t.diagnostic(`crashes ${tr.crashes}, states ${tr.wreck[0]} ${tr.wreck[1]}, parked at ${tr.d[0].toFixed(1)} m and ${tr.d[1].toFixed(1)} m`);
+  assert.ok(tr.crashes >= 1);
+  assert.equal(tr.wreck[0], 2);
+  assert.ok(Math.abs(tr.d[0]) > 10);
 });

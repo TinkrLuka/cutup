@@ -1,5 +1,5 @@
 // Drives the built game in a hidden Chrome window with fake key presses.
-// node tools/drive.mjs shots | perf | gl | near | soak | extras       (needs `npx vite build` first)
+// node tools/drive.mjs shots | perf | gl | near | soak | extras | alive       (needs `npx vite build` first)
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -9,7 +9,7 @@ mkdirSync('shots', { recursive: true });
 const port = 5300 + Math.floor(Math.random() * 90);
 const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=user-gesture-required'] });
-const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: mode === 'shots' || mode === 'gl' ? 1 : 2 });
+const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: ['shots', 'gl', 'alive'].includes(mode) ? 1 : 2 });
 const log = [];
 page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'info') log.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
 page.on('pageerror', (e) => log.push(`pageerror: ${String(e).slice(0, 400)}`));
@@ -130,6 +130,19 @@ if (mode === 'extras') {
   console.log('pretend gamepad:', await page.evaluate(() => { const c = window.cutup.car; return `throttle ${c.throttle.toFixed(2)}, steer ${c.steerInput.toFixed(2)}`; }));
   await page.evaluate(() => { window.fake.axes[0] = 1; window.fake.buttons[0].pressed = true; }); await wait(1500);
   console.log('rumble calls during slide:', await page.evaluate(() => window.buzz));
+}
+if (mode === 'alive') {
+  // Dense traffic while weaving: pictures plus a count of what drivers did.
+  await page.evaluate(() => {
+    const c = window.cutup; c.traffic.density = c.settings.density = 0.8; c.act('KeyT');
+    const n = window.seen = { horns: 0, blinks: new Set(), brakes: new Set(), kinds: {} };
+    const play = c.sound.play.bind(c.sound); c.sound.play = (t, ...a) => { if (t === 'horn') n.horns++; play(t, ...a); };
+    setInterval(() => { const t = c.traffic; for (let i = 0; i < 40; i++) if (t.live[i] && Math.abs(t.s[i] - c.car.pose.s) < 200) { if (t.lamp(i)) n.blinks.add(i); if (t.braking[i]) n.brakes.add(i); } }, 50);
+  });
+  await setSpeed(95); await autopilot(true, 105); await wait(4000); await shot('13-alive'); await wait(9000); await shot('14-alive');
+  await page.evaluate(() => { const c = window.cutup, t = c.traffic, me = c.car.pose; let b = -1; for (let i = 0; i < 40; i++) { const ds = t.s[i] - me.s; if (t.live[i] && t.kind[i] !== 1 && ds > 70 && ds < 260 && (b < 0 || ds < t.s[b] - me.s)) b = i; } if (b >= 0) { t.knocked[b] = 2; t.wreck[b] = 1; t.yaw[b] = 0.8; } });
+  await wait(1800); await shot('15-wreck'); await key.press('KeyH'); await wait(400); await shot('16-keys-hidden');
+  console.log(await page.evaluate(() => { const n = window.seen; const k = [0, 0, 0, 0, 0]; const t = window.cutup.traffic; for (let i = 0; i < 40; i++) if (t.live[i]) k[t.kind[i]]++; return `horns ${n.horns}, blinked ${n.blinks.size}, braked ${n.brakes.size}, commuter/truck/speeder/nervous/distracted ${k.join('/')}`; }));
 }
 console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');
 await browser.close();
