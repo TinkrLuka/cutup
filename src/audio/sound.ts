@@ -1,5 +1,6 @@
 import workletUrl from './worklet.ts?worker&url';
 import { PARAMS, type SoundEvent } from './dsp.ts';
+import { K } from '../sim/knobs.ts';
 import type { Car } from '../sim/car.ts';
 import type { PresetId } from '../sim/params.ts';
 
@@ -40,6 +41,8 @@ export class Sound {
 
   play(type: SoundEvent['type'], amount: number, pan = 0, tone = 0, length = 0): void {
     if (!this.node) return;
+    amount *= type === 'hit' ? K.volHit : type === 'glass' ? K.volGlass : type === 'horn' ? K.volHorn : type === 'whoosh' ? K.volWhoosh : type === 'pop' ? K.volPop : 1;
+    if (amount <= 0) return;
     this.msg.type = type; this.msg.amount = amount; this.msg.pan = pan; this.msg.tone = tone; this.msg.length = length;
     this.node.port.postMessage(this.msg);
   }
@@ -48,13 +51,13 @@ export class Sound {
     if (!this.node) return;
     const p = this.params;
     let slip = 0;
-    for (let i = 0; i < 4; i++) slip = Math.max(slip, (car.wheelSlip[i] - 0.82) * Math.min(1, car.wheelLoad[i] / 2500));
+    for (let i = 0; i < 4; i++) slip = Math.max(slip, (car.wheelSlip[i] - K.squealFrom) * Math.min(1, car.wheelLoad[i] / 2500));
     const want = clamp01(slip * 0.75) * clamp01(car.speed / 7 + slip * 0.2);
     this.squeal += (want - this.squeal) * (1 - Math.exp(-(want > this.squeal ? 16 : 9) * dt));
     p[0].value = car.rpm;
     p[1].value = car.limiter > 0.5 ? car.load * 0.3 : car.load;
     p[2].value = car.speed;
-    p[3].value = this.squeal;
+    p[3].value = clamp01(this.squeal * K.volSqueal);
     p[4].value = car.scrape;
     p[5].value = preset === 'drift' ? 1 : 0;
     p[6].value = this.muted ? 0 : volume;

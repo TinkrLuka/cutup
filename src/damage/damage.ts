@@ -54,6 +54,12 @@ const LOOSE: [RegExp, number][] = [[/bumper/i, 9], [/hood|bonnet/i, 15], [/trunk
 
 const smooth = (t: number): number => { const v = t < 0 ? 0 : t > 1 ? 1 : t; return v * v * (3 - 2 * v); };
 /** cheap repeatable bumps, -1..1 */
+/** How metal, glass and parts give way. Change these to make every car softer or tougher. */
+export const BEND = {
+  dent: 0.02, dentHard: 0.0007, dentMax: 0.62, size: 0.42, sizeHard: 0.022, sizeSpread: 0.35, sizeMax: 1.5, buckle: 0.42, waves: 16,
+  glassCrack: 2, glassBreak: 6, glassFar: 9, partHold: 1, sagAt: 0.45, wheelBend: 0.02, wheelBendAt: 4, wheelBendMax: 0.32, wheelOff: 21,
+};
+
 const bump = (x: number, y: number, z: number): number => Math.sin(x * 7.1 + 1.3 * Math.sin(y * 5.3 + z * 3.1)) * Math.sin(z * 6.3 + 1.7 * Math.sin(x * 4.7 + y * 2.9)) + 0.4 * Math.sin(x * 17 + y * 13 + z * 19);
 
 let crackedGlass: THREE.Material | null = null;
@@ -185,8 +191,8 @@ export class DamageModel {
     x = Math.max(b.min.x, Math.min(b.max.x, x));
     y = Math.max(b.min.y + 0.1, Math.min(b.max.y, y));
     z = Math.max(b.min.z, Math.min(b.max.z, z));
-    const depth = Math.min(0.62, 0.02 * strength + 0.0007 * strength * strength);
-    const radius = Math.min(1.5, 0.42 + strength * 0.022 + spread * 0.35);
+    const depth = Math.min(BEND.dentMax, BEND.dent * strength + BEND.dentHard * strength * strength);
+    const radius = Math.min(BEND.sizeMax, BEND.size + strength * BEND.sizeHard + spread * BEND.sizeSpread);
     if (this.jobs.length < 24) this.jobs.push({ x, y, z, dx, dy, dz, depth, radius, skin: 0, at: 0, phase: 0 });
     const mid = (b.min.z + b.max.z) / 2;
     if (z < mid) this.front = Math.min(1, this.front + depth); else this.rear = Math.min(1, this.rear + depth);
@@ -198,13 +204,13 @@ export class DamageModel {
     for (const g of this.panes) {
       if (g.state === 2) continue;
       // very hard hits break glass everywhere
-      g.stress += strength * Math.max(reach(g.centre, 0.8), Math.max(0, strength - 9) * 0.035);
-      if (g.stress > 6) {
+      g.stress += strength * Math.max(reach(g.centre, 0.8), Math.max(0, strength - BEND.glassFar) * 0.035);
+      if (g.stress > BEND.glassBreak) {
         g.state = 2;
         g.skin.mesh.visible = false;
         const s = g.skin.box.getSize(this.q);
         this.onShatter(g.centre, Math.min(2.5, Math.max(s.x * s.y, s.z * s.y, s.x * s.z) * 0.8));
-      } else if (g.stress > 2 && g.state === 0) {
+      } else if (g.stress > BEND.glassCrack && g.state === 0) {
         g.state = 1;
         if (crackedGlass) g.skin.mesh.material = crackedGlass;
       }
@@ -213,17 +219,17 @@ export class DamageModel {
     for (const part of this.parts) {
       if (part.gone) continue;
       part.stress += strength * reach(part.centre, part.size);
-      const sag = Math.min(1, part.stress / part.limit);
+      const sag = Math.min(1, part.stress / (part.limit * BEND.partHold));
       if (sag >= 1) { part.gone = true; this.onDetach(part.object, push); }
-      else if (sag > 0.45 && /bumper/i.test(part.object.name)) part.object.rotation.z = (part.centre.x + x > 0 ? 1 : -1) * (sag - 0.45) * 0.16;
+      else if (sag > BEND.sagAt && /bumper/i.test(part.object.name)) part.object.rotation.z = (part.centre.x + x > 0 ? 1 : -1) * (sag - BEND.sagAt) * 0.16;
     }
     for (const w of this.wheels) {
       if (w.gone) continue;
       const near = reach(w.centre, 0.7);
       if (near < 0.45) continue;
       w.stress += strength * near;
-      if (w.stress > 21) { w.gone = true; this.onDetach(w.object, push); continue; }
-      const bend = Math.min(0.32, Math.max(0, w.stress - 4) * 0.02);
+      if (w.stress > BEND.wheelOff) { w.gone = true; this.onDetach(w.object, push); continue; }
+      const bend = Math.min(BEND.wheelBendMax, Math.max(0, w.stress - BEND.wheelBendAt) * BEND.wheelBend);
       w.object.position.set(w.pos.x + dx * bend * 0.35, w.pos.y, w.pos.z + dz * bend * 0.5);
       // camber stays put while the wheel keeps steering and rolling
       w.object.rotation.z = Math.sign(w.centre.x) * bend;
@@ -304,9 +310,9 @@ export class DamageModel {
       // surfaces that stick out are reached first and pushed furthest
       move = Math.max(0, move - Math.max(0, into) * 0.18);
       if (move < 0.0008) continue;
-      const fold = move * 0.42; // metal buckles sideways in waves
+      const fold = move * BEND.buckle; // metal buckles sideways in waves
       const px = push[k] + dx * move + fold * bump(rz + 3, rx, ry) * 0.55 * (1 - Math.abs(dx));
-      const py = push[k + 1] + dy * move + fold * (0.35 + Math.sin(into * 16 + rx * 3)) * 0.6 * (1 - Math.abs(dy));
+      const py = push[k + 1] + dy * move + fold * (0.35 + Math.sin(into * BEND.waves + rx * 3)) * 0.6 * (1 - Math.abs(dy));
       const pz = push[k + 2] + dz * move + fold * bump(ry, rz + 5, rx) * 0.45 * (1 - Math.abs(dz));
       const limit = 0.12 + 0.6 * cell;
       const size = Math.sqrt(px * px + py * py + pz * pz);

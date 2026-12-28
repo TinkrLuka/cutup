@@ -1,20 +1,14 @@
+import { K } from './knobs.ts';
 import { Rng } from './rng.ts';
 import { type Car, HALF_BODY, HALF_LENGTH, STEP } from './car.ts';
 import type { CrashWorld, Shape } from './crash.ts';
 import { HALF_WIDTH, LANES, LANE_WIDTH, laneCentre, type Road, type RoadPoint, type RoadPos } from './road.ts';
 
 export const MAX_TRAFFIC = 130;
-const AHEAD = 600;
-const BEHIND = 110;
-/** closing speed (m/s) above which a hit goes to full 3D physics */
-export const HARD = 7.5;
-/** open road kept beside and behind another car: a bit more than the player's car needs (1.9 x 4.64 m) */
-export const SLOT = 2.4, NOSE = 7;
-const ABREAST_GAP = 20;
 
 /** Driver types. Each has its own speed, patience, following distance and reactions. */
 export const COMMUTER = 0, TRUCK = 1, SPEEDER = 2, NERVOUS = 3, DISTRACTED = 4;
-interface Style {
+export interface Style {
   share: number; slow: number; fast: number;
   /** seconds kept to the car ahead */ gap: number;
   accel: number;
@@ -22,7 +16,7 @@ interface Style {
   moveTime: number; signal: number;
   /** metres of wandering inside the lane */ wander: number;
 }
-const STYLES: Style[] = [
+export const STYLES: Style[] = [
   { share: 0.44, slow: 26, fast: 33, gap: 1.15, accel: 1.6, restless: 0.09, moveTime: 2.6, signal: 1.1, wander: 0.12 },
   { share: 0.14, slow: 22.5, fast: 25.5, gap: 1.6, accel: 0.8, restless: 0.02, moveTime: 3.7, signal: 1.8, wander: 0.1 },
   { share: 0.15, slow: 37, fast: 43, gap: 0.75, accel: 3.2, restless: 0.3, moveTime: 1.75, signal: 0.8, wander: 0.07 },
@@ -76,6 +70,10 @@ export class Traffic {
   /** pushed sideways inside the lane, away from a scare */
   private dodge = new Float64Array(MAX_TRAFFIC);
   private scare = new Float64Array(MAX_TRAFFIC); // seconds of startled braking left
+  /** set when a driver has just lost it: which way */
+  private lost = new Int8Array(MAX_TRAFFIC);
+  /** wheels locked right now, for tire marks and smoke, 0..1 */
+  readonly skid = new Float64Array(MAX_TRAFFIC);
   private slip = new Float64Array(MAX_TRAFFIC); // seconds left of a needless brake tap
   private riled = new Float64Array(MAX_TRAFFIC); // seconds a speeder keeps racing the player
   private crowded = new Float64Array(MAX_TRAFFIC); // how long the player has sat on the bumper
@@ -135,7 +133,7 @@ export class Traffic {
   /** At most this many of the five lanes may be filled side by side, so one is always open. */
   private get abreast(): number { return this.density > 0.55 ? 4 : 3; }
   /** Drivers sit closer together in heavy traffic. */
-  private get squeeze(): number { return 1 - 0.55 * this.density; }
+  private get squeeze(): number { return 1 - K.crowd * this.density; }
 
   get target(): number { return Math.max(4, Math.round(this.density * MAX_TRAFFIC)); }
 
@@ -158,7 +156,7 @@ export class Traffic {
   timer0(): void { this.timer[0] = 1e9; this.moveT[0] = 0; this.signal[0] = 0; }
 
   private fill(at: number): void {
-    for (let i = 0; i < this.target; i++) this.spawn(i, at + 60 + ((AHEAD - 90) * i) / this.target, 45);
+    for (let i = 0; i < this.target; i++) this.spawn(i, at + 60 + ((K.ahead - 90) * i) / this.target, 45);
   }
 
   /** Lanes taken within `reach` of s, counting both ends of a lane change. */
@@ -187,7 +185,7 @@ export class Traffic {
       const style = STYLES[kind];
       const truck = kind === TRUCK;
       const lane = truck ? 3 + Math.floor(r.next() * 2) : Math.min(LANES - 1, Math.floor(r.next() * (kind === SPEEDER ? 4 : LANES)));
-      const mask = this.lanesTaken(s, ABREAST_GAP + 2, i);
+      const mask = this.lanesTaken(s, K.rowGap + 2, i);
       if (mask & (1 << lane) || this.bits(mask) >= this.abreast) continue;
       let rushed = false; // never appear in front of someone who could not stop
       for (let j = 0; j < MAX_TRAFFIC; j++) {
@@ -195,7 +193,7 @@ export class Traffic {
         if (j !== i && this.live[j] && back > 0 && back < 90 && (this.lane[j] === lane || this.goal[j] === lane) && back < 24 + Math.max(0, this.speed[j] - style.slow) * 3) { rushed = true; break; }
       }
       if (rushed) continue;
-      const big = !truck && r.next() < 0.14;
+      const big = !truck && r.next() < K.vans;
       this.halfLen[i] = truck ? r.range(4.1, 5) : big ? r.range(3, 4.2) : r.range(2.1, 2.5);
       this.halfWid[i] = truck ? 1.22 : big ? 1.08 : r.range(0.88, 0.97);
       this.height[i] = truck ? r.range(3.2, 3.6) : big ? r.range(2.3, 2.9) : r.range(1.35, 1.7);
@@ -207,10 +205,10 @@ export class Traffic {
       this.lane[i] = this.goal[i] = lane;
       this.kind[i] = kind;
       // right lanes are slower
-      this.cruise[i] = (r.range(style.slow, style.fast) + (truck ? 0 : (2 - lane) * 0.9)) * (1.05 - 0.17 * this.density);
+      this.cruise[i] = (r.range(style.slow, style.fast) + (truck ? 0 : (2 - lane) * K.laneSlow)) * (1.05 - K.denseSlow * this.density);
       this.wreck[i] = 0;
       this.phase[i] = r.range(0, 100);
-      this.dive[i] = this.lean[i] = this.stale[i] = this.dodge[i] = this.scare[i] = this.slip[i] = this.riled[i] = this.crowded[i] = this.quiet[i] = 0;
+      this.dive[i] = this.lean[i] = this.lost[i] = this.skid[i] = this.stale[i] = this.dodge[i] = this.scare[i] = this.slip[i] = this.riled[i] = this.crowded[i] = this.quiet[i] = 0;
       // arrive already matched to whoever is ahead in this lane
       let pace = this.cruise[i];
       for (let j = 0; j < MAX_TRAFFIC; j++) {
@@ -249,18 +247,26 @@ export class Traffic {
         // refill far away, a few tries per second, never in view up close
         if (i < target && (this.tick + i * 7) % 16 === 0) {
           const faster = car.speed < this.cruise[i] - 3 && this.rng.next() < 0.6;
-          this.spawn(i, faster ? me.s - BEHIND + 25 : me.s + AHEAD - 110, faster ? 20 : 100);
+          this.spawn(i, faster ? me.s - K.behind + 25 : me.s + K.ahead - 110, faster ? 20 : 100);
         }
         continue;
       }
       this.ps[i] = this.s[i]; this.pd[i] = this.d[i]; this.pyaw[i] = this.yaw[i];
       const rel = this.s[i] - me.s;
-      if (rel < -BEHIND - 25 || rel > AHEAD + 60 || (i >= target && Math.abs(rel) > 250)) { this.remove(i); continue; }
+      if (rel < -K.behind - 25 || rel > K.ahead + 60 || (i >= target && Math.abs(rel) > 250)) { this.remove(i); continue; }
 
       const before = this.speed[i];
       if (this.crash.active[i + 1]) this.follow(i, road);
       else if (this.wreck[i]) this.limp(i, dt);
-      else { this.react(i, dt, car); this.drive(i, dt, car); }
+      else {
+        this.react(i, dt, car); this.drive(i, dt, car);
+        if (this.lost[i] !== 0) {
+          const way = this.lost[i];
+          this.lost[i] = 0;
+          this.wake(i, road);
+          this.crash.spin(i + 1, way * K.panicSpin);
+        }
+      }
       const force = Math.max(-9, Math.min(4, (this.speed[i] - before) / dt));
       this.dive[i] += (-force * 0.0042 - this.dive[i]) * Math.min(1, dt * 7);
       this.lean[i] += (this.yaw[i] * (this.moveT[i] > 0 ? 0.5 : 0) - this.lean[i]) * Math.min(1, dt * 5);
@@ -281,7 +287,7 @@ export class Traffic {
     // lower once you have pulled away, as with real passing cars
     h.tone = (this.kind[i] === TRUCK ? 165 : 370 + (this.phase[i] % 10) * 9) * (1 - Math.max(-0.12, Math.min(0.12, -Math.sign(ds) * (car.u - this.speed[i]) / 340)));
     h.length = this.kind[i] === TRUCK ? length * 1.6 : length;
-    this.quiet[i] = 5;
+    this.quiet[i] = K.honkWait;
     this.hush = 0.45;
   }
 
@@ -290,11 +296,17 @@ export class Traffic {
     if (this.crash.active[i + 1] || this.wreck[i]) return;
     const away = this.d[i] >= car.pose.d ? 1 : -1;
     const k = this.kind[i];
-    if (k === NERVOUS) { this.scare[i] = 1.1; this.dodge[i] = away * 0.55; if (this.rng.next() < 0.35) this.honk(i, car, 0.7); }
-    else if (k === SPEEDER) { this.riled[i] = 9; this.honk(i, car, 0.25); }
-    else if (k === TRUCK) { if (this.rng.next() < 0.7) this.honk(i, car, 0.9); }
-    else if (k === DISTRACTED) { this.dodge[i] = away * 0.7; this.scare[i] = 0.35; }
-    else { this.dodge[i] = away * 0.25; if (this.rng.next() < 0.5) this.honk(i, car, 0.4); }
+    if (k === NERVOUS) { this.scare[i] = K.scareTime; this.dodge[i] = away * K.nervousDodge; this.panic(i, away); if (this.rng.next() < K.nervousHonk) this.honk(i, car, 0.7); }
+    else if (k === SPEEDER) { this.riled[i] = K.chaseTime; this.honk(i, car, 0.25); }
+    else if (k === TRUCK) { if (this.rng.next() < K.truckHonk) this.honk(i, car, 0.9); }
+    else if (k === DISTRACTED) { this.dodge[i] = away * K.distractedDodge; this.scare[i] = 0.35; this.panic(i, away); }
+    else { this.dodge[i] = away * K.commuterDodge; if (this.rng.next() < K.commuterHonk) this.honk(i, car, 0.4); }
+  }
+
+  /** Now and then a scared driver stamps on the brakes, yanks the wheel and loses it. */
+  private panic(i: number, away: number): void {
+    if (this.kind[i] === TRUCK || this.speed[i] < K.panicFrom || this.rng.next() >= K.loseControl) return;
+    this.lost[i] = away;
   }
 
   /** Slower feelings: being tailgated, being cut off, losing focus. */
@@ -304,15 +316,15 @@ export class Traffic {
     if (this.slip[i] > 0) this.slip[i] -= dt;
     if (this.riled[i] > 0) this.riled[i] -= dt;
     if (this.stale[i] > 0) this.stale[i] -= dt;
-    this.dodge[i] *= Math.exp(-0.9 * dt);
+    this.dodge[i] *= Math.exp(-K.dodgeFade * dt);
     const k = this.kind[i];
     const ds = car.pose.s - this.s[i];
     const inLine = Math.abs(car.pose.d - this.d[i]) < 1.7;
 
     // you are right behind: let you by, tap the brakes, or speed up
-    if (inLine && ds < 0 && ds > -(this.halfLen[i] + HALF_LENGTH + 13) && car.u > 12) {
+    if (inLine && ds < 0 && ds > -(this.halfLen[i] + HALF_LENGTH + K.crowdGap) && car.u > 12) {
       this.crowded[i] += dt;
-      if (this.crowded[i] > 1.2) {
+      if (this.crowded[i] > K.crowdTime) {
         this.crowded[i] = -4;
         if (k === SPEEDER) this.riled[i] = 7;
         else if (k === NERVOUS) this.slip[i] = 0.7;
@@ -326,7 +338,7 @@ export class Traffic {
     if (inLine && ds > 0 && this.speed[i] > 4 && room < 3 + this.speed[i] * 0.3 && car.u < this.speed[i] + 14) this.honk(i, car, k === NERVOUS ? 0.9 : 0.5);
 
     // a distracted driver now and then brakes for nothing
-    if (k === DISTRACTED && this.slip[i] <= 0 && this.rng.next() < dt * 0.035) this.slip[i] = 1.2;
+    if (k === DISTRACTED && this.slip[i] <= 0 && this.rng.next() < dt * K.randomBrake) this.slip[i] = 1.2;
   }
 
   /** Signal toward a free lane, trying `first` before the other side. */
@@ -346,7 +358,7 @@ export class Traffic {
     const to = side * PARK;
     const left = Math.abs(to - this.d[i]);
     if (left < 0.05) this.wreck[i] = 2;
-    const want = this.wreck[i] === 2 ? 0 : 7;
+    const want = this.wreck[i] === 2 ? 0 : K.limpSpeed;
     this.speed[i] += Math.max(-3 * dt, Math.min(2.5 * dt, want - this.speed[i]));
     const across = this.wreck[i] === 2 ? 0 : Math.min(1.9, left * 1.2 + 0.1) * Math.min(1, this.speed[i] / 4);
     this.s[i] += this.speed[i] * dt;
@@ -386,23 +398,23 @@ export class Traffic {
     // someone alongside: sit still in the lane and leave a slot the player's car fits through
     let nudge = 0, beside = 0;
     for (let j = 0; j < MAX_TRAFFIC; j++) {
-      if (j === i || !this.live[j] || Math.abs(this.s[j] - this.s[i]) > this.halfLen[i] + this.halfLen[j] + 8) continue;
+      if (j === i || !this.live[j] || Math.abs(this.s[j] - this.s[i]) > this.halfLen[i] + this.halfLen[j] + K.alongside) continue;
       const step = this.lane[j] - this.lane[i];
       if (step !== 1 && step !== -1) continue;
       beside = 1;
-      nudge -= step * Math.max(0, (SLOT + this.halfWid[i] + this.halfWid[j] - LANE_WIDTH) / 2);
+      nudge -= step * Math.max(0, (K.slot + this.halfWid[i] + this.halfWid[j] - LANE_WIDTH) / 2);
     }
     this.nudge[i] = nudge; this.beside[i] = beside;
 
     // never close the last gaps: hang back instead of joining a row that is full
-    const ahead = this.lanesTaken(this.s[i] + ABREAST_GAP * 0.6, ABREAST_GAP * 0.62, i);
+    const ahead = this.lanesTaken(this.s[i] + K.rowGap * 0.6, K.rowGap * 0.62, i);
     const mine = (1 << this.lane[i]) | (1 << this.goal[i]);
     let slow = 1e9;
     if (this.bits(ahead | mine) > this.abreast) {
       for (let j = 0; j < MAX_TRAFFIC; j++) {
         if (j === i || !this.live[j]) continue;
         const ds = this.s[j] - this.s[i];
-        if (this.wreck[j] !== 2 && ds > 0 && ds < ABREAST_GAP * 1.25 && this.speed[j] < slow) slow = this.speed[j];
+        if (this.wreck[j] !== 2 && ds > 0 && ds < K.rowGap * 1.25 && this.speed[j] < slow) slow = this.speed[j];
       }
     }
 
@@ -412,10 +424,10 @@ export class Traffic {
   private drive(i: number, dt: number, car: Car): void {
     const v = this.speed[i];
     const style = STYLES[this.kind[i]];
-    let cruise = this.cruise[i];
-    if (this.riled[i] > 0) cruise = Math.max(cruise, Math.min(50, car.u + 1.5));
+    let cruise = this.cruise[i] * K.paceAll;
+    if (this.riled[i] > 0) cruise = Math.max(cruise, Math.min(K.chaseMax, car.u + K.chaseFaster));
     const toWreck = this.wreckS - this.s[i];
-    if (toWreck > -8 && toWreck < 80) cruise *= 0.8; // everyone slows down to look
+    if (toWreck > -8 && toWreck < 80) cruise *= K.lookWreck; // everyone slows down to look
     let accel = style.accel * (1 - (v / Math.max(cruise, 1)) ** 4);
 
     if ((this.tick + i) % 4 === 0) this.look(i, car);
@@ -423,17 +435,21 @@ export class Traffic {
     if (this.seenSlow[i] < 1e8) accel = Math.min(accel, (this.seenSlow[i] - 2.5 - v) * 1.2);
 
     if (gap < 1e8) {
-      const want = NOSE + Math.max(0, v * style.gap * this.squeeze + (v * (v - lead)) / (2 * Math.sqrt(1.6 * 3.2)));
+      const want = K.nose + Math.max(0, v * style.gap * this.squeeze + (v * (v - lead)) / (2 * Math.sqrt(K.comfort * K.comfortBrake)));
       const q = want / Math.max(gap, 0.6);
-      accel = Math.min(accel, 1.6 * (1 - (v / Math.max(cruise, 1)) ** 4 - q * q));
+      accel = Math.min(accel, K.comfort * (1 - (v / Math.max(cruise, 1)) ** 4 - q * q));
     }
-    if (this.scare[i] > 0) accel = Math.min(accel, -4.5);
+    if (this.scare[i] > 0) accel = Math.min(accel, -K.scareBrake);
     // brake lights come on first, real slowing follows, so there is always a warning
     if (this.slip[i] > 0) accel = Math.min(accel, this.slip[i] > 0.8 ? -0.6 : -4);
-    accel = Math.max(accel, -8.5);
+    accel = Math.max(accel, -K.hardestBrake);
     this.braking[i] = accel < -1.4 || this.slip[i] > 0 ? 1 : 0;
     this.speed[i] = Math.max(0, v + accel * dt);
     this.s[i] += this.speed[i] * dt;
+
+    // stamping on the brakes: the wheels lock and the tail wags
+    const locked = accel < -3.9 && v > 9 ? 1 : 0;
+    this.skid[i] += (locked - this.skid[i]) * Math.min(1, dt * (locked ? 8 : 4));
 
     // lane changes: blink first, then move over about two and a half seconds
     this.timer[i] -= dt;
@@ -456,7 +472,7 @@ export class Traffic {
       }
     } else if (this.signal[i] !== 0) {
       if (this.timer[i] <= 0) {
-        if (this.free(i, this.goal[i], car) && this.rng.next() > 0.07) { // now and then they change their mind
+        if (this.free(i, this.goal[i], car) && this.rng.next() > K.abort) { // now and then they change their mind
           this.moveT[i] = 1e-6;
           this.fromD[i] = this.d[i];
         } else {
@@ -468,7 +484,7 @@ export class Traffic {
     } else {
       const t = this.clock + this.phase[i];
       const roam = style.wander * (Math.sin(t * 0.55) + 0.5 * Math.sin(t * 1.27));
-      const near = laneCentre(this.lane[i]) + this.nudge[i] + (this.beside[i] ? roam * 0.15 : roam) + this.dodge[i];
+      const near = laneCentre(this.lane[i]) + this.nudge[i] + (this.beside[i] ? roam * K.wanderNear : roam) + this.dodge[i];
       const drift = (near - this.d[i]) * Math.min(1, dt * (Math.abs(this.dodge[i]) > 0.1 ? 2.6 : 0.8));
       this.d[i] += drift;
       this.yaw[i] += (Math.atan2(drift / dt, Math.max(v, 8)) - this.yaw[i]) * Math.min(1, dt * 6);
@@ -491,11 +507,11 @@ export class Traffic {
       const own = this.halfLen[i] + this.halfLen[j] - 4.6; // longer vehicles need more room
       if (ds > -12 - own + Math.min(0, closing * 2.5) && ds < 13 + own + Math.max(0, closing * 2.5)) return false;
     }
-    const mask = this.lanesTaken(s, ABREAST_GAP, i);
+    const mask = this.lanesTaken(s, K.rowGap, i);
     if (this.bits(mask | (1 << lane) | (1 << this.lane[i])) > this.abreast) return false;
     // give the player about two seconds of warning
     const ds = car.pose.s - s;
-    const reach = 14 + Math.max(0, car.u - this.speed[i]) * 2.2;
+    const reach = K.playerRoom + Math.max(0, car.u - this.speed[i]) * K.playerTime;
     return !(Math.abs(car.pose.d - laneCentre(lane)) < LANE_WIDTH * 0.8 && ds < 14 && ds > -14 - reach);
   }
 
@@ -511,7 +527,7 @@ export class Traffic {
       p.side = this.d[i] > car.pose.d ? 1 : -1;
       p.gap = Math.max(0, gap);
       p.closing = Math.abs(closing);
-      p.near = gap < 1.15 && gap > -0.2 && Math.abs(closing) > 9 && !this.touched[i];
+      p.near = gap < K.nearGap && gap > -0.2 && Math.abs(closing) > K.nearSpeed && !this.touched[i];
       if (p.near) { this.nearMisses++; this.startle(i, car); }
       this.told[i] = 1;
     }
@@ -540,7 +556,7 @@ export class Traffic {
     // Forgiving hits: the player's car counts as heavier than it is, so it shoves cars aside and rolls on.
     const easy = car.forgive;
     const truck = this.kind[i] === TRUCK;
-    const mine = car.tune.mass * (1 + (truck ? 0.4 : 1.2) * easy);
+    const mine = car.tune.mass * (1 + (truck ? K.heavyTruck : K.heavy) * easy);
     const total = mine + mass;
     const fx = Math.sin(p.psi), fz = -Math.cos(p.psi), rx = Math.cos(p.psi), rz = Math.sin(p.psi);
     const ovx = body ? crash.vx[slot] : fx * this.speed[i], ovz = body ? crash.vz[slot] : fz * this.speed[i];
@@ -558,12 +574,12 @@ export class Traffic {
       this.s[i] += (h.nx * fx + h.nz * fz) * (h.depth - back);
       this.d[i] += (h.nx * rx + h.nz * rz) * (h.depth - back);
     }
-    if (into > HARD + (truck ? 4 : 13) * easy) {
+    if (into > K.hardHit + (truck ? K.easyHitTruck : K.easyHit) * easy) {
       // Too hard for simple physics: both cars become real 3D bodies this very step.
       car.wantsCrash = true;
       this.wake(i, road);
       if (easy > 0 && !truck) { // it peels off to the side instead of riding on your nose
-        const push = (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * Math.min(into, 30) * 0.16 * easy;
+        const push = (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * Math.min(into, 30) * K.shoveHard * easy;
         crash.push(slot, tx, 0.5, tz, rx * push, rz * push);
       }
       this.crashes++;
@@ -573,12 +589,12 @@ export class Traffic {
     car.scrape = Math.max(car.scrape, 0.5);
     if (into <= 0) return;
     const arm = ax * h.nz - az * h.nx;
-    const turn = 0.3 * (1 - 0.6 * easy);
+    const turn = K.bumpTurn * (1 - K.bumpEase * easy);
     const inertia = mine * car.spec.yawRadius ** 2;
-    const j = (1.18 * into) / (1 / mine + 1 / mass + (arm * arm * turn) / inertia);
+    const j = ((1 + K.bumpBounce) * into) / (1 / mine + 1 / mass + (arm * arm * turn) / inertia);
     const slipX = -h.nz, slipZ = h.nx;
     const slip = rvx * slipX + rvz * slipZ;
-    const jt = -Math.sign(slip) * Math.min(0.2 * j + 200, Math.abs(slip) * mine * 0.2);
+    const jt = -Math.sign(slip) * Math.min(K.bumpGrip * j + 200, Math.abs(slip) * mine * 0.2);
     const jx = -h.nx * j + slipX * jt, jz = -h.nz * j + slipZ * jt;
     const own = car.tune.mass / mine;
     car.impulse(h.px, h.pz, jx * own, jz * own, turn);
@@ -588,11 +604,11 @@ export class Traffic {
       crash.dent(0, me.x, me.z, me.yaw, h.px, y, h.pz, -h.nx, -h.nz, j / mine, 0.6);
       crash.dent(slot, tx, tz, tyaw, h.px, y, h.pz, h.nx, h.nz, j / mass, 0.6);
     }
-    if (into > 4.5 || body) {
+    if (into > K.wakeAt || body) {
       if (!body) this.crashes++;
       this.wake(i, road);
       // and the car that was hit goes a little sideways, out of the way
-      const aside = into > 4.5 && !truck ? (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * into * 0.22 * easy : 0;
+      const aside = into > K.wakeAt && !truck ? (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * into * K.shove * easy : 0;
       crash.push(slot, h.px, 0.5, h.pz, -jx, -jz);
       if (aside) crash.push(slot, tx, 0.5, tz, rx * aside, rz * aside);
     } else {
@@ -602,7 +618,7 @@ export class Traffic {
     car.registerHit(into, side);
   }
 
-  massOf(i: number): number { return this.kind[i] === TRUCK ? 5200 : 700 + this.halfLen[i] * 380; }
+  massOf(i: number): number { return this.kind[i] === TRUCK ? K.truckMass : K.carMass + this.halfLen[i] * K.carMassLong; }
 
   /** Turn a normally driving car into a 3D body, keeping its place and speed. */
   wake(i: number, road: Road): void {
@@ -658,7 +674,7 @@ export class Traffic {
     const steady = crash.calm[k] > 0.6 && crash.upright[k] > 0.97 && crash.tumble[k] < 0.5 && Math.abs(this.yaw[i]) < 0.6 && Math.abs(crash.y[k]) < 0.12;
     if (age > 0.35 && steady && Math.abs(this.d[i]) < HALF_WIDTH) {
       crash.release(k);
-      this.wreck[i] = this.hurt[i] > 0.3 ? 1 : 0;
+      this.wreck[i] = this.hurt[i] > K.limpAt ? 1 : 0;
       this.timer[i] = 5;
     } else if (age > 5 && this.speed[i] < 0.4) this.wreck[i] = 3; // sideways or on its roof: done
   }

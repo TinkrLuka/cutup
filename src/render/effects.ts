@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { K } from '../sim/knobs.ts';
 import { attribute, float, length, mx_noise_float, mx_worley_noise_vec2, positionLocal, smoothstep, uv, vec3, vec4 } from 'three/tsl';
 
-const SMOKE = 150, SPARK = 220, SHARD = 420, CHUNK = 40;
+const SMOKE = 280, SPARK = 220, SHARD = 420, CHUNK = 40;
 
 /** Glass full of cracks, for any window of any car. */
 export function crackedGlassMaterial(): THREE.Material {
@@ -90,14 +91,14 @@ export class Effects {
   }
 
   spark(x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
-    const i = this.sparks.add(x, y, z, vx, vy, vz, 0.03 + Math.random() * 0.03, 0, 0.25 + Math.random() * 0.45);
+    const i = this.sparks.add(x, y, z, vx, vy, vz, 0.03 + Math.random() * 0.03, 0, 0.25 + Math.random() * K.sparkLife);
     const l = this.sparks.look;
     l[i * 4] = 4; l[i * 4 + 1] = 1.9 + Math.random(); l[i * 4 + 2] = 0.5; l[i * 4 + 3] = 1;
     this.live = true;
   }
 
   glass(x: number, y: number, z: number, vx: number, vy: number, vz: number, area: number): void {
-    const n = Math.min(70, 18 + Math.round(area * 34));
+    const n = K.glassBits <= 0 ? 0 : Math.min(200, 18 + Math.round(area * K.glassBits));
     const w = Math.sqrt(area) * 0.5;
     for (let k = 0; k < n; k++) {
       const i = this.sNext;
@@ -105,7 +106,7 @@ export class Effects {
       const o = i * 3;
       const r = (): number => Math.random() * 2 - 1;
       this.sp[o] = x + r() * w; this.sp[o + 1] = y + r() * 0.2; this.sp[o + 2] = z + r() * w;
-      this.sv[o] = vx * 0.85 + r() * 3.2; this.sv[o + 1] = vy + 1 + Math.random() * 3; this.sv[o + 2] = vz * 0.85 + r() * 3.2;
+      this.sv[o] = vx * 0.85 + r() * K.glassSpread; this.sv[o + 1] = vy + 1 + Math.random() * K.glassUp; this.sv[o + 2] = vz * 0.85 + r() * K.glassSpread;
       this.sr[i * 4] = Math.random() * 6; this.sr[i * 4 + 1] = Math.random() * 6; this.sr[i * 4 + 2] = r() * 16; this.sr[i * 4 + 3] = r() * 16;
       this.sAge[i] = 0;
       this.sSize[i] = 0.025 + Math.random() * 0.065;
@@ -121,7 +122,7 @@ export class Effects {
     this.group.attach(object);
     c.object = object; c.on = true; c.rest = 0;
     const r = (): number => Math.random() * 2 - 1;
-    c.v.set(vx * 0.9 + r() * 2.5, vy + 1.5 + Math.random() * 3, vz * 0.9 + r() * 2.5);
+    c.v.set(vx * 0.9 + r() * K.partFling, vy + 1.5 + Math.random() * K.partUp, vz * 0.9 + r() * K.partFling);
     c.spin.set(r() * 8, r() * 6, r() * 8);
     this.live = true;
   }
@@ -156,11 +157,11 @@ export class Effects {
         s.age[i] += dt;
         const t = Math.min(1, s.age[i] / s.life[i]);
         const k = i * 3;
-        const drag = Math.exp(-(smoke ? 1.5 : 0.6) * dt);
+        const drag = Math.exp(-(smoke ? K.smokeDrag : 0.6) * dt);
         s.v[k] *= drag; s.v[k + 2] *= drag;
-        s.v[k + 1] = smoke ? s.v[k + 1] * drag + 0.9 * dt : s.v[k + 1] - 9.81 * dt;
+        s.v[k + 1] = smoke ? s.v[k + 1] * drag + K.smokeRise * dt : s.v[k + 1] - K.gravity * dt;
         s.p[k] += s.v[k] * dt; s.p[k + 1] += s.v[k + 1] * dt; s.p[k + 2] += s.v[k + 2] * dt;
-        if (!smoke && s.p[k + 1] < 0.02) { s.p[k + 1] = 0.02; s.v[k + 1] *= -0.4; }
+        if (!smoke && s.p[k + 1] < 0.02) { s.p[k + 1] = 0.02; s.v[k + 1] *= -K.sparkBounce; }
         if (t >= 1) { m.fill(0, o, o + 16); continue; }
         const size = s.size[i] + s.grow[i] * s.age[i];
         let ux = e[4], uy = e[5], uz = e[6], long = size;
@@ -190,7 +191,7 @@ export class Effects {
       const still = this.sp[o + 1] <= 0.012 && Math.abs(this.sv[o]) + Math.abs(this.sv[o + 2]) < 0.05;
       if (still && this.sAge[i] < 14) continue;
       moved = true;
-      this.sv[o + 1] -= 9.81 * dt;
+      this.sv[o + 1] -= K.gravity * dt;
       for (let k = 0; k < 3; k++) this.sp[o + k] += this.sv[o + k] * dt;
       if (this.sp[o + 1] < 0.012) {
         this.sp[o + 1] = 0.012;
@@ -216,15 +217,15 @@ export class Effects {
       c.rest += dt;
       const still = c.v.lengthSq() < 0.02 && c.spin.lengthSq() < 0.05;
       if (still) continue;
-      c.v.y -= 9.81 * dt;
+      c.v.y -= K.gravity * dt;
       c.object.position.addScaledVector(c.v, dt);
       c.object.rotation.x += c.spin.x * dt; c.object.rotation.y += c.spin.y * dt; c.object.rotation.z += c.spin.z * dt;
       c.object.updateMatrixWorld(true);
       const low = this.box.setFromObject(c.object).min.y;
       if (low < 0.01) {
         c.object.position.y += 0.01 - low;
-        if (c.v.y < 0) c.v.y = c.v.y < -1.2 ? -c.v.y * 0.32 : 0;
-        const f = Math.exp(-2.6 * dt);
+        if (c.v.y < 0) c.v.y = c.v.y < -1.2 ? -c.v.y * K.partBounce : 0;
+        const f = Math.exp(-K.partSlide * dt);
         c.v.x *= f; c.v.z *= f;
         c.spin.multiplyScalar(Math.exp(-3.4 * dt));
       }

@@ -1,8 +1,10 @@
 import * as THREE from 'three/webgpu';
+import { K } from '../sim/knobs.ts';
+import { MAX_TRAFFIC } from '../sim/traffic.ts';
 import type { Car } from '../sim/car.ts';
 
-const QUADS = 1400;
-const HALF = 0.11;
+const QUADS = 4000;
+const WHEELS = (MAX_TRAFFIC + 1) * 4;
 
 /** Tire marks: one ring of quads, oldest overwritten first. */
 export class Skids {
@@ -10,10 +12,10 @@ export class Skids {
   private pos: Float32Array;
   private col: Float32Array;
   private next = 0;
-  private lastX = new Float64Array(4);
-  private lastZ = new Float64Array(4);
-  private lastA = new Float32Array(4);
-  private on = new Uint8Array(4);
+  private lastX = new Float64Array(WHEELS);
+  private lastZ = new Float64Array(WHEELS);
+  private lastA = new Float32Array(WHEELS);
+  private on = new Uint8Array(WHEELS);
   private dirty = false;
 
   constructor() {
@@ -42,18 +44,22 @@ export class Skids {
     this.dirty = true;
   }
 
-  /** Call once per physics step. */
+  /** The player's car. Call once per physics step. */
   record(car: Car, ox: number, oz: number): void {
-    for (let i = 0; i < 4; i++) {
-      const a = car.speed > 3 ? Math.min(0.6, Math.max(0, (car.wheelSlip[i] - 1.05) * 0.4)) : 0;
-      if (a <= 0.02) { this.on[i] = 0; continue; }
-      const x = car.wheelX[i], z = car.wheelZ[i];
-      if (!this.on[i]) { this.on[i] = 1; this.lastX[i] = x; this.lastZ[i] = z; this.lastA[i] = 0; continue; }
+    for (let i = 0; i < 4; i++) this.wheel(i, car.wheelX[i], car.wheelZ[i], car.speed > 3 ? car.wheelSlip[i] : 0, ox, oz);
+  }
+
+  /** Any wheel of any car: 4 numbers per car, slot * 4 + wheel. Slip 1 = the tire is at its limit. */
+  wheel(i: number, x: number, z: number, slip: number, ox: number, oz: number): void {
+    {
+      const a = Math.min(K.skidMax, Math.max(0, (slip - K.skidFrom) * K.skidDark));
+      if (a <= 0.02) { this.on[i] = 0; return; }
+      if (!this.on[i]) { this.on[i] = 1; this.lastX[i] = x; this.lastZ[i] = z; this.lastA[i] = 0; return; }
       const dx = x - this.lastX[i], dz = z - this.lastZ[i];
       const len = Math.hypot(dx, dz);
-      if (len < 0.45) continue;
-      if (len > 4) { this.lastX[i] = x; this.lastZ[i] = z; this.lastA[i] = 0; continue; } // car was moved by a reset
-      const nx = (-dz / len) * HALF, nz = (dx / len) * HALF;
+      if (len < 0.45) return;
+      if (len > 4) { this.lastX[i] = x; this.lastZ[i] = z; this.lastA[i] = 0; return; } // car was moved by a reset
+      const nx = (-dz / len) * K.skidWide, nz = (dx / len) * K.skidWide;
       const o = this.next * 12;
       const p = this.pos;
       const y = 0.006;

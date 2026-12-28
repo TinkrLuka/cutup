@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CrashWorld, ROLL, TWIST, type Shape } from '../src/sim/crash.ts';
+import { CrashWorld, type Shape } from '../src/sim/crash.ts';
+import { K } from '../src/sim/knobs.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { HALF_BODY, HALF_LENGTH } from '../src/sim/car.ts';
 import { DEFAULT_TUNE, SPECS } from '../src/sim/params.ts';
@@ -33,8 +34,7 @@ test('real physics: off-centre hits keep the total spin (angular momentum) of th
   const road = new Road(1, true);
   const a: Shape = { halfWid: HALF_BODY, halfLen: HALF_LENGTH, height: 1.42, mass: 2050, truck: false };
   const b: Shape = { halfWid: 0.92, halfLen: 2.3, height: 1.5, mass: 1574, truck: false };
-  const inertia = (s: Shape): number => (s.mass * (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4)) / 12 / TWIST;
-  assert.ok(ROLL > 0);
+  const inertia = (s: Shape): number => (s.mass * (s.halfLen ** 2 * 4 + s.halfWid ** 2 * 4)) / 12 / K.twist;
   let turnedMost = 0, worst = 0;
   for (const offset of [-1.4, -0.8, 0, 0.5, 1.1]) for (const closing of [10, 20, 35]) {
     crash.release(0); crash.release(1);

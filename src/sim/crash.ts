@@ -175,6 +175,15 @@ export class CrashWorld {
     this.remember(slot);
   }
 
+  /** A driver lost it: brakes locked, tail coming round. */
+  spin(slot: number, yawRate: number): void {
+    const w = this.bodies[slot].angvel(this.b) as V;
+    w.y = -yawRate;
+    this.bodies[slot].setAngvel(w, true);
+    this.yawRate[slot] = yawRate;
+    this.brake[slot] = 1;
+  }
+
   release(slot: number): void {
     if (!this.active[slot]) return;
     this.active[slot] = 0;
