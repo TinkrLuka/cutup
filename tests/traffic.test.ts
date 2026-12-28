@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MPH, idle, run, setup } from './helpers.ts';
 import { HALF_BODY } from '../src/sim/car.ts';
-import { MAX_TRAFFIC, Traffic } from '../src/sim/traffic.ts';
+import { COMMUTER, DISTRACTED, MAX_TRAFFIC, NERVOUS, SPEEDER, TRUCK, Traffic } from '../src/sim/traffic.ts';
 import { HALF_WIDTH, LANES, Road } from '../src/sim/road.ts';
 
 /** Widest open gap across the road in the 14 m around s. */
@@ -27,7 +27,8 @@ for (const density of [0.65, 1]) {
     tr.setEnabled(true, car);
     // A ghost player: moves along at changing speed without touching anything.
     let narrow = 99, bump = 0, changes = 0, silent = 0, count = 0, samples = 0;
-    const moving = new Uint8Array(MAX_TRAFFIC);
+    const lane = new Int8Array(MAX_TRAFFIC), blink = new Float64Array(MAX_TRAFFIC), was = new Float64Array(MAX_TRAFFIC);
+    const kinds = new Set<number>();
     for (let n = 0; n < 120 * 420; n++) {
       const time = n / 120;
       const v = 45 + 25 * Math.sin(time * 0.05);
@@ -37,9 +38,11 @@ for (const density of [0.65, 1]) {
       road.ensure(car.pose.s + 1500);
       tr.step(road, car);
       for (let i = 0; i < MAX_TRAFFIC; i++) {
-        const now = Math.abs(tr.yaw[i]) > 0.004 ? 1 : 0;
-        if (tr.live[i] && now && !moving[i]) { changes++; if (!tr.signal[i]) silent++; }
-        moving[i] = now;
+        // same car as last step, now in another lane: it must have been blinking for a while
+        if (tr.live[i] && Math.abs(tr.s[i] - was[i]) < 2 && tr.lane[i] !== lane[i]) { changes++; if (blink[i] < 0.6) silent++; }
+        blink[i] = tr.signal[i] ? blink[i] + 1 / 120 : 0;
+        lane[i] = tr.lane[i]; was[i] = tr.s[i];
+        if (tr.live[i]) kinds.add(tr.kind[i]);
       }
       if (n % 30 === 0) {
         for (let i = 0; i < MAX_TRAFFIC; i++) {
@@ -57,6 +60,7 @@ for (const density of [0.65, 1]) {
     assert.ok(narrow > 3.3);
     assert.equal(bump, 0);
     assert.equal(silent, 0);
+    assert.equal(kinds.size, 5, 'every driver type shows up');
     assert.ok(changes > 15);
     assert.ok(count / samples > MAX_TRAFFIC * density * 0.8);
   });
@@ -113,4 +117,91 @@ test('traffic step cost at full density', (t) => {
   const a = performance.now();
   for (let i = 0; i < 6000; i++) tr.step(road, car);
   t.diagnostic(`${(((performance.now() - a) / 6000) * 1000).toFixed(0)} microseconds per step`);
+});
+
+function lone(kind: number, ahead: number, d: number, lane: number, speed: number, tr = new Traffic(5)): { road: Road; car: ReturnType<typeof setup>; tr: Traffic } {
+  const road = new Road(1, true);
+  const car = setup('grip', 90, road);
+  tr.density = 0;
+  tr.setEnabled(true, car);
+  tr.live.fill(0);
+  tr.live[0] = 1; tr.kind[0] = kind; tr.lane[0] = tr.goal[0] = lane;
+  tr.s[0] = tr.ps[0] = car.pose.s + ahead; tr.d[0] = tr.pd[0] = d; tr.speed[0] = tr.cruise[0] = speed;
+  tr.halfLen[0] = 2.3; tr.halfWid[0] = 0.92; tr.timer0();
+  return { road, car, tr };
+}
+
+test('drivers react to a close pass in their own way', (t) => {
+  const names = ['commuter', 'truck', 'speeder', 'nervous', 'distracted'];
+  for (const kind of [COMMUTER, TRUCK, SPEEDER, NERVOUS, DISTRACTED]) {
+    let honks = 0, moved = 0, slowest = 99, fastest = 0, fault = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const { road, car, tr } = lone(kind, 25, 2.75, 3, 28, new Traffic(seed));
+      const input = { ...idle(), throttle: 0.5 };
+      run(car, road, 6, input, () => {
+        tr.step(road, car);
+        for (let i = 1; i < MAX_TRAFFIC; i++) tr.live[i] = 0;
+        honks += tr.honkCount;
+        if (tr.nearMisses) { moved = Math.max(moved, tr.d[0] - 2.75); slowest = Math.min(slowest, tr.speed[0]); fastest = Math.max(fastest, tr.speed[0]); }
+      });
+      fault += tr.crashes;
+    }
+    t.diagnostic(`${names[kind]}: ${honks}/12 honk, moves up to ${moved.toFixed(2)} m, speed ${(slowest * MPH).toFixed(0)}-${(fastest * MPH).toFixed(0)} mph`);
+    assert.equal(fault, 0);
+    if (kind === SPEEDER) assert.ok(fastest > 34, 'speeder gives chase');
+    if (kind === NERVOUS) assert.ok(slowest < 25, 'nervous driver brakes');
+    if (kind !== DISTRACTED) assert.ok(honks > 0);
+  }
+});
+
+test('tailgating a commuter makes them signal and move over', () => {
+  const { road, car, tr } = lone(COMMUTER, 13, 0, 2, 30);
+  let signalled = false;
+  const input = idle();
+  run(car, road, 12, input, () => {
+    // hold station right behind
+    input.throttle = car.u < tr.speed[0] ? 0.6 : 0;
+    input.brake = car.u > tr.speed[0] + 1 ? 0.4 : 0;
+    tr.step(road, car);
+    for (let i = 1; i < MAX_TRAFFIC; i++) tr.live[i] = 0;
+    if (tr.signal[0]) signalled = true;
+  });
+  assert.ok(signalled && tr.lane[0] !== 2);
+});
+
+test('crashes spread, broken cars clear the lanes, and the road never blocks', (t) => {
+  let piled = 0, parked = 0, narrow = 99, longest = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const road = new Road(4);
+    const car = setup('grip', 110, road);
+    const tr = new Traffic(seed);
+    tr.density = 1;
+    car.pose.s = 1500;
+    tr.setEnabled(true, car);
+    let gone = 0;
+    for (let n = 0; n < 120 * 40; n++) {
+      car.pose.s += 30 / 120; car.u = car.speed = 30; car.pose.d = 40;
+      road.ensure(car.pose.s + 1500);
+      if (n === 240) {
+        // knock a mid-pack car sideways, as a hard hit would
+        let hit = 0;
+        for (let i = 0; i < MAX_TRAFFIC; i++) if (tr.live[i] && Math.abs(tr.s[i] - car.pose.s - 320) < Math.abs(tr.s[hit] - car.pose.s - 320)) hit = i;
+        tr.knocked[hit] = 3; tr.wreck[hit] = 1;
+      }
+      tr.step(road, car);
+      let limping = false;
+      for (let i = 0; i < MAX_TRAFFIC; i++) {
+        assert.ok(Number.isFinite(tr.s[i] + tr.d[i] + tr.yaw[i] + tr.speed[i]));
+        if (tr.live[i] && tr.wreck[i] === 1) limping = true;
+        if (tr.live[i] && n % 30 === 0) narrow = Math.min(narrow, widestGap(tr, tr.s[i]));
+      }
+      if (limping) gone += 1 / 120;
+    }
+    longest = Math.max(longest, gone);
+    piled += tr.crashes;
+    parked += tr.wreck.reduce((a, w, i) => a + (w === 2 && tr.live[i] ? 1 : 0), 0);
+  }
+  t.diagnostic(`10 crashes: ${piled} other cars caught up, ${parked} still parked on the shoulder in range, longest in lanes ${longest.toFixed(1)}s, narrowest best gap ${narrow.toFixed(2)} m`);
+  assert.ok(narrow > 2.6);
+  assert.ok(longest < 20);
 });
