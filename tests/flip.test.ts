@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flip } from '../tools/fliplab.ts';
 import { K, K_START } from '../src/sim/knobs.ts';
+import { DEFAULT_TUNE, SPECS } from '../src/sim/params.ts';
+import { Road, laneCentre } from '../src/sim/road.ts';
+import { Sim } from '../src/sim/sim.ts';
+import { NERVOUS } from '../src/sim/traffic.ts';
+import { idle } from './helpers.ts';
 
 test('cars flip in the worst crashes, sometimes more than once, and not in small ones', async (t) => {
   let small = 0, big = 0, others = 0, more = 0, n = 0;
@@ -27,4 +32,31 @@ test('a car that can still drive comes back onto its wheels', async (t) => {
   Object.assign(K, K_START);
   t.diagnostic(`${over} went over, ${back} got control back`);
   assert.ok(over >= 5 && back === over);
+});
+
+test('a scared driver can lose it, skid and usually drive on', async (t) => {
+  const road = new Road(1, true);
+  let lost = 0, skidded = 0, turned = 0, on = 0, flipped = 0;
+  K.loseControl = 1;
+  for (let seed = 1; seed <= 8; seed++) {
+    const sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip }, seed);
+    const { car, traffic: tr, crash } = sim;
+    tr.density = 0; tr.setEnabled(true, car); tr.live.fill(0);
+    car.place(road, 200, laneCentre(2) + 1.65, 45);
+    tr.live[0] = 1; tr.kind[0] = NERVOUS; tr.s[0] = tr.ps[0] = 225; tr.d[0] = tr.pd[0] = laneCentre(3); tr.lane[0] = tr.goal[0] = 3;
+    tr.speed[0] = tr.cruise[0] = 27; tr.halfLen[0] = 2.3; tr.halfWid[0] = 0.92; tr.height[0] = 1.5; tr.timer0();
+    let was = false, slid = 0;
+    for (let i = 0; i < 120 * 7; i++) {
+      road.ensure(car.pose.s + 1500);
+      sim.step({ ...idle(), throttle: 0.4 });
+      for (let k = 1; k < tr.live.length; k++) if (tr.live[k]) { tr.live[k] = 0; crash.release(k + 1); }
+      if (crash.active[1]) { was = true; slid = Math.max(slid, crash.slide[6]); turned = Math.max(turned, Math.abs(tr.yaw[0]) * 57.3); if (crash.upright[1] < 0.3) flipped++; }
+    }
+    if (was) lost++;
+    if (slid > 3) skidded++;
+    if (was && !crash.active[1] && tr.wreck[0] === 0 && tr.speed[0] > 10) on++;
+  }
+  Object.assign(K, K_START);
+  t.diagnostic(`${lost}/8 lost it, ${skidded} left marks, turned up to ${turned.toFixed(0)} deg, ${on} drove on`);
+  assert.ok(lost >= 6 && skidded >= 6 && on >= 3 && flipped === 0);
 });
