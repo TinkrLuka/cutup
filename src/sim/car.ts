@@ -1,0 +1,576 @@
+import type { CarSpec, Tune } from './params.ts';
+import { HALF_WIDTH, type Road, type RoadPoint, type RoadPos } from './road.ts';
+
+export const STEP = 1 / 120;
+const SUB = 4;
+const G = 9.81;
+const RHO = 1.2;
+const RPM = 60 / (2 * Math.PI);
+export const HALF_LENGTH = 2.32;
+export const HALF_BODY = 0.95;
+
+const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+const smooth = (v: number, a: number, b: number): number => {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+
+export interface Controls {
+  steer: number;
+  throttle: number;
+  brake: number;
+  handbrake: number;
+  /** true when steering comes from a stick, which needs no key shaping */
+  analog: boolean;
+}
+
+/** The part of the car that gets drawn. Kept twice so frames can blend between steps. */
+export interface Pose {
+  x: number; z: number; yaw: number;
+  pitch: number; roll: number; heave: number;
+  steer: number;
+  s: number; d: number;
+  spin: Float64Array;
+}
+
+const newPose = (): Pose => ({
+  x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, heave: 0, steer: 0, s: 0, d: 0, spin: new Float64Array(4),
+});
+
+function copyPose(from: Pose, to: Pose): void {
+  to.x = from.x; to.z = from.z; to.yaw = from.yaw;
+  to.pitch = from.pitch; to.roll = from.roll; to.heave = from.heave;
+  to.steer = from.steer; to.s = from.s; to.d = from.d;
+  to.spin.set(from.spin);
+}
+
+export class Car {
+  readonly pose = newPose();
+  readonly prev = newPose();
+
+  vx = 0; vz = 0; yawRate = 0;
+  /** body-frame speeds, refreshed every step */
+  u = 0; v = 0;
+  /** body slip: angle between where the car points and where it travels */
+  beta = 0;
+  speed = 0;
+  ax = 0; ay = 0;
+
+  gear = 1; // -1 = reverse
+  rpm = 900;
+  load = 0; // engine load for sound, 0..1
+  shifting = 0;
+  limiter = 0;
+  /** counts up on each upshift / downshift so sound and camera can notice */
+  upshifts = 0;
+  downshifts = 0;
+
+  steerInput = 0;
+  throttle = 0;
+  brake = 0;
+
+  readonly wheelW = new Float64Array(4);
+  readonly wheelLoad = new Float64Array(4);
+  /** combined slip per wheel, 1 = peak grip */
+  readonly wheelSlip = new Float64Array(4);
+  readonly wheelX = new Float64Array(4);
+  readonly wheelZ = new Float64Array(4);
+
+  /** seconds of reduced help after a hard hit, so big crashes really spin */
+  dazed = 0;
+  scrape = 0; // 0..1 this step
+  hit = 0; // closing speed of a new impact this step
+  hitSide = 0;
+  wallHits = 0;
+  faults = 0;
+
+  spec: CarSpec;
+  tune: Tune;
+
+  // suspension: lagged acceleration states
+  private sx = 0; private sxv = 0;
+  private sy = 0; private syv = 0;
+  private sh = 0; private shv = 0;
+  private released = 0;
+  private gearHold = 0;
+  private stopped = 0;
+  private limitCut = 0;
+  private scraping = 0;
+  private torquePeak = 1;
+  private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+  private pos: RoadPos = { s: 0, d: 0 };
+
+  constructor(spec: CarSpec, tune: Tune) {
+    this.spec = spec;
+    this.tune = tune;
+    this.setSpec(spec, tune);
+  }
+
+  setSpec(spec: CarSpec, tune: Tune): void {
+    this.spec = spec;
+    this.tune = tune;
+    let peak = 0;
+    for (let i = 1; i <= 100; i++) {
+      const p = this.torqueShape((i / 100) * spec.redline) * (i / 100) * (spec.redline / RPM);
+      if (p > peak) peak = p;
+    }
+    this.torquePeak = 745.7 / peak; // Nm per hp
+    const wheel = this.speed / spec.wheelRadius;
+    for (let i = 0; i < 4; i++) this.wheelW[i] = wheel;
+    if (this.gear > spec.gears.length) this.gear = spec.gears.length;
+    if (this.gear > 0) this.gear = this.gearFor(this.speed);
+  }
+
+  private torqueShape(rpm: number): number {
+    const t = this.spec.torque;
+    const f = clamp(rpm / this.spec.redline, 0, 1) * (t.length - 1);
+    const i = Math.min(Math.floor(f), t.length - 2);
+    return t[i] + (t[i + 1] - t[i]) * (f - i);
+  }
+
+  private gearFor(speed: number): number {
+    const { gears, wheelRadius, redline } = this.spec;
+    const w = (speed / wheelRadius) * RPM;
+    let g = 1;
+    while (g < gears.length && w * gears[g - 1] > redline * 0.9) g++;
+    return g;
+  }
+
+  /** Put the car on the road, rolling at the given speed. */
+  place(road: Road | null, s: number, d: number, speed = 0): void {
+    const p = this.pose;
+    if (road) {
+      road.at(s, this.pt);
+      p.yaw = this.pt.psi;
+      p.x = this.pt.x + Math.cos(p.yaw) * d;
+      p.z = this.pt.z + Math.sin(p.yaw) * d;
+    } else { p.x = 0; p.z = 0; p.yaw = 0; }
+    p.s = s; p.d = d;
+    p.pitch = p.roll = p.heave = p.steer = 0;
+    this.vx = Math.sin(p.yaw) * speed;
+    this.vz = -Math.cos(p.yaw) * speed;
+    this.yawRate = this.beta = this.v = this.ax = this.ay = 0;
+    this.u = this.speed = speed;
+    this.sx = this.sxv = this.sy = this.syv = this.sh = this.shv = 0;
+    this.steerInput = this.throttle = this.brake = 0;
+    this.dazed = this.scrape = this.hit = this.shifting = this.stopped = this.scraping = 0;
+    this.wheelSlip.fill(0);
+    this.wheelW.fill(speed / this.spec.wheelRadius);
+    this.gear = this.gearFor(speed);
+    this.rpm = this.spec.idle;
+    copyPose(p, this.prev);
+  }
+
+  step(input: Controls, road: Road | null): void {
+    const dt = STEP;
+    const { spec, tune, pose } = this;
+    copyPose(pose, this.prev);
+    this.hit = 0;
+    this.scrape = 0;
+    if (this.dazed > 0) this.dazed = Math.max(0, this.dazed - dt);
+
+    const L = spec.a + spec.b;
+    const mass = tune.mass;
+    const inertia = mass * spec.yawRadius * spec.yawRadius;
+    const speedU = Math.max(Math.abs(this.u), 1);
+    const forward = this.u > 3;
+    const beta = forward ? Math.atan2(this.v, this.u) : 0;
+    this.beta = beta;
+    const slide = forward ? smooth(Math.abs(beta), 0.1, 0.3) : 0;
+    const awake = this.dazed > 0 ? 0.12 : 1;
+
+    // ---- pedals: quick ramps that start on the very step the key is read
+    const reverse = this.gear < 0;
+    const wantGo = reverse ? input.brake : input.throttle;
+    const wantStop = reverse ? input.throttle : input.brake;
+    this.throttle += clamp(wantGo - this.throttle, -14 * dt, 9 * dt);
+    this.brake += clamp(wantStop - this.brake, -16 * dt, 10 * dt);
+
+    // ---- steering
+    const fast = smooth(speedU, 12, 70);
+    if (input.analog) {
+      this.steerInput += clamp(input.steer - this.steerInput, -14 * dt, 14 * dt);
+    } else {
+      const target = input.steer;
+      const away = target !== 0 && target * this.steerInput >= 0;
+      const rate = (away ? 6 - 2.9 * fast : 9.5 - 2.5 * fast) * tune.steerSpeed;
+      this.steerInput += clamp(target - this.steerInput, -rate * dt, rate * dt);
+    }
+    const si = this.steerInput;
+    const shaped = si * (0.5 + 0.5 * Math.abs(si)); // small inputs stay small
+
+    const press = 0.5 * RHO * spec.liftArea * speedU * speedU; // downforce, N
+    const cap = tune.grip * (G + press / mass); // rough cornering limit, m/s^2
+    const under = (spec.alphaFront - spec.alphaRear) / cap; // extra steer per m/s^2
+    const perAccel = L / (speedU * speedU) + under;
+    const normalRange = Math.min(cap * perAccel * 1.06 + 0.004, spec.maxLock) * tune.steerAmount;
+    const range = normalRange + (Math.min(spec.maxLock, normalRange + 0.3) - normalRange) * slide;
+    let steer = shaped * range;
+
+    // Gentle straightening: with the wheel released, settle parallel to the road.
+    let settle = 0;
+    this.released = Math.abs(input.steer) < 0.04 ? Math.min(1, this.released + dt / 0.12) : 0;
+    if (road && this.released > 0 && speedU > 14 && slide < 0.05 && awake === 1) {
+      road.at(pose.s, this.pt);
+      const err = wrap(this.pt.psi - (pose.yaw + beta));
+      settle = clamp(err * 2.1 * speedU, -4.2, 4.2) * tune.straighten * this.released * smooth(speedU, 14, 30);
+      steer += settle * perAccel;
+    }
+
+    // Reference yaw rate from what the driver asked for, before slide help is added.
+    const askAy = clamp(steer / perAccel, -cap, cap);
+    const yawRef = (forward ? askAy : steer * this.u * Math.abs(this.u) / L) / speedU;
+
+    if (forward) {
+      const travel = Math.atan2(this.v + spec.a * this.yawRate, this.u);
+      steer += travel * tune.counterSteer * slide * awake;
+    }
+    steer = clamp(steer, -spec.maxLock, spec.maxLock);
+    pose.steer += clamp(steer - pose.steer, -9 * dt, 9 * dt);
+
+    // ---- help moments. Limited on purpose: they can be overpowered.
+    let help = 0;
+    if (forward) {
+      const calm = (1 - slide) * (1 - 0.85 * input.handbrake);
+      help += clamp((yawRef - this.yawRate) * 6.5, -3.2, 3.2) * tune.stability * calm;
+      if (slide > 0) {
+        // In a slide, steering picks the drift angle and throttle keeps it alive.
+        const hold = 0.35 + 0.65 * this.throttle;
+        const want = -shaped * 0.72 * hold;
+        const pathRate = this.ay / Math.max(this.speed, 6);
+        const pull = (beta - want) * 5.2 - (this.yawRate - pathRate) * 3.4;
+        help += clamp(pull, -3.4, 3.4) * tune.driftHelp * slide * (1 - 0.6 * input.handbrake);
+      }
+      help *= smooth(this.speed, 4, 12) * awake;
+    }
+
+    // ---- wheel loads from the leaning body
+    const h = spec.cgHeight;
+    const total = mass * G;
+    const shiftX = (mass * this.sx * h) / L;
+    const shiftY = (mass * this.sy * h) / spec.track;
+    const frontAxle = Math.max(0, (total * spec.b) / L + press * 0.45 - shiftX);
+    const rearAxle = Math.max(0, (total * spec.a) / L + press * 0.55 + shiftX);
+    const load = this.wheelLoad;
+    const df = clamp(shiftY * spec.rollFront, -frontAxle / 2, frontAxle / 2);
+    const dr = clamp(shiftY * (1 - spec.rollFront), -rearAxle / 2, rearAxle / 2);
+    load[0] = frontAxle / 2 + df; load[1] = frontAxle / 2 - df;
+    load[2] = rearAxle / 2 + dr; load[3] = rearAxle / 2 - dr;
+
+    this.drivetrain(input, slide, dt);
+
+    // ---- tires, at 480 Hz
+    const H = dt / SUB;
+    const R = spec.wheelRadius;
+    const w = this.wheelW;
+    const nominal = total / 4;
+    const ratio = this.gear < 0 ? -spec.gears[0] * 0.95 : spec.gears[this.gear - 1];
+    const clutch = this.shifting > 0 || input.handbrake > 0.5 ? 0 : 1;
+    const engineT = clutch ? this.engineTorque() * ratio * 0.9 : 0;
+    const engineI = clutch * spec.engineInertia * ratio * ratio;
+    const brakeForce = this.brake * mass * spec.brakeDecel * 1.25 * tune.brakes;
+    const cs = Math.cos(pose.steer);
+    const sn = Math.sin(pose.steer);
+    const half = spec.track / 2;
+    let sumX = 0;
+    let sumY = 0;
+
+    for (let n = 0; n < SUB; n++) {
+      const sy = Math.sin(pose.yaw);
+      const cy = Math.cos(pose.yaw);
+      const u = this.vx * sy - this.vz * cy;
+      const v = this.vx * cy + this.vz * sy;
+      let fx = 0;
+      let fy = 0;
+      let mz = help * inertia;
+
+      for (let i = 0; i < 4; i++) {
+        const front = i < 2;
+        const ox = front ? spec.a : -spec.b;
+        const oy = i & 1 ? half : -half;
+        const cl = u - this.yawRate * oy;
+        const ct = v + this.yawRate * ox;
+        const wl = front ? cl * cs + ct * sn : cl;
+        const wt = front ? -cl * sn + ct * cs : ct;
+        const Fz = load[i];
+        const vref = Math.max(Math.abs(wl), 3);
+        const mu = tune.grip * (front ? 1 : tune.rearGrip)
+          * (1 - spec.loadSensitivity * clamp(Fz / nominal - 1, -1, 1.5));
+        const peak = mu * Fz;
+        const ap = front ? spec.alphaFront : spec.alphaRear;
+        const kx = 1 / (vref * spec.slipPeak);
+        const ky = 1 / (vref * ap);
+        const ny = -wt * ky;
+        let nx = (w[i] * R - wl) * kx;
+        let gain = (peak * this.curve(nx, ny)) * kx; // N per m/s of slip speed
+
+        // torque on this wheel
+        const share = front ? spec.frontDrive : 1 - spec.frontDrive;
+        const latUse = Math.min(1, Math.abs(ny));
+        const spare = Math.max(0.35, Math.sqrt(1 - latUse * latUse));
+        let drive = engineT * share * 0.5;
+        if (drive * ratio > 0) {
+          const tc = spec.tractionStraight + (spec.tractionSlide - spec.tractionStraight) * slide;
+          const lim = peak * R * tc * (tc > 1.1 ? 1 : spare);
+          drive = clamp(drive, -lim, lim);
+        }
+        const I = spec.wheelInertia + (share > 0 ? engineI * share * 0.5 : 0);
+        let stop = brakeForce * (front ? spec.brakeFront : 1 - spec.brakeFront) * 0.5 * R;
+        stop = Math.min(stop, peak * R * 0.96 * spare); // ABS
+        if (!front) stop += input.handbrake * tune.handbrake * mass * 5 * R;
+
+        // Solve wheel speed implicitly so stiff tires can never blow up.
+        const den = I + H * gain * R * R;
+        let next = (I * w[i] + H * (drive + gain * wl * R)) / den;
+        const maxStop = (H * stop) / den;
+        next = Math.abs(next) <= maxStop ? 0 : next - Math.sign(next) * maxStop;
+        w[i] = next;
+
+        nx = (next * R - wl) * kx;
+        gain = peak * this.curve(nx, ny);
+        const Fl = gain * nx;
+        const Ft = gain * ny;
+        const X = front ? Fl * cs - Ft * sn : Fl;
+        const Y = front ? Fl * sn + Ft * cs : Ft;
+        fx += X;
+        fy += Y;
+        mz += ox * Y - oy * X;
+        if (n === SUB - 1) this.wheelSlip[i] = Math.sqrt(nx * nx + ny * ny) * Math.min(1, this.speed / 3 + Math.abs(next * R) / 6);
+      }
+
+      // differentials
+      if (input.handbrake < 0.5) {
+        this.lock(2, 3, spec.diffLock);
+        if (spec.frontDrive > 0) {
+          this.lock(0, 1, spec.diffLock * 0.5);
+          const c = spec.centreLock * 0.5;
+          const gap = (w[0] + w[1] - w[2] - w[3]) * 0.5;
+          w[0] -= gap * c; w[1] -= gap * c; w[2] += gap * c; w[3] += gap * c;
+        }
+      }
+
+      const drag = 0.5 * RHO * spec.dragArea * tune.drag * this.speed;
+      const roll = 0.012 * total / Math.max(this.speed, 2);
+      fx -= (drag + roll) * u;
+      fy -= (drag * 1.6 + roll) * v;
+      const axb = fx / mass;
+      const ayb = fy / mass;
+      sumX += axb;
+      sumY += ayb;
+      this.vx += (axb * sy + ayb * cy) * H;
+      this.vz += (-axb * cy + ayb * sy) * H;
+      this.yawRate += (mz / inertia) * H;
+      pose.x += this.vx * H;
+      pose.z += this.vz * H;
+      pose.yaw += this.yawRate * H;
+      this.speed = Math.hypot(this.vx, this.vz);
+    }
+    this.ax = sumX / SUB;
+    this.ay = sumY / SUB;
+
+    for (let i = 0; i < 4; i++) {
+      pose.spin[i] += w[i] * dt;
+      const ox = i < 2 ? spec.a : -spec.b;
+      const oy = i & 1 ? half : -half;
+      this.wheelX[i] = pose.x + Math.sin(pose.yaw) * ox + Math.cos(pose.yaw) * oy;
+      this.wheelZ[i] = pose.z - Math.cos(pose.yaw) * ox + Math.sin(pose.yaw) * oy;
+    }
+
+    if (road) this.barriers(road, inertia);
+    this.refresh();
+    this.suspension(dt);
+
+    if (!Number.isFinite(pose.x + pose.z + pose.yaw + this.yawRate + this.speed + this.rpm + this.sx + this.sy)) {
+      this.faults++;
+      this.place(road, Number.isFinite(this.prev.s) ? this.prev.s : 100, 0, 20);
+    }
+  }
+
+  /** Recompute body-frame speeds after anything changes the velocity. */
+  refresh(): void {
+    const sy = Math.sin(this.pose.yaw);
+    const cy = Math.cos(this.pose.yaw);
+    this.u = this.vx * sy - this.vz * cy;
+    this.v = this.vx * cy + this.vz * sy;
+    this.speed = Math.hypot(this.vx, this.vz);
+  }
+
+  /**
+   * Tire force curve divided by slip: rises smoothly, peaks at 1, then falls
+   * softly to the "grip while sliding" value. One circle covers braking,
+   * power and cornering together.
+   */
+  private curve(nx: number, ny: number): number {
+    const q = nx * nx + ny * ny;
+    const bell = 2 / (1 + q); // equals 2p/(1+p^2) divided by p
+    if (q <= 1) return bell;
+    const tail = this.tune.slideGrip;
+    return tail / Math.sqrt(q) + (1 - tail) * bell;
+  }
+
+  private lock(i: number, j: number, amount: number): void {
+    const w = this.wheelW;
+    const half = (w[i] - w[j]) * 0.5 * amount;
+    w[i] -= half;
+    w[j] += half;
+  }
+
+  private engineTorque(): number {
+    const { spec, tune } = this;
+    if (this.limitCut > 0) return 0;
+    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power;
+    const drag = 0.1 * this.torquePeak * tune.power * (this.rpm / spec.redline);
+    if (this.rpm <= spec.idle * 1.05 && this.throttle < 0.02) return 0;
+    return full * this.throttle - drag * (1 - this.throttle);
+  }
+
+  private drivetrain(input: Controls, slide: number, dt: number): void {
+    const { spec } = this;
+    const w = this.wheelW;
+    const n = spec.gears.length;
+    const f = spec.frontDrive;
+    const driven = Math.abs((w[0] + w[1]) * 0.5 * f + (w[2] + w[3]) * 0.5 * (1 - f)) * RPM;
+    const ground = (this.speed / spec.wheelRadius) * RPM;
+
+    // reverse: hold brake at a standstill
+    if (this.gear > 0 && this.speed < 0.6 && input.brake > 0.4 && input.throttle < 0.1) {
+      this.stopped += dt;
+      if (this.stopped > 0.25) { this.gear = -1; this.stopped = 0; this.throttle = 0; this.brake = 0; }
+    } else if (this.gear < 0 && input.throttle > 0.1 && this.u > -0.8) {
+      this.gear = 1; this.throttle = 0; this.brake = 0;
+    } else this.stopped = 0;
+
+    const ratio = this.gear < 0 ? spec.gears[0] : spec.gears[this.gear - 1];
+    const wheelRpm = driven * ratio;
+    if (this.shifting > 0) this.shifting = Math.max(0, this.shifting - dt);
+    if (this.limitCut > 0) this.limitCut -= dt;
+    if (this.gearHold > 0) this.gearHold -= dt;
+
+    // The engine spins freely when the clutch is open, else follows the wheels.
+    const open = input.handbrake > 0.5;
+    const slip = this.gear === 1 || this.gear === -1 || open
+      ? spec.idle + (spec.launchRpm - spec.idle) * this.throttle * (open ? 1.6 : 1) : spec.idle;
+    const target = open ? Math.max(slip, Math.min(wheelRpm, spec.redline)) : Math.max(wheelRpm, slip);
+    const follow = this.shifting > 0 ? 24 : open ? 9 : 55;
+    this.rpm += (Math.min(target, spec.redline * 1.03) - this.rpm) * (1 - Math.exp(-follow * dt));
+    this.limiter = Math.max(0, this.limiter - dt * 6);
+    if (this.rpm > spec.redline && this.throttle > 0.2 && this.limitCut <= 0) {
+      this.limitCut = 0.045;
+      this.limiter = 1;
+    }
+    const cut = this.shifting > 0 || this.limitCut > 0;
+    this.load = cut ? 0 : this.throttle;
+
+    if (this.gear > 0 && this.shifting <= 0 && this.gearHold <= 0 && !open) {
+      const groundRpm = ground * ratio;
+      const spinning = wheelRpm > groundRpm * 1.22 + 250;
+      // Hold gears through slides so revs stay up and power stays smooth.
+      const upAt = spec.redline * (0.62 + 0.345 * this.throttle);
+      const useful = this.gear < n ? ground * spec.gears[this.gear] : 0;
+      const canUp = slide > 0.3 || spinning
+        ? wheelRpm > spec.redline * 0.985 && useful > spec.redline * 0.5
+        : wheelRpm > upAt;
+      if (this.gear < n && canUp) {
+        this.gear++;
+        this.shifting = spec.shiftTime;
+        this.gearHold = 0.35;
+        this.upshifts++;
+      } else if (this.gear > 1) {
+        const lower = ground * spec.gears[this.gear - 2];
+        const downAt = spec.redline * (this.throttle > 0.8 ? 0.8 : 0.42 + 0.2 * this.brake);
+        if (lower < downAt) {
+          this.gear--;
+          this.shifting = spec.shiftTime * 0.8;
+          this.gearHold = 0.22;
+          this.downshifts++;
+        }
+      }
+    }
+  }
+
+  private suspension(dt: number): void {
+    const { spec, tune, pose } = this;
+    const soft = Math.sqrt(tune.softness);
+    const wp = (2 * Math.PI * spec.pitchHz) / soft;
+    const wr = (2 * Math.PI * spec.rollHz) / soft;
+    const z = spec.damping;
+    this.sxv += (wp * wp * (this.ax - this.sx) - 2 * z * wp * this.sxv) * dt;
+    this.sx += this.sxv * dt;
+    this.syv += (wr * wr * (this.ay - this.sy) - 2 * z * wr * this.syv) * dt;
+    this.sy += this.syv * dt;
+    const squash = -0.018 * Math.min(1.6, (this.speed / 70) ** 2) * tune.softness;
+    this.shv += (wp * wp * (squash - this.sh) - 2 * z * wp * this.shv) * dt;
+    this.sh += this.shv * dt;
+    pose.pitch = clamp(this.sx * 0.0036 * tune.softness, -0.09, 0.09); // nose up under power
+    pose.roll = clamp(this.sy * 0.0052 * tune.softness, -0.14, 0.14); // leans out of the turn
+    pose.heave = clamp(this.sh, -0.07, 0.07);
+  }
+
+  /** Push the car with a hit at a world point. Returns nothing; velocities change. */
+  impulse(px: number, pz: number, jx: number, jz: number, turn: number): void {
+    const { pose, tune, spec } = this;
+    this.vx += jx / tune.mass;
+    this.vz += jz / tune.mass;
+    const rx = px - pose.x;
+    const rz = pz - pose.z;
+    this.yawRate += ((rx * jz - rz * jx) / (tune.mass * spec.yawRadius * spec.yawRadius)) * turn;
+    this.yawRate = clamp(this.yawRate, -7, 7);
+  }
+
+  private barriers(road: Road, inertia: number): void {
+    const { pose, tune } = this;
+    road.project(pose.x, pose.z, pose.s + this.speed * STEP * 0.9, this.pos);
+    pose.s = this.pos.s;
+    pose.d = this.pos.d;
+    if (Math.abs(pose.d) < HALF_WIDTH - 2.6) return;
+    road.at(pose.s, this.pt);
+    const nx = Math.cos(this.pt.psi);
+    const nz = Math.sin(this.pt.psi);
+    const sy = Math.sin(pose.yaw);
+    const cy = Math.cos(pose.yaw);
+    let deepest = 0;
+    let px = 0;
+    let pz = 0;
+    const side = Math.sign(pose.d);
+    for (let i = 0; i < 4; i++) {
+      const lx = (i < 2 ? 1 : -1) * HALF_LENGTH;
+      const ly = (i & 1 ? 1 : -1) * HALF_BODY;
+      const ox = sy * lx + cy * ly;
+      const oz = -cy * lx + sy * ly;
+      const along = ox * nz - oz * nx; // distance along the road from the car centre
+      const over = (pose.d + ox * nx + oz * nz + 0.5 * this.pt.k * along * along * -1) * side - HALF_WIDTH;
+      if (over > deepest) { deepest = over; px = pose.x + ox; pz = pose.z + oz; }
+    }
+    if (deepest <= 0) return;
+    // move out, then bounce the touching corner
+    pose.x -= nx * side * deepest;
+    pose.z -= nz * side * deepest;
+    pose.d -= side * deepest;
+    const rx = px - pose.x;
+    const rz = pz - pose.z;
+    const cvx = this.vx - this.yawRate * rz;
+    const cvz = this.vz + this.yawRate * rx;
+    const into = (cvx * nx + cvz * nz) * side;
+    this.scraping = 0.1;
+    this.scrape = clamp(this.speed / 40, 0.15, 1);
+    if (into <= 0) return;
+    const arm = rx * nz - rz * nx;
+    const e = into > 3 ? 0.22 : 0.05;
+    const hard = smooth(into, 7, 15);
+    const turn = 0.45 + 0.55 * hard;
+    const j = ((1 + e) * into) / (1 / tune.mass + (arm * arm * turn) / inertia);
+    const tx = Math.sin(this.pt.psi);
+    const tz = -Math.cos(this.pt.psi);
+    const slip = cvx * tx + cvz * tz;
+    const jt = -Math.sign(slip) * Math.min(0.28 * j, Math.abs(slip) * tune.mass * 0.4);
+    this.impulse(px, pz, -nx * side * j + tx * jt, -nz * side * j + tz * jt, turn);
+    this.registerHit(into, side);
+    this.wallHits++;
+  }
+
+  registerHit(closing: number, side: number): void {
+    if (closing > 1.2 && closing > this.hit) { this.hit = closing; this.hitSide = side; }
+    if (closing > 9) this.dazed = Math.max(this.dazed, Math.min(1.6, closing * 0.09));
+  }
+}
