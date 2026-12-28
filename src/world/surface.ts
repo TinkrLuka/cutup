@@ -5,7 +5,7 @@ import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, lampLi
 import type { Mirror } from './mirror.ts';
 
 /** 0 = dry, 1 = just rained */
-export const wet = uniform(0.7) as N;
+export const wet = uniform(0.82) as N;
 
 /** Worn, patched, damp asphalt with painted lines. */
 export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
@@ -64,8 +64,8 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
 
     // water: everywhere a little, standing where the road sinks. Stones stick out of thin water.
     const low: N = far.z.mul(0.6).add(wide.y.mul(0.26)).add(track.mul(0.1)).add(gutter.mul(0.2)).add(slow.z.mul(0.12)).add(patch.mul(newer).mul(-0.1));
-    const pool: N = smoothstep(0.7, 0.8, low.add(wet.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(0.05))).mul(float(1).sub(steel)).toVar();
-    const damp: N = clamp(smoothstep(0.2, 0.75, low.add(wet.sub(0.7))).mul(0.75).add(0.2), 0, 1).mul(wet.mul(1.3).min(1)).toVar();
+    const pool: N = smoothstep(0.66, 0.88, low.add(wet.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(0.05))).mul(float(1).sub(steel)).toVar();
+    const damp: N = clamp(smoothstep(0.2, 0.75, low.add(wet.sub(0.7))).mul(0.5).add(0.5), 0, 1).mul(wet.mul(1.3).min(1)).toVar();
     base = base.mul(mix(float(1), float(0.56), max(damp, pool)));
     base = mix(base, base.mul(vec3(0.92, 0.97, 1.04)), damp);
 
@@ -74,7 +74,7 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     const n: N = normalize(vec3(grain.y.mul(0.8), grain.x.mul(0.8), 1).mul(vec3(float(1).sub(pool), float(1).sub(pool), 1)));
 
     const cars: N = carLight(at, n).toVar();
-    const light: N = lampLight(at, n, carShadow(at)).add(cars.xyz).add(dotLight(at, n)).add(vec3(0.02, 0.019, 0.024));
+    const light: N = lampLight(at, n, carShadow(at)).add(cars.xyz).add(dotLight(at, n)).add(vec3(0.011, 0.011, 0.015));
     const lit: N = base.mul(light).mul(cars.w).toVar();
     // reflecting beads in the paint send your own headlamps back
     lit.addAssign(white.mul(paint).mul(cars.y).mul(0.8));
@@ -115,7 +115,7 @@ export function concrete(mirror?: Mirror): THREE.MeshBasicNodeMaterial {
     c = c.mul(float(1).sub(a.z.mul(0.4))).mul(float(1).sub(joint.mul(0.8)));
     c = c.mul(0.8); // damp
     const cars: N = carLight(at, n).toVar();
-    const bounce: N = vec3(0.038, 0.037, 0.04).mul(smoothstep(3, 0, up).mul(0.8).add(0.35));
+    const bounce: N = vec3(0.022, 0.022, 0.026).mul(smoothstep(3, 0, up).mul(0.8).add(0.35));
     const light: N = lampLight(at, n).add(cars.xyz).add(bounce).add(dotLight(at, n));
     return hazed(c.mul(light));
   })() as N;

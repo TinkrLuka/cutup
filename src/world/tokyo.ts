@@ -5,7 +5,7 @@ import type { Traffic } from '../sim/traffic.ts';
 import type { Route } from '../sim/route.ts';
 import type { Pose } from '../sim/car.ts';
 import { buildCity, type City } from './city.ts';
-import { HAZE, LAMP, MAX_CARS, hazed, loadMaps, mapsReady, night, type N } from './night.ts';
+import { HAZE, LAMP, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
 import { Mirror } from './mirror.ts';
 import { Shape } from './shape.ts';
 import { asphalt, concrete, glow, metal } from './surface.ts';
@@ -14,14 +14,15 @@ import { signs, spot, type SignSheet } from './signs.ts';
 
 const TOP = 0.98; // concrete part of the side wall
 const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
-const lampOf = (k: number): number[] => { const v = Math.sin(k * 91.17) * 43758.5453; return v - Math.floor(v) > 0.81 ? [1, 0.62, 0.3] : [1, 0.83, 0.62]; };
+const lampOf = (k: number): number[] => { const v = Math.floor(k / 5) * 0.618 + 0.31, g = v - Math.floor(v); return g > 0.74 ? [0.84, 1, 0.94] : g < 0.34 ? [1, 0.53, 0.19] : [1, 0.8, 0.58]; };
+const dotOf = (i: number): number => { const g = i * 0.618 - Math.floor(i * 0.618); return g < 0.11 ? 0 : g * 0.9 + 0.35; };
 
 /** The Tokyo night map: everything you see except the cars. */
 export class Tokyo {
   readonly group = new THREE.Group();
   readonly mirror = new Mirror();
   /** what the paint of the player's car reflects, redrawn a side or two every frame */
-  readonly cube = new THREE.CubeRenderTarget(192, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  readonly cube = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   readonly city: City;
   readonly lights: THREE.DirectionalLight[];
   private route: Route;
@@ -47,7 +48,8 @@ export class Tokyo {
     // low cloud lit from below by the city: brown at the horizon, almost black above
     const y: N = normalWorldGeometry.y, x: N = normalWorldGeometry.x, z: N = normalWorldGeometry.z;
     const patchy: N = sin(x.mul(5).add(z.mul(3))).mul(sin(z.mul(7).sub(x.mul(2)).add(y.mul(9)))).mul(0.12).add(1);
-    scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy);
+    const roof: N = vec2(x, z).div(y.max(0.05).add(0.12)), cloud: N = map4(grime.wear, roof.mul(0.11)).y.mul(0.65).add(map4(grime.wear, roof.mul(0.31).add(0.4)).z.mul(0.35));
+    scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy).add(mix(vec3(0.036, 0.024, 0.019), vec3(0.012, 0.01, 0.011), smoothstep(0, 0.7, y)).mul(smoothstep(0.38, 0.8, cloud)).mul(smoothstep(-0.02, 0.1, y)));
   }
   /** world position of a place on the road */
   spot(p: number[]): number[] { return new Shape(this.route).world(p[0], p[1], p[2]); }
@@ -91,7 +93,7 @@ export class Tokyo {
       const e = Math.min(to, s + 2);
       for (const h of [0.17, 0.34]) m.pipe([s, w(s) + 0.21, TOP + h], [e, w(e) + 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
       // little lamps that draw the bend, as in the photo
-      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.11, 0.02, 0.035, [0.66, 0.84, 1, 34]);
+      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.11, 0.02, 0.035, [0.66, 0.84, 1, 34 * dotOf(Math.round((s - from) / 2))]);
       m.box(s + 1, w(s + 1) + 0.085, TOP - 0.15, 0.17, 0.03, 0.075, DARK);
     }
     // sound wall on the left: grey steel sheets with ribs between posts, in long pieces
@@ -137,7 +139,7 @@ export class Tokyo {
     const rnd = new Rng(8), some = [[1, 0.8, 0.55], [1, 0.8, 0.55], [0.8, 0.95, 1], [0.8, 0.95, 1], [0.35, 1, 0.75], [1, 0.45, 0.16], [0.4, 0.6, 1], [1, 0.2, 0.3]];
     for (const b of this.city.lots) for (let i = 0; i < (b.s > 0 ? 2 : 1); i++) {
       const a = b.a + Math.floor(rnd.next() * 4) * Math.PI / 2, c = some[Math.floor(rnd.next() * some.length)], q = rnd.range(-0.45, 0.45), long = Math.abs(Math.cos(a - b.a)) > 0.5 ? b.w : b.l, across = long === b.w ? b.l : b.w;
-      at.push(b.x + Math.cos(a) * (long / 2 + 0.7) - Math.sin(a) * across * q, rnd.next() < 0.6 ? rnd.range(2, 6) : rnd.range(6, Math.min(b.h, 34)), b.z + Math.sin(a) * (long / 2 + 0.7) + Math.cos(a) * across * q);
+      at.push(b.x + Math.cos(a) * (long / 2 + 0.7) - Math.sin(a) * across * q, b.s > 0 ? rnd.range(2, Math.max(3, Math.min(b.h, route.height(b.s) - 7))) : rnd.next() < 0.6 ? rnd.range(2, 6) : rnd.range(6, Math.min(b.h, 34)), b.z + Math.sin(a) * (long / 2 + 0.7) + Math.cos(a) * across * q);
       tint.push(...c); big.push(rnd.range(1.4, 3.4));
     }
     const n = at.length / 3;

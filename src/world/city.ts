@@ -191,10 +191,10 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const side3: N = vec3(nor.x, nor.z, nor.y); void side3;
     const toRoad: N = vec3(0, at.y.greaterThan(0).select(float(-0.96), float(0.96)), 0.28);
     const lamps: N = lampLight(at, mix(attribute('lean', 'vec3') as N, normalize(toRoad), 0.12)).mul(smoothstep(-9e3, -8e3, at.x));
-    const light: N = vec3(1, 0.72, 0.47).mul(glowUp).add(vec3(0.011, 0.012, 0.018)).add(lamps).toVar();
+    const light: N = vec3(1, 0.72, 0.47).mul(glowUp).add(vec3(0.007, 0.008, 0.013)).add(lamps).toVar();
 
     const tiles: N = max(cover(abs(mod(uv.x, 0.24).sub(0.12)), 0.006, wu), cover(abs(mod(uv.y, 0.07).sub(0.035)), 0.004, wv)).mul(smoothstep(0.05, 0.01, wv));
-    let wall: N = tint.mul(a.x.mul(0.35).add(b.y.mul(0.3)).add(0.55)).mul(float(1).sub(smoothstep(0.3, 0.95, a.y.mul(0.6).add(b.z.mul(0.5))).mul(0.55)));
+    let wall: N = tint.mul(a.x.mul(0.35).add(b.y.mul(0.3)).add(0.55)).mul(float(1).sub(smoothstep(0.45, 1, a.y.mul(0.5).add(b.z.mul(0.6))).mul(fract(seed.mul(17)).mul(0.55))));
     wall = wall.mul(float(1).sub(tiles.mul(kind.greaterThan(1.5).select(float(0.35), float(0)))));
 
     // roof machines: grilles, seams and a round fan
@@ -227,18 +227,24 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const t: N = min(min(tx, ty), deep), hit: N = q.add(dir.mul(t));
     const ceil: N = step(ty, min(tx, deep)).mul(step(0, dir.y)), ground: N = step(ty, min(tx, deep)).mul(step(dir.y, 0));
     const strip: N = smoothstep(0.16, 0.1, abs(mod(t, 1.9).sub(0.95))).mul(ceil).mul(kind.lessThan(0.5).select(float(0), float(1)));
-    const shelf: N = hash(vec2(floor(hit.x.mul(2.2)), floor(hit.y.mul(2.6))).add(id.mul(77)));
-    let room: N = mix(vec3(0.5, 0.47, 0.42), vec3(0.24, 0.2, 0.16), shelf.mul(step(hit.y, 1.9)).mul(float(1).sub(ceil)));
-    room = room.mul(float(1).sub(ground.mul(0.6))).mul(float(1).sub(t.div(deep).mul(0.35))).add(strip.mul(5));
+    const shelf: N = hash(vec2(floor(hit.x.mul(1.3)), 3).add(id.mul(77)));
+    // furniture: darker lumps along the back wall, taller here and shorter there
+    const tall: N = hash1(floor(hit.x.mul(1.3)).add(id.mul(77))).mul(1.5).add(0.5), lump: N = smoothstep(tall.add(0.05), tall.sub(0.05), hit.y).mul(float(1).sub(ceil));
+    let room: N = mix(vec3(0.5, 0.47, 0.42), vec3(0.2, 0.165, 0.13).mul(shelf.mul(0.5).add(0.6)), lump);
+    room = room.mul(float(1).sub(ground.mul(0.6))).mul(float(1).sub(t.div(deep).mul(0.35))).add(strip.mul(9));
     const warm: N = kind.lessThan(0.5).select(mix(vec3(1, 0.7, 0.4), vec3(1, 0.86, 0.68), id2), mix(vec3(0.86, 0.95, 1), vec3(1, 0.9, 0.74), step(0.62, id2)));
     // curtains and blinds
-    const drawn: N = kind.lessThan(0.5).select(step(0.3, id3), kind.lessThan(1.5).select(step(0.55, id3), step(0.4, id3)));
-    const fold: N = sin(x.mul(46).add(id.mul(20))).mul(0.12).add(0.8).mul(mix(float(0.55), float(1), smoothstep(0, 2.2, y)));
+    // offices let blinds down to any height, flats draw their curtains or leave a gap
+    const down: N = step(y1.sub(fract(id.mul(977)).mul(1.5).mul(step(0.35, id3)).mul(y1.sub(y0))), y), part: N = step(abs(x.sub(step1.mul(fract(id.mul(613))))), 0.35);
+    const drawn: N = kind.greaterThan(0.5).and(kind.lessThan(1.5)).select(down, step(0.35, id3).mul(float(1).sub(part.mul(step(0.7, id2)))));
+    const fold: N = sin(x.mul(id3.mul(30).add(24)).add(sin(x.mul(9).add(id.mul(20))).mul(1.6))).mul(0.07).add(0.8).mul(mix(float(0.55), float(1), smoothstep(0, 2.2, y)));
     const cloth: N = mix(vec3(0.5, 0.42, 0.33), vec3(0.42, 0.44, 0.4), id2).mul(fold);
     const far: N = smoothstep(0.35, 1.2, wu); // a window only a pixel or two wide: use its average
-    const inner: N = mix(mix(room, cloth.mul(0.7), drawn), vec3(0.36, 0.34, 0.3), far).mul(warm).mul(id3.mul(id3).mul(1.5).add(0.22)).mul(1.1);
+    const inner: N = mix(mix(room, cloth.mul(0.7), drawn), vec3(0.36, 0.34, 0.3), far).mul(warm).mul(fract(id.mul(389)).pow(2.4).mul(2.7).add(0.14)).mul(1.1);
     // dark glass mirrors the orange city glow
-    const refl: N = mix(vec3(0.012, 0.014, 0.02), vec3(0.05, 0.036, 0.026), smoothstep(0.35, -0.2, eye.y.negate())).mul(float(1).sub(rz).pow(3).mul(1.6).add(0.35)).mul(id2.mul(0.7).add(0.6));
+    const rr: N = vec3(eye.negate()).add(nor.mul(rz.mul(2))), az: N = rr.x.atan(rr.z).mul(24), el: N = rr.y.mul(34), cell2: N = hash(vec2(floor(az), floor(el)));
+    const others: N = step(0.86, cell2).mul(smoothstep(0.5, 0.3, abs(fract(az).sub(0.5)))).mul(smoothstep(0.5, 0.25, abs(fract(el).sub(0.5)))).mul(smoothstep(0.42, 0.1, rr.y)).mul(smoothstep(0.4, 0.05, wu)).mul(vec3(1, 0.85, 0.62)).mul(0.22);
+    const refl: N = mix(vec3(0.016, 0.018, 0.026), vec3(0.075, 0.053, 0.04), smoothstep(0.35, -0.2, rr.y)).add(others).mul(float(1).sub(rz).pow(3).mul(1.6).add(0.35)).mul(id2.mul(0.7).add(0.6));
     const pane: N = mix(refl, inner, on.mul(0.94)).add(refl.mul(0.4)).mul(float(1).sub(frame.mul(0.88)));
 
     // flats: an open corridor on every floor with a parapet, a lamp per door

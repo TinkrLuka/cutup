@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, positionWorld, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, positionWorld, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 
 // Night light for the Tokyo map. Nothing here uses the renderer's own lamps: every surface works out the light
 // of the four nearest street lamps itself, in road coordinates (metres along, across, up), so a hundred lamps
@@ -41,8 +41,11 @@ export const hash = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758
 export const hash1 = (p: N): N => fract(sin(p.mul(91.17)).mul(43758.5453));
 export const cover = (dist: N, half: N | number, w: N): N => clamp(float(half).sub(dist).div(w).add(0.5), 0, 1).mul(min(float(half).mul(2).div(w), 1));
 
-/** Colour of lamp number k: mostly warm white, now and then an older yellow one. */
-export const lampColor = (k: N): N => mix(vec3(1, 0.83, 0.62), vec3(1, 0.62, 0.3), smoothstep(0.8, 0.82, hash1(k)));
+/** Colour of lamp number k. They change every five lamps: warm white, old sodium orange, new cold white. */
+export const lampColor = (k: N): N => {
+  const g: N = fract(floor(k.div(5)).mul(0.618).add(0.31)), warm: N = vec3(1, 0.8, 0.58), sodium: N = vec3(1, 0.53, 0.19), cool: N = vec3(0.84, 1, 0.94);
+  return mix(mix(warm, sodium, step(g, 0.34)), cool, step(0.74, g));
+};
 
 /** Light arriving at a place. `at` = (along, across, up), `n` its direction in the same axes. */
 export const lampLight = (at: N, n: N, shadow?: (toLamp: N) => N): N => Fn(() => {
@@ -57,7 +60,7 @@ export const lampLight = (at: N, n: N, shadow?: (toLamp: N) => N): N => Fn(() =>
     const e: N = clamp(dot(n, w), 0, 1).mul(beam).mul(LAMP.high * LAMP.high).div(r.mul(r));
     sum.addAssign(lampColor(k).mul(shadow ? e.mul(shadow(v)) : e));
   }
-  return sum.mul(night.lamps);
+  return sum.mul(night.lamps).mul(1.35);
 })();
 
 const inCar = (at: N, c: N): N => { // place seen from the car: across, ahead
@@ -89,19 +92,21 @@ export const carLight = (at: N, n: N): N => Fn(() => {
     sum.addAssign(vec3(1, 0.95, 0.86).mul(spread.mul(cut).mul(facing).mul(smoothstep(0.2, 4.5, f)).mul(float(17).div(f.max(0).mul(0.09).add(1).pow(2))).mul(z.w).mul(night.heads)));
     // red spill behind
     const b: N = p.y.negate().sub(z.x);
-    const red: N = float(1).div(b.max(0).pow(2).add(p.x.pow(2).mul(0.8)).mul(0.55).add(0.9)).mul(smoothstep(-0.3, 0.7, b)).mul(c.w.mul(1.0).add(0.16));
+    const red: N = float(1).div(b.max(0).pow(2).add(p.x.pow(2).mul(0.8)).mul(0.55).add(0.9)).mul(smoothstep(-0.3, 0.7, b)).mul(c.w.mul(1.1).add(0.3));
     sum.addAssign(vec3(1, 0.035, 0.015).mul(red).mul(smoothstep(2.2, 0.5, at.z)));
   });
   return vec4(sum, open);
 })();
 
 /** Damp air between you and things: far lights glow into it. */
+/** old and new lamps, some dead */
+export const dotPower = (i: N): N => { const g: N = fract(i.mul(0.618)); return g.lessThan(0.11).select(float(0), g.mul(0.9).add(0.35)); };
 /** The row of small cold lamps on the right wall lights the wall below them and the edge of the road. */
 export const dotLight = (at: N, n: N): N => {
   const w: N = at.y.sub(night.half), along: N = fract(at.x.sub(night.first).div(2)).sub(0.5).mul(2), up: N = at.z.sub(0.85);
   const v: N = vec3(along, w.negate().add(0.1), up.negate()), r2: N = dot(v, v).add(0.012);
   const near: N = clamp(dot(n, v).div(r2.sqrt()).mul(0.7).add(0.3), 0, 1).div(r2).mul(0.05).mul(smoothstep(0.05, -0.12, up));
-  return vec3(0.6, 0.8, 1).mul(near).mul(night.dots);
+  return vec3(0.6, 0.8, 1).mul(near).mul(dotPower(floor(at.x.sub(night.first).div(2)))).mul(night.dots);
 };
 export const HAZE = vec3(0.021, 0.0195, 0.025) as N;
 export const hazed = (col: N): N => {

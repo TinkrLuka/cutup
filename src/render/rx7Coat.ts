@@ -31,9 +31,14 @@ type N = any;
 
 const seenAtNight = (): N => Fn(() => {
   const nor: N = normalWorldGeometry, eye: N = positionWorld.sub(cameraPosition).normalize();
-  const n: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), r: N = reflect(eye, n);
-  const c: N = (cubeTexture(live.cube!, r) as N).level(float(0.6)).rgb;
-  return vec4(c.min(24), float(1).sub(dot(n, eye.negate()).clamp(0, 1)).pow(5));
+  // rain drops: small bumps that each catch their own bit of light
+  const p: N = attribute('position', 'vec3').mul(38), id: N = p.floor(), jit: N = (k: number) => sin(dot(id, vec3(12.99 + k, 78.23 - k, 37.72 + k * 2))).mul(43758.5).fract();
+  const q: N = p.fract().sub(0.5).sub(vec3(jit(0), jit(1), jit(2)).sub(0.5).mul(0.5)), big: N = jit(3).mul(0.2).add(0.06);
+  const drop: N = smoothstep(big, big.mul(0.6), q.length()).mul(smoothstep(0.42, 0.5, jit(4))).mul(smoothstep(16, 6, positionWorld.sub(cameraPosition).length()));
+  const n0: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), n: N = n0.add(q.mul(drop).mul(3.4)).normalize(), r: N = reflect(eye, n);
+  const sharp: N = (cubeTexture(live.cube!, r) as N).level(float(0.4)).rgb.min(40), wide: N = (cubeTexture(live.cube!, r) as N).level(float(3.6)).rgb.min(12);
+  const c: N = sharp.mul(0.8).add(wide.mul(0.45));
+  return vec4(c, float(1).sub(dot(n, eye.negate()).clamp(0, 1)).pow(5));
 })();
 
 /** What a mirror at this spot would show. */
@@ -85,6 +90,6 @@ const seen = (env: THREE.Texture): N => Fn(() => {
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
 export function coat(env: THREE.Texture, under: N, strength: number, alpha: N, warm = false): N {
   const s: N = live.cube ? seenAtNight() : seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
-  const f: N = s.w.mul(0.96).add(live.cube ? 0.055 : 0.043).mul(strength).mul(hollow);
+  const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow);
   return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? vec3(1.05, 0.9, 0.7) : vec3(1)).mul(f)), alpha);
 }

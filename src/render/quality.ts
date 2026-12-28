@@ -80,7 +80,7 @@ export class Quality {
     if (PHONE && this.drops >= 2 && this.steady > 2) { this.capped = true; this.drops = 0; this.set(Math.max(this.top, STEPS.indexOf(1.25))); return; }
     if (this.wait > 0) { this.wait -= dt; return; }
     this.triedUp += dt;
-    const limit = Math.min(this.most, this.refresh * 1000 * (this.most > 11 ? 0.96 : 0.8));
+    const limit = this.most > 11 ? this.most : Math.min(11, this.refresh * 1000 * 0.8);
     this.missed = Math.max(0, this.missed - dt * 0.8) + (dt > this.refresh * 1.6 && dt < 0.1 ? 1 : 0);
     this.over = this.busy > limit ? this.over + dt : Math.max(0, this.over - dt * 2);
     // some browsers never say how busy the graphics chip is: then a long run of on-time frames counts as calm
