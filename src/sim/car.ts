@@ -205,7 +205,9 @@ export class Car {
     const under = (spec.alphaFront - spec.alphaRear) / cap; // extra steer per m/s^2
     const perAccel = L / (speedU * speedU) + under;
     const normalRange = Math.min(cap * perAccel * 1.06 + 0.004, spec.maxLock) * tune.steerAmount;
-    const range = normalRange + (Math.min(spec.maxLock, normalRange + 0.3) - normalRange) * slide;
+    // Sliding: plenty of lock to catch it, only a little more to push it further.
+    const catching = shaped * beta > 0;
+    const range = normalRange + (Math.min(spec.maxLock, normalRange + (catching ? 0.32 : 0.1)) - normalRange) * slide;
     let steer = shaped * range;
 
     // Gentle straightening: with the wheel released, settle parallel to the road.
@@ -233,13 +235,13 @@ export class Car {
     let help = 0;
     if (forward) {
       const calm = (1 - slide) * (1 - 0.85 * input.handbrake);
-      help += clamp((yawRef - this.yawRate) * 6.5, -3.2, 3.2) * tune.stability * calm;
+      help += clamp((yawRef - this.yawRate) * 6.5, -3.2, 3.2) * (tune.stability + 0.7 * smooth(speedU, 32, 60) * Math.min(1, tune.stability * 2)) * calm;
       if (slide > 0) {
         // In a slide, steering picks the drift angle and throttle keeps it alive.
         const hold = 0.35 + 0.65 * this.throttle;
-        const want = -shaped * 0.72 * hold;
+        const want = -shaped * spec.slideAngle * hold;
         const pathRate = this.ay / Math.max(this.speed, 6);
-        const pull = (beta - want) * 5.2 - (this.yawRate - pathRate) * 3.4;
+        const pull = (beta - want) * 6.5 - (this.yawRate - pathRate) * 3.4;
         help += clamp(pull, -3.4, 3.4) * tune.driftHelp * slide * (1 - 0.6 * input.handbrake);
       }
       help *= smooth(this.speed, 4, 12) * awake;

@@ -43,6 +43,8 @@ export interface CarSpec {
   /** traction control: allowed drive force as a share of available grip. */
   tractionStraight: number;
   tractionSlide: number;
+  /** drift angle (rad) that full steering asks for in a slide */
+  slideAngle: number;
 }
 
 /** Values on the tuning panel. One set per preset. */
@@ -91,7 +93,7 @@ export const SPECS: Record<PresetId, CarSpec> = {
     brakeDecel: 14, brakeFront: 0.6,
     dragArea: 0.84, liftArea: 1.15,
     rollFront: 0.56, pitchHz: 1.75, rollHz: 1.9, damping: 0.42,
-    maxLock: 0.58, tractionStraight: 1.0, tractionSlide: 1.05,
+    maxLock: 0.58, tractionStraight: 1.0, tractionSlide: 1.05, slideAngle: 0.46,
   },
   drift: {
     name: 'Drift',
@@ -106,7 +108,7 @@ export const SPECS: Record<PresetId, CarSpec> = {
     brakeDecel: 13, brakeFront: 0.6,
     dragArea: 0.72, liftArea: 0.55,
     rollFront: 0.5, pitchHz: 1.95, rollHz: 1.75, damping: 0.36,
-    maxLock: 0.78, tractionStraight: 1.12, tractionSlide: 9,
+    maxLock: 0.78, tractionStraight: 1.12, tractionSlide: 9, slideAngle: 0.64,
   },
 };
 
