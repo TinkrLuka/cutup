@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEG, MPH, idle, presets, run, setup } from './helpers.ts';
 import { STEP } from '../src/sim/car.ts';
-import { Road, HALF_WIDTH, laneCentre } from '../src/sim/road.ts';
+import { Road, HALF_WIDTH, LANE_WIDTH, laneCentre } from '../src/sim/road.ts';
 import { Rng } from '../src/sim/rng.ts';
 
 const note = (t: { diagnostic(m: string): void }, m: string): void => t.diagnostic(m);

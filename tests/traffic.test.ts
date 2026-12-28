@@ -6,7 +6,7 @@ import { CrashWorld } from '../src/sim/crash.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { DEFAULT_TUNE, SPECS } from '../src/sim/params.ts';
 import { COMMUTER, DISTRACTED, MAX_TRAFFIC, NERVOUS, SPEEDER, TRUCK, Traffic } from '../src/sim/traffic.ts';
-import { HALF_WIDTH, Road } from '../src/sim/road.ts';
+import { HALF_WIDTH, Road, laneCentre } from '../src/sim/road.ts';
 
 const crash = await CrashWorld.create(MAX_TRAFFIC);
 function fresh(seed: number): Traffic {

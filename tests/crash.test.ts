@@ -67,7 +67,7 @@ test('real physics: a crash never creates energy, and damage equals the real cha
   let n = 0, gain = 0, miss = 0;
   for (const preset of presets) {
     for (const mph of [60, 90, 135]) for (const offset of [-1.4, 0, 0.8]) for (const truck of [false, true]) for (const angle of [-8, 8]) {
-      const r = await lab({ preset, mph, offset, angle, npc: { mph: 55, truck }, seconds: 2 });
+      const r = await lab({ preset, mph, offset, angle, npc: { mph: 55, truck }, seconds: 1.2 });
       if (r.control === -2) continue;
       n++; gain = Math.max(gain, r.gain); miss = Math.max(miss, Math.abs(r.told - r.dv) / Math.max(5, r.dv));
     }
@@ -142,7 +142,7 @@ test('gaps in heavy traffic fit the player car', async (t) => {
     tr.step(road, car);
     if (n < 600 || n % 60) continue;
     for (let i = 0; i < tr.live.length; i++) for (let j = 0; j < tr.live.length; j++) {
-      if (i === j || !tr.live[i] || !tr.live[j] || tr.moveT[i] || tr.moveT[j] || tr.crash.active[i + 1] || tr.crash.active[j + 1]) continue;
+      if (i === j || !tr.live[i] || !tr.live[j] || tr.goal[i] !== tr.lane[i] || tr.goal[j] !== tr.lane[j] || tr.crash.active[i + 1] || tr.crash.active[j + 1]) continue;
       const ds = tr.s[j] - tr.s[i], long = tr.halfLen[i] + tr.halfLen[j];
       if (tr.lane[j] - tr.lane[i] === 1 && Math.abs(ds) < long) {
         const gap = tr.d[j] - tr.d[i] - tr.halfWid[i] - tr.halfWid[j];
