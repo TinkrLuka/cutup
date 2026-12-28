@@ -29,6 +29,7 @@ The player's car is the orange RX-7 from `~/Games/rx7-model` (its `rx7-game.glb`
 - `src/render/rx7Coat.ts` is the clear coat. It mirrors clouds, hills, barriers, posts and lane lines from where the car really is.
 - `node tools/car.mjs looks|rear|wheels|glass|crash|drift|repair|webgl` takes pictures of it in a hidden Chrome. `tests/rx7.test.ts` checks size, wheels, damage and repair.
 
+- For speed the car is drawn as one mesh per material (`Joined` in `src/render/rx7.ts`). Dents are copied in; a piece is drawn by itself only once it breaks or falls off.
 - `src/render/rx7Glass.ts` breaks its windows. Windshield: laminated, so it cracks in a web around the hit, whitens and sags but stays in. Side and rear windows: tempered, so they burst into cubes and leave crumbs along the frame. Lamp covers crack and lose pieces. The crack pictures come from `node tools/glass-maps.mjs`.
 - `src/render/rx7Wheels.ts` blurs the spokes when a wheel turns too fast to see. A locked wheel shows its spokes.
 
@@ -36,7 +37,7 @@ To add another car: same part names, one object per wheel and window, then a loa
 
 ## Phone
 
-The same build runs on a phone. `src/device.ts` notices a touch screen and picks smaller budgets (cars, shadow, debris, starting sharpness), `src/touch.ts` is the thumb controls. Add `?phone` to try it on a computer. `node tools/phone.mjs [upright]` plays it as a phone with the processor slowed 4 times. `base: './'` in the Vite config lets the `dist` folder run from any address.
+The same build runs on a phone. `src/device.ts` notices a touch screen and picks smaller budgets (cars, shadow, debris, starting sharpness), `src/touch.ts` is the thumb controls. Add `?phone` to try it on a computer. `node tools/phone.mjs [upright]` plays it as a phone with the processor slowed 4 times. The frame counter at the top left shrinks when tapped. `base: './'` in the Vite config lets the `dist` folder run from any address.
 
 ## Crashes
 
@@ -69,5 +70,6 @@ P opens the panel: every number the game uses is a slider, in sections, with sea
 
 - `src/sim` is the driving, road and traffic, with no graphics. Starting numbers for both cars are in `src/sim/params.ts`.
 - `npm test` runs the driving tests. `npm run build` type checks and builds.
+- `node tools/lag.mjs cost|cpu|spikes|slow [phone]` measures speed: what each part of the picture costs, script time per frame, the worst frame around crashes and resets, and whether sharpness drops under load. `phone` slows the processor 4 times.
 - `node tools/drive.mjs shots|perf|gl|near|soak|extras|alive|crash|hits|profile` drives the built game in a hidden Chrome.
 - Add `?webgl` to the address to force the fallback renderer.
