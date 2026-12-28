@@ -1,0 +1,92 @@
+// Drives the built game in a hidden Chrome window with fake key presses.
+// node tools/drive.mjs shots | perf | gl       (needs `npx vite build` first)
+import { chromium } from 'playwright-core';
+import { preview } from 'vite';
+import { mkdirSync } from 'node:fs';
+const mode = process.argv[2] ?? 'shots';
+const extra = process.argv[3] ?? '';
+mkdirSync('shots', { recursive: true });
+const port = 5300 + Math.floor(Math.random() * 90);
+const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=user-gesture-required'] });
+const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: 2 });
+const log = [];
+page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'info') log.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
+page.on('pageerror', (e) => log.push(`pageerror: ${String(e).slice(0, 400)}`));
+const wait = (ms) => page.waitForTimeout(ms);
+const key = page.keyboard;
+const state = () => page.evaluate(() => { const c = window.cutup; return { mph: +(c.car.speed * 2.237).toFixed(0), beta: +(c.car.beta * 57.3).toFixed(1), d: +c.car.pose.d.toFixed(1), s: +c.car.pose.s.toFixed(0), gear: c.car.gear, near: c.traffic.nearMisses, crash: c.traffic.crashes, wall: c.car.wallHits, scale: c.quality.scale, busy: +c.quality.busy.toFixed(1), sound: c.sound.state, origin: c.origin().originShifts, backend: c.backend }; });
+const setSpeed = (mph, lane = 0) => page.evaluate(([m, d]) => { const c = window.cutup; c.car.place(c.road, c.car.pose.s, d, m / 2.237); c.rig.snap(); }, [mph, lane]);
+/** Steers with the real keys toward open road, pressing and releasing like a person. */
+const autopilot = (on, cruise = 130) => page.evaluate(([on, cruise]) => {
+  const c = window.cutup;
+  clearInterval(window.pilot);
+  const send = (code, down) => { if ((window.held ??= {})[code] !== down) { window.held[code] = down; dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code })); } };
+  if (!on) { for (const k of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) send(k, false); return; }
+  const p = { x: 0, z: 0, psi: 0, k: 0 };
+  let lane = 2;
+  window.pilot = setInterval(() => {
+    const car = c.car, tr = c.traffic, me = car.pose;
+    let best = -1e9;
+    for (let l = 0; l < 5; l++) {
+      const x = (l - 2) * 3.7;
+      let room = 200;
+      if (tr.enabled) for (let i = 0; i < 40; i++) if (tr.live[i]) {
+        const ds = tr.s[i] - me.s;
+        if (ds > -5 && ds < room && Math.abs(tr.d[i] - x) < 2.4) room = ds;
+      }
+      const score = room - Math.abs(l - lane) * 14 - Math.abs(x - me.d) * 2;
+      if (score > best) { best = score; lane = l; }
+    }
+    const look = 6 + car.speed * 0.55;
+    c.road.at(me.s + look, p);
+    const tx = p.x + Math.cos(p.psi) * (lane - 2) * 3.7 - me.x, tz = p.z + Math.sin(p.psi) * (lane - 2) * 3.7 - me.z;
+    const want = Math.atan2(tx, -tz) - (me.yaw + car.beta) - car.yawRate * 0.22;
+    const e = Math.atan2(Math.sin(want), Math.cos(want));
+    send('KeyD', e > 0.012); send('KeyA', e < -0.012);
+    c.road.at(me.s + car.speed * 1.6, p);
+    const vmax = Math.min(cruise / 2.237, Math.sqrt(9 / Math.max(Math.abs(p.k), 1e-5)));
+    send('KeyW', car.speed < vmax); send('KeyS', car.speed > vmax + 4);
+  }, 16);
+}, [on, cruise]);
+const shot = (name) => page.screenshot({ path: `shots/${name}.png` }).then(() => state()).then((s) => console.log(name, JSON.stringify(s)));
+
+const t0 = Date.now();
+await page.goto(`http://127.0.0.1:${port}/?test${mode === 'gl' ? '&webgl' : ''}${extra}`);
+await page.waitForFunction(() => window.cutup, null, { timeout: 30000 });
+console.log('ready in', Date.now() - t0, 'ms', await page.evaluate(() => `${window.cutup.backend}, sound before a key: ${window.cutup.sound.state}`));
+
+if (mode === 'shots' || mode === 'gl') {
+  await wait(300);
+  await shot('1-start');
+  await key.down('KeyW'); await wait(900); await shot('2-launch'); await wait(1500); await key.up('KeyW');
+  await key.down('KeyS'); await wait(450); await shot('3-braking'); await key.up('KeyS');
+  await setSpeed(140); await autopilot(true, 160); await wait(2500); await shot('4-fast-chase');
+  await key.press('KeyC'); await wait(1200); await shot('5-fast-hood'); await key.press('KeyC');
+  await key.press('KeyT'); await wait(6000); await shot('6-traffic'); await key.press('KeyC'); await wait(900); await shot('7-traffic-hood'); await key.press('KeyC');
+  await key.press('KeyT'); await autopilot(false); await key.press('KeyQ'); await setSpeed(85, -4);
+  await key.down('KeyW'); await key.down('KeyD'); await wait(150); await key.down('Space'); await wait(330); await key.up('Space'); await wait(700); await shot('8-drift');
+  await key.up('KeyD'); await wait(1200); await shot('9-recovered'); await key.up('KeyW'); await key.press('KeyP'); await wait(300); await shot('10-panel');
+}
+if (mode === 'perf') {
+  const measure = async (name, seconds) => {
+    await page.evaluate(() => { const p = window.cutup.probe; p.n = p.g = 0; p.on = true; });
+    await wait(seconds * 1000);
+    const r = await page.evaluate(() => {
+      const p = window.cutup.probe; p.on = false;
+      const st = (a, n) => { const s = Array.from(a.subarray(0, n)).sort((x, y) => x - y); const q = (f) => +(s[Math.min(n - 1, Math.floor(n * f))] ?? 0).toFixed(2); return { mean: +(s.reduce((x, y) => x + y, 0) / n).toFixed(2), p50: q(.5), p99: q(.99), max: q(1) }; };
+      let late = 0; for (let i = 0; i < p.n; i++) if (p.dt[i] > 25) late++;
+      return { frames: p.n, lateFrames: late, frame: st(p.dt, p.n), cpu: st(p.cpu, p.n), cpuPlusGpu: st(p.gpu, p.g), heapMB: +(performance.memory.usedJSHeapSize / 1e6).toFixed(1) };
+    });
+    console.log(name, JSON.stringify(r), JSON.stringify(await state()));
+  };
+  await setSpeed(120); await autopilot(true, 150); await wait(1500);
+  await measure('traffic off', 18);
+  await page.evaluate(() => { window.cutup.settings.density = 1; window.cutup.traffic.density = 1; });
+  await key.press('KeyT'); await wait(1500);
+  await measure('traffic on, 40 cars', 22);
+}
+console.log(log.length ? 'CONSOLE:\n' + [...new Set(log)].join('\n') : 'console clean');
+await browser.close();
+await server.close();
+process.exit(0);
