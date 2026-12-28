@@ -156,6 +156,8 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
     decal_tire_f: decal('tire_f', { roughness: 0.8 }), decal_tire_r: decal('tire_r', { roughness: 0.8 }),
   };
   all.orange.outputNode = paintLook();
+  // bent and torn-off panels show their inside
+  for (const name of ['orange', 'orangeshade', 'black', 'hoodblack', 'gloss', 'plastic', 'dark', 'frit']) all[name].side = two;
   for (const [name, m] of Object.entries(all)) m.name = name;
   await Promise.all(waiting);
   return all;

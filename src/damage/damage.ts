@@ -11,7 +11,7 @@ import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js
  *
  * It bends the real vertices of the model, so nothing has to be prepared by hand.
  * Parts are found by name when the model has them (bumper, hood or bonnet, trunk,
- * door, mirror, spoiler, wheel, glass, window, windshield, light). A one-piece
+ * door, mirror, spoiler, fender, light, wheel, glass, window, windshield). A one-piece
  * body gets bumpers, a hood and separate windows cut out of it automatically.
  */
 export interface DamageOptions {
@@ -50,7 +50,7 @@ interface Wheel { object: THREE.Object3D; stress: number; centre: THREE.Vector3;
 interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 | 2 }
 
 const GLASS = /glass|window|windshield|windscreen/i;
-const LOOSE: [RegExp, number][] = [[/bumper/i, 9], [/hood|bonnet/i, 15], [/trunk|boot|tailgate/i, 17], [/mirror/i, 5], [/spoiler|wing/i, 13], [/door/i, 24]];
+const LOOSE: [RegExp, number][] = [[/bumper/i, 9], [/hood|bonnet/i, 15], [/trunk|boot|tailgate/i, 17], [/mirror/i, 5], [/spoiler|wing/i, 13], [/door/i, 24], [/fender/i, 20], [/light/i, 12]];
 
 const smooth = (t: number): number => { const v = t < 0 ? 0 : t > 1 ? 1 : t; return v * v * (3 - 2 * v); };
 /** cheap repeatable bumps, -1..1 */
