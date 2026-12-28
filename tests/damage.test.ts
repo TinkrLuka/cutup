@@ -26,7 +26,7 @@ test('my car: a front hit bends the front, not the back, and repairs fully', (t)
   assert.ok(lost >= 1 && glass >= 1);
   damage.repair();
   assert.equal(damage.deepest, 0);
-  assert.ok(damage.panes.every((p) => p.state === 0 && p.skin.mesh.visible));
+  assert.ok(damage.panes.every((p) => p.state === 0 && p.skins.every((s) => s.mesh.visible)));
 });
 
 test('works on any model: named parts, indexed geometry, scaled and nested groups', (t) => {

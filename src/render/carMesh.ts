@@ -29,10 +29,13 @@ function solid(shape: THREE.Shape, half: number, bevel: number, edge: number, be
 export interface CarModel {
   root: THREE.Group;
   body: THREE.Group;
-  cabin: THREE.Object3D;
+  /** hidden in the hood camera */
+  cabin: { visible: boolean };
   wheels: THREE.Group[];
   spinners: THREE.Group[];
   brakeLamp: THREE.MeshStandardMaterial;
+  /** how bright the brake lamp is, off and on */
+  brakeGlow: [number, number];
   damage: DamageModel;
 }
 
@@ -166,6 +169,6 @@ export function buildCar(): CarModel {
   }
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
   const damage = new DamageModel(root, { wheels, maxEdge: 0 });
-  return { root, body, cabin, wheels, spinners, brakeLamp, damage };
+  return { root, body, cabin, wheels, spinners, brakeLamp, brakeGlow: [0.25, 2.6], damage };
 }
 

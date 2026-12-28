@@ -1,0 +1,88 @@
+import * as THREE from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DamageModel } from '../damage/damage.ts';
+import type { CarModel } from './carMesh.ts';
+import { rx7Materials } from './rx7Materials.ts';
+
+/**
+ * The real car is 4.33 m long and 1.99 m wide; the driving model's box is 4.64 by 1.90.
+ * Drawn 4 percent up and centred on that box, every side is within 7 cm of it.
+ */
+export const RX7_SCALE = 1.04;
+const MIDDLE = 0.073; // how far the model's middle sits behind its origin
+const WHEELS = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
+const CALIPERS = ['caliper_FL', 'caliper_FR', 'caliper_RL', 'caliper_RR'];
+/** big outside surfaces only: the rest is inside their shadow anyway, and each caster is drawn twice */
+const CASTS = /^(orange|black|hoodblack|rubber|frit|underside)$/;
+
+export async function loadRx7(): Promise<CarModel> {
+  const base = `${import.meta.env.BASE_URL}rx7/`;
+  const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`), rx7Materials(base)]);
+  return assembleRx7(file.scene, mats);
+}
+
+/** Sort the loaded model into the pieces the game moves: body, turning wheels, damage parts. */
+export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Material>): CarModel {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  // the lamp under the smoked cover needs its own red, so braking does not light up the cabin switches
+  const brakeLamp = (mats.redlens as THREE.MeshStandardMaterial).clone();
+  brakeLamp.name = 'redlens';
+  brakeLamp.emissive.set(0xff1408);
+  brakeLamp.emissiveIntensity = 0;
+
+  const named = new Map<string, THREE.Object3D>();
+  car.traverse((o) => {
+    if (o.name) named.set(o.name, o);
+    if (!(o instanceof THREE.Mesh)) return;
+    const name = (o.material as THREE.Material).name;
+    let lamp = false;
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.name.startsWith('light_tail')) lamp = true;
+    const m = lamp && name === 'redlens' ? brakeLamp : mats[name];
+    if (!m) throw new Error(`RX-7: no material called ${name}`);
+    o.material = m;
+    o.castShadow = CASTS.test(name);
+    o.receiveShadow = !/lamp|lens|reverse|amber|glass|smoke/.test(name);
+    if (m.transparent) o.renderOrder = name.startsWith('decal') ? 3 : name === 'lens' ? 1 : 2;
+    // stickers and painted edges leave with their window but do not crack like glass
+    if (!/^glass/.test(name)) o.userData.solid = true;
+  });
+  const get = (name: string): THREE.Object3D => {
+    const o = named.get(name);
+    if (!o) throw new Error(`RX-7: no part called ${name}`);
+    return o;
+  };
+
+  const place = (o: THREE.Object3D): THREE.Vector3 => new THREE.Vector3(o.position.x, o.position.y, o.position.z - MIDDLE).multiplyScalar(RX7_SCALE);
+  const wheels: THREE.Group[] = [], spinners: THREE.Group[] = [];
+  WHEELS.forEach((name, i) => {
+    const hub = get(name), caliper = get(CALIPERS[i]);
+    const wheel = new THREE.Group(), spinner = new THREE.Group();
+    wheel.name = name;
+    wheel.position.copy(place(hub));
+    caliper.position.copy(place(caliper)).sub(wheel.position);
+    caliper.scale.multiplyScalar(RX7_SCALE);
+    hub.position.set(0, 0, 0);
+    hub.scale.multiplyScalar(RX7_SCALE);
+    hub.name = 'hub';
+    spinner.add(hub);
+    wheel.add(spinner, caliper);
+    root.add(wheel);
+    wheels.push(wheel);
+    spinners.push(spinner);
+  });
+  car.scale.setScalar(RX7_SCALE);
+  car.position.z = -MIDDLE * RX7_SCALE;
+  body.add(car);
+
+  const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false });
+  // hood camera: the driver's view starts at the windshield, so nothing behind it is drawn
+  const inside = ['windshield', 'interior', 'steering'].map(get);
+  let shown = true;
+  const cabin = {
+    get visible() { return shown; },
+    set visible(on: boolean) { shown = on; for (const o of inside) o.visible = on; },
+  };
+  return { root, body, cabin, wheels, spinners, brakeLamp, brakeGlow: [0, 14], damage };
+}

@@ -3,10 +3,11 @@ import { Sound } from './audio/sound.ts';
 import { Hud } from './hud.ts';
 import { Input } from './input.ts';
 import { Panel } from './panel.ts';
-import { buildCar } from './render/carMesh.ts';
+import { buildCar, type CarModel } from './render/carMesh.ts';
 import { lightScene } from './render/look.ts';
 import { Quality } from './render/quality.ts';
 import { Rig } from './render/rig.ts';
+import { loadRx7 } from './render/rx7.ts';
 import { RoadMesh } from './render/roadMesh.ts';
 import { Skids } from './render/skids.ts';
 import { TrafficMesh } from './render/trafficMesh.ts';
@@ -50,11 +51,15 @@ async function boot(): Promise<void> {
   const sun = lightScene(scene);
   const roadMesh = new RoadMesh(road);
   setCrackedGlass(crackedGlassMaterial());
-  const model = buildCar();
+  // Two bodies to choose from. Only the drawing differs: both drive and crash the same.
+  const plain = buildCar();
+  const rx7 = await loadRx7().catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return null; });
+  const bodies: CarModel[] = rx7 ? [rx7, plain] : [plain];
+  let model: CarModel = settings.body === 'plain' || !rx7 ? plain : rx7;
   const effects = new Effects();
   const trafficMesh = new TrafficMesh();
   const skids = new Skids();
-  scene.add(roadMesh.group, model.root, trafficMesh.group, skids.mesh, effects.group);
+  scene.add(roadMesh.group, ...bodies.map((b) => b.root), trafficMesh.group, skids.mesh, effects.group);
   const rig = new Rig();
 
   const resize = (): void => {
@@ -86,6 +91,17 @@ async function boot(): Promise<void> {
     skids.clear();
     rig.snap();
   };
+  /** Swap the body. A damaged car is reset, so both bodies always show the real damage. */
+  const swapBody = (): void => {
+    if (!rx7) { hud.toast('The RX-7 could not load'); return; }
+    for (const b of bodies) b.damage.repair();
+    model = model === rx7 ? plain : rx7;
+    for (const b of bodies) b.root.visible = b === model;
+    settings.body = model === rx7 ? 'rx7' : 'plain';
+    settings.saveBody();
+    if (car.hurt > 0 || sim.tumbling) reset();
+    hud.toast(model === rx7 ? 'RX-7' : 'Plain car');
+  };
   const changeDensity = (by: number): void => {
     settings.density = Math.round(Math.min(1, Math.max(0.05, settings.density + by)) * 20) / 20;
     traffic.density = settings.density;
@@ -95,6 +111,7 @@ async function boot(): Promise<void> {
   };
   const showState = (): void => {
     hud.setLive('car', SPECS[preset].name);
+    hud.setLive('body', model === rx7 ? 'RX-7' : 'Plain');
     hud.setLive('camera', rig.mode === 'chase' ? 'Chase' : 'Hood');
     hud.setLive('traffic', traffic.enabled ? `On, ${Math.round(settings.density * 100)}%` : 'Off');
     hud.setLive('sound', sound.muted ? 'Off' : 'On');
@@ -105,6 +122,7 @@ async function boot(): Promise<void> {
       case 'KeyR': reset(); break;
       case 'KeyT': traffic.setEnabled(!traffic.enabled, car); hud.toast(traffic.enabled ? 'Traffic on' : 'Traffic off'); break;
       case 'KeyQ': preset = preset === 'grip' ? 'drift' : 'grip'; applyTune(); panel.show(preset); hud.toast(`${SPECS[preset].name} car`); break;
+      case 'KeyV': swapBody(); break;
       case 'KeyP': panel.toggle(); break;
       case 'KeyM': sound.muted = !sound.muted; hud.toast(sound.muted ? 'Sound off' : 'Sound on'); break;
       case 'KeyH': hud.toggleHelp(); break;
@@ -172,7 +190,7 @@ async function boot(): Promise<void> {
     d.onDetach = (object) => effects.throwPart(object, carry.x, carry.y, carry.z);
   };
   const near = (x: number, z: number): number => 1 / (1 + ((x + ox - car.pose.x) ** 2 + (z + oz - car.pose.z) ** 2) / 900);
-  pieces(model.damage);
+  for (const b of bodies) pieces(b.damage);
   for (const c of trafficMesh.copies) pieces(c.damage);
 
   const placePlayer = (): void => {
@@ -312,7 +330,7 @@ async function boot(): Promise<void> {
       model.wheels[i].rotation.y = i < 2 ? -view.steer : 0;
       model.spinners[i].rotation.x = -(view.spin[i] % (Math.PI * 2));
     }
-    model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? 2.6 : 0.25;
+    model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? model.brakeGlow[1] : model.brakeGlow[0];
 
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
     camera.updateMatrixWorld();
@@ -401,7 +419,7 @@ async function boot(): Promise<void> {
   }
   // One full pretend crash behind the loading moment: cracked glass, loose parts, bent metal,
   // and the physics engine itself all get their slow first run here instead of on the road.
-  const trial = [model.damage, samples[0].damage, samples[13].damage];
+  const trial = [...bodies.map((b) => b.damage), samples[0].damage, samples[13].damage];
   for (const strength of [2.6, 30]) {
     for (const d of trial) {
       d.hit(0, 0.6, -2.3, 0, 0, 1, strength, 1);
@@ -418,7 +436,7 @@ async function boot(): Promise<void> {
   for (let i = 0; i < 3; i++) crash.release(i);
   crash.begin();
   for (const c of samples) { c.damage.repair(); c.root.visible = false; }
-  model.damage.repair();
+  for (const b of bodies) { b.damage.repair(); b.root.visible = b === model; }
   effects.clear();
   scene.remove(sample);
   rig.mode = 'chase';
@@ -435,7 +453,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, act, renderer, camera, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { sim, crash, effects, get model() { return model; }, bodies, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, act, renderer, camera, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 

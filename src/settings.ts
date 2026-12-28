@@ -13,9 +13,12 @@ export class Settings {
   damage = 1;
   /** 0 = raw crash physics, 1 = you can hit cars and usually keep going */
   forgive = 1;
+  /** which body is drawn; both drive the same */
+  body: 'rx7' | 'plain' = 'rx7';
   readonly sliders: Slider[] = allSliders(this.tunes, this.camera, this);
 
   constructor() {
+    try { if (localStorage.getItem('cutup.body') === 'plain') this.body = 'plain'; } catch { /* private window */ }
     try {
       const saved = localStorage.getItem(KEY);
       if (saved) this.load(JSON.parse(saved));
@@ -54,6 +57,10 @@ export class Settings {
 
   save(): void {
     try { localStorage.setItem(KEY, JSON.stringify(this.changes())); } catch { /* private window */ }
+  }
+
+  saveBody(): void {
+    try { localStorage.setItem('cutup.body', this.body); } catch { /* private window */ }
   }
 
   text(): string { return JSON.stringify(this.changes(), null, 2); }
