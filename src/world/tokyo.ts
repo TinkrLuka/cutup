@@ -35,7 +35,7 @@ export class Tokyo {
   private on = new THREE.Vector3(); private up = new THREE.Vector3();
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
-  mirrorScale = 0.7;
+  mirrorScale = 0.55;
   /** share of a frame the shutter is open; 0 switches the speed blur off */
   readonly shutter = uniform(0.5);
   private before = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());

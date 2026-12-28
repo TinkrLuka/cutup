@@ -224,7 +224,7 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const deep: N = float(4.2);
     const q: N = vec2(x, y), dir: N = vec2(rx, ry).div(rz);
     const tx: N = dir.x.greaterThan(0).select(step1.sub(q.x), q.x).div(max(abs(dir.x), 1e-3)), ty: N = dir.y.greaterThan(0).select(fh.sub(0.3).sub(q.y), q.y).div(max(abs(dir.y), 1e-3));
-    const t: N = min(min(tx, ty), deep), hit: N = q.add(dir.mul(t));
+    const t: N = min(min(tx, ty), deep), hit0: N = q.add(dir.mul(t)), hit: N = vec2(clamp(hit0.x, 0.03, step1.sub(0.03)), hit0.y);
     const ceil: N = step(ty, min(tx, deep)).mul(step(0, dir.y)), ground: N = step(ty, min(tx, deep)).mul(step(dir.y, 0));
     const strip: N = smoothstep(0.16, 0.1, abs(mod(t, 1.9).sub(0.95))).mul(ceil).mul(kind.lessThan(0.5).select(float(0), float(1)));
     const shelf: N = hash(vec2(floor(hit.x.mul(1.3)), 3).add(id.mul(77)));
