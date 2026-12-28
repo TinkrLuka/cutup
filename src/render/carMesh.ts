@@ -37,6 +37,10 @@ export interface CarModel {
   /** how bright the brake lamp is, off and on */
   brakeGlow: [number, number];
   damage: DamageModel;
+  /** dark patch on the road under the car, hidden while it flies */
+  contact?: THREE.Object3D;
+  /** reflected sky brightness, 1 = normal */
+  sky?: (k: number) => void;
 }
 
 const WHEEL_R = 0.345;

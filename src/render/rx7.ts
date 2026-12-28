@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DamageModel } from '../damage/damage.ts';
 import type { CarModel } from './carMesh.ts';
-import { rx7Materials } from './rx7Materials.ts';
+import { texture, uv } from 'three/tsl';
+import { SKY, rx7Materials } from './rx7Materials.ts';
 
 /**
  * The real car is 4.33 m long and 1.99 m wide; the driving model's box is 4.64 by 1.90.
@@ -15,10 +16,23 @@ const CALIPERS = ['caliper_FL', 'caliper_FR', 'caliper_RL', 'caliper_RR'];
 /** big outside surfaces only: the rest is inside their shadow anyway, and each caster is drawn twice */
 const CASTS = /^(orange|black|hoodblack|rubber|frit|underside)$/;
 
-export async function loadRx7(): Promise<CarModel> {
+export async function loadRx7(sun: THREE.Light): Promise<CarModel> {
   const base = `${import.meta.env.BASE_URL}rx7/`;
-  const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`), rx7Materials(base)]);
-  return assembleRx7(file.scene, mats);
+  const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`), rx7Materials(base, sun)]);
+  const model = assembleRx7(file.scene, mats);
+  // soft dark patch where the car meets the road, baked from the model
+  const map = await new THREE.TextureLoader().loadAsync(`${base}tex/ground_ao.png`);
+  const shade = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  shade.opacityNode = texture(map, uv()).r.oneMinus();
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 7.2), shade);
+  contact.rotation.set(-Math.PI / 2, 0, -Math.PI / 2);
+  contact.scale.set(2 * RX7_SCALE, 0.5 * RX7_SCALE, 1);
+  contact.position.set(0, 0.008, (0.0375 - MIDDLE) * RX7_SCALE);
+  contact.renderOrder = -1;
+  model.root.add(contact);
+  model.contact = contact;
+  model.sky = (k) => { for (const m of Object.values(mats)) m.envMapIntensity = SKY * k; };
+  return model;
 }
 
 /** The file stores numbers in small whole-number formats. WebGPU cannot read all of them, so use plain floats. */
@@ -39,7 +53,7 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   // the lamp under the smoked cover needs its own red, so braking does not light up the cabin switches
   const brakeLamp = (mats.redlens as THREE.MeshStandardMaterial).clone();
   brakeLamp.name = 'redlens';
-  brakeLamp.emissive.set(0xff1408);
+  brakeLamp.emissive.set(0xff0200);
   brakeLamp.emissiveIntensity = 0;
 
   const named = new Map<string, THREE.Object3D>();
@@ -95,5 +109,5 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     get visible() { return shown; },
     set visible(on: boolean) { shown = on; for (const o of inside) o.visible = on; },
   };
-  return { root, body, cabin, wheels, spinners, brakeLamp, brakeGlow: [0, 14], damage };
+  return { root, body, cabin, wheels, spinners, brakeLamp, brakeGlow: [0, 5], damage };
 }

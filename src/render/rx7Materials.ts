@@ -1,10 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, dot, float, max, mix, output, smoothstep, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, dot, float, lights, max, mix, output, smoothstep, vec3, vec4 } from 'three/tsl';
 
 // The look of the RX-7. Same surfaces and numbers as the model's own viewer
 // (~/Games/rx7-model/viewer/src/materials.ts), rebuilt for the game's WebGPU renderer.
 
 type P = THREE.MeshPhysicalMaterialParameters;
+/** strength of the reflected sky at the game's normal sky brightness */
+export const SKY = 0.8;
 export type Paint = THREE.MeshPhysicalNodeMaterial;
 
 /** pigment saturation of the orange, as cameras recorded it */
@@ -59,10 +61,12 @@ function reflections(): THREE.DataTexture {
   return t;
 }
 
-export async function rx7Materials(base: string): Promise<Record<string, Paint>> {
+/** `sun`: the car is lit by the sun and by the sky it reflects. The game's flat sky light would light it twice. */
+export async function rx7Materials(base: string, sun: THREE.Light): Promise<Record<string, Paint>> {
   const loader = new THREE.TextureLoader();
   const waiting: Promise<unknown>[] = [];
   const env = reflections();
+  const lit = lights([sun]);
   const v = (a: number): THREE.Vector2 => new THREE.Vector2(a, a);
   const tex = (name: string, srgb = false, repeat = 1): THREE.Texture => {
     const t = new THREE.Texture();
@@ -77,7 +81,8 @@ export async function rx7Materials(base: string): Promise<Record<string, Paint>>
   const solid = (p: P): Paint => {
     const m = new THREE.MeshPhysicalNodeMaterial(p);
     m.envMap = env;
-    m.envMapIntensity = 0.85;
+    m.envMapIntensity = SKY;
+    m.lightsNode = lit;
     m.aoNode = attribute<'float'>('_ao', 'float').clamp(0, 1); // baked shading, stored in the model
     return m;
   };
@@ -85,6 +90,8 @@ export async function rx7Materials(base: string): Promise<Record<string, Paint>>
   const pane = (tint: number, roughness: number, ior = 1.52): Paint => {
     const m = new THREE.MeshPhysicalNodeMaterial({ color: 0x000000, roughness, metalness: 0, ior, transparent: true, opacity: tint, depthWrite: false });
     m.envMap = env;
+    m.envMapIntensity = SKY;
+    m.lightsNode = lit;
     m.blending = THREE.CustomBlending;
     m.blendSrc = m.blendSrcAlpha = THREE.OneFactor;
     m.blendDst = m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;

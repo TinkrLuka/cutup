@@ -15,7 +15,7 @@ import { Settings } from './settings.ts';
 import { setCrackedGlass } from './damage/damage.ts';
 import { Effects, crackedGlassMaterial } from './render/effects.ts';
 import { STEP, type Pose } from './sim/car.ts';
-import { K } from './sim/knobs.ts';
+import { K, K_START } from './sim/knobs.ts';
 import { SPECS, type PresetId } from './sim/params.ts';
 import { Road } from './sim/road.ts';
 import { Sim } from './sim/sim.ts';
@@ -53,7 +53,7 @@ async function boot(): Promise<void> {
   setCrackedGlass(crackedGlassMaterial());
   // Two bodies to choose from. Only the drawing differs: both drive and crash the same.
   const plain = buildCar();
-  const rx7 = await loadRx7().catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return null; });
+  const rx7 = await loadRx7(sun).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return null; });
   const bodies: CarModel[] = rx7 ? [rx7, plain] : [plain];
   let model: CarModel = settings.body === 'plain' || !rx7 ? plain : rx7;
   const effects = new Effects();
@@ -77,7 +77,7 @@ async function boot(): Promise<void> {
   const sky = scene.children.find((o) => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight;
   const applyTune = (): void => {
     crash.retune();
-    sun.intensity = K.sunLight; sky.intensity = K.skyLight; renderer.toneMappingExposure = K.exposure;
+    sun.intensity = K.sunLight; sky.intensity = K.skyLight; for (const b of bodies) b.sky?.(K.skyLight / K_START.skyLight); renderer.toneMappingExposure = K.exposure;
     car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState();
   };
   const panel = new Panel(settings, preset, applyTune);
@@ -324,6 +324,7 @@ async function boot(): Promise<void> {
     model.body.position.y = view.heave;
     model.body.rotation.x = view.pitch;
     model.body.rotation.z = view.roll;
+    if (model.contact) model.contact.visible = !tumbling;
     model.cabin.visible = rig.mode === 'chase' || tumbling;
     for (let i = 0; i < 4; i++) {
       if (model.damage.wheels[i].gone) continue;
