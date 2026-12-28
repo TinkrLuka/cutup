@@ -279,6 +279,7 @@ export class Tokyo {
     this.before.value.multiplyMatrices(this.wasView, back); this.toCar.value.copy(hide[0].matrixWorld).invert().multiply(back);
     if (this.plain) renderer.render(scene, camera); else this.pipeline(renderer, scene, camera).render();
     this.wasView.copy(this.nowView);
+    scene.matrixWorldAutoUpdate = true;
   }
 
   private last = new THREE.Vector3(); private here = new THREE.Vector3();
