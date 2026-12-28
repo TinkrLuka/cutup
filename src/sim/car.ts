@@ -234,7 +234,7 @@ export class Car {
     let help = 0;
     if (forward) {
       const calm = (1 - slide) * (1 - 0.85 * input.handbrake);
-      help += clamp((yawRef - this.yawRate) * 6.5, -3.2, 3.2) * (tune.stability + 0.7 * smooth(speedU, 32, 60) * Math.min(1, tune.stability * 2)) * calm;
+      help += clamp((yawRef - this.yawRate) * 6.5, -3.2, 3.2) * (tune.stability + 1.1 * smooth(speedU, 34, 62) * Math.min(1, tune.stability * 2)) * calm;
       if (slide > 0) {
         // In a slide, steering picks the drift angle and throttle keeps it alive.
         const hold = 0.35 + 0.65 * this.throttle;

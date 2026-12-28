@@ -108,7 +108,7 @@ export const SPECS: Record<PresetId, CarSpec> = {
     brakeDecel: 13, brakeFront: 0.6,
     dragArea: 0.72, liftArea: 0.55,
     rollFront: 0.5, pitchHz: 1.95, rollHz: 1.75, damping: 0.36,
-    maxLock: 0.78, tractionStraight: 1.12, tractionSlide: 9, slideAngle: 0.64,
+    maxLock: 0.78, tractionStraight: 1.12, tractionSlide: 9, slideAngle: 0.45,
   },
 };
 
@@ -119,8 +119,8 @@ export const DEFAULT_TUNE: Record<PresetId, Tune> = {
     power: 620, drag: 1, brakes: 1,
   },
   drift: {
-    grip: 1.2, rearGrip: 1, steerAmount: 1.1, steerSpeed: 1.2, straighten: 0.4, stability: 0.4,
-    mass: 1290, softness: 1.25, slideGrip: 0.9, driftHelp: 1, counterSteer: 0.75, handbrake: 1,
+    grip: 1.2, rearGrip: 1.03, steerAmount: 1.1, steerSpeed: 1.2, straighten: 0.45, stability: 0.5,
+    mass: 1290, softness: 1.25, slideGrip: 0.9, driftHelp: 1.3, counterSteer: 0.85, handbrake: 1,
     power: 440, drag: 1, brakes: 1,
   },
 };

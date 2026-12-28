@@ -86,6 +86,9 @@ export class Traffic {
     }
   }
 
+  /** Tests only: stop the first car from changing lanes. */
+  timer0(): void { this.timer[0] = 1e9; this.moveT[0] = 0; this.signal[0] = 0; }
+
   private fill(at: number): void {
     for (let i = 0; i < this.target; i++) this.spawn(i, at + 140 + ((AHEAD - 160) * i) / this.target, 60);
   }
