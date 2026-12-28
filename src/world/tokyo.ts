@@ -47,6 +47,8 @@ export class Tokyo {
     loadMaps();
     this.lights = [0, 1].map(() => { const l = new THREE.DirectionalLight(0xffffff, 0); scene.add(l, l.target); return l; });
     this.city = buildCity(route, this.sheet);
+    // near things first, so what they cover is never worked out
+    this.city.group.children.forEach((o) => { o.renderOrder = -1; });
     this.group.add(this.city.group);
     this.roads(); this.walls(); this.lamps(); this.gantries();
     this.group.matrixAutoUpdate = false;
@@ -66,7 +68,7 @@ export class Tokyo {
   private roads(): void {
     const { route } = this, s = new Shape(route), end = route.length;
     s.sweep(0, end, 1.5, (at) => { const w = route.edge(at); return [[-w, 0], [-w / 3, 0], [w / 3, 0], [w, 0]]; });
-    this.wetRoad = this.keep(s.mesh(asphalt(this.mirror)));
+    this.wetRoad = this.keep(s.mesh(asphalt(this.mirror)), -3);
     const plain = new THREE.MeshBasicNodeMaterial();
     plain.colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.plainRoad = this.keep(new THREE.Mesh(this.wetRoad.geometry, plain));
@@ -121,7 +123,7 @@ export class Tokyo {
       m.box(s, w(s) - 0.02, 0.42, 0.45, 0.16, 0.42, [0.33, 0.34, 0.33, 0.2]);
       const h = route.height(s); if (h > 5) { c.box(s, 0, -h, 2.2, 3.4, h - 3.6); c.box(s, 0, -3.9, 2.4, 9.5, 1.1); }
     }
-    this.keep(c.mesh(concrete())); this.keep(m.mesh(metal())); this.keep(l.mesh(glow()));
+    this.keep(c.mesh(concrete()), -4); this.keep(m.mesh(metal()), -5); this.keep(l.mesh(glow()), -5);
   }
 
   private lamps(): void {

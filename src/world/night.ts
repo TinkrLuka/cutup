@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, positionWorld, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, positionWorld, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 
 // Night light for the Tokyo map. Nothing here uses the renderer's own lamps: every surface works out the light
 // of the four nearest street lamps itself, in road coordinates (metres along, across, up), so a hundred lamps
@@ -80,7 +80,10 @@ export const carShadow = (at: N) => (v: N): N => {
 export const carLight = (at: N, n: N): N => Fn(() => {
   const sum: N = vec3(0).toVar(), open: N = float(1).toVar();
   Loop({ start: int(0), end: night.count, type: 'int' }, ({ i }: N) => {
-    const c: N = night.cars.element(i), z: N = night.sizes.element(i), p: N = inCar(at, c).toVar();
+    const c: N = night.cars.element(i).toVar();
+    // only cars whose lamps can reach this spot
+    If(at.x.sub(c.x).greaterThan(-14).and(at.x.sub(c.x).lessThan(75)), () => {
+    const z: N = night.sizes.element(i), p: N = inCar(at, c).toVar();
     const under: N = box(p, z.yx.sub(0.1));
     open.mulAssign(mix(float(1), smoothstep(-0.5, 0.75, under), smoothstep(1.2, 0, at.z)));
     // low beam: flat cut at lamp height, wide and short on one side, longer on the other
@@ -94,6 +97,7 @@ export const carLight = (at: N, n: N): N => Fn(() => {
     const b: N = p.y.negate().sub(z.x);
     const red: N = float(1).div(b.max(0).pow(2).add(p.x.pow(2).mul(0.8)).mul(0.55).add(0.9)).mul(smoothstep(-0.3, 0.7, b)).mul(c.w.mul(1.1).add(0.3));
     sum.addAssign(vec3(1, 0.035, 0.015).mul(red).mul(smoothstep(2.2, 0.5, at.z)));
+    });
   });
   return vec4(sum, open);
 })();

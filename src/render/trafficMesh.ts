@@ -131,7 +131,7 @@ export class TrafficMesh {
       const sheet = drawSheet();
       KINDS.forEach((k, row) => {
         const skins = skinOf(k, row), ride = instancedRide(MAX_TRAFFIC), mesh = new THREE.InstancedMesh(whole(skins), bodywork(sheet, cube, ride), MAX_TRAFFIC);
-        mesh.frustumCulled = false; mesh.count = 0; this.fleet.push({ mesh, ride }); this.group.add(mesh);
+        mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = -6; this.fleet.push({ mesh, ride }); this.group.add(mesh);
         for (let n = 0; n < [5, 4, 4, 3, 2][row]; n++) { const c = streetCopy(row, skins, sheet, cube); this.copies.push(c); this.group.add(c.root); }
       });
       this.cars.visible = this.trucks.visible = this.tails.visible = false;

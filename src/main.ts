@@ -75,6 +75,7 @@ async function boot(): Promise<void> {
   setCrackedGlass(crackedGlassMaterial());
   // The player drives the RX-7. The plain car only steps in if its file cannot be loaded.
   const model: CarModel = await loadRx7(tokyo ? tokyo.lights : sun, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62)).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
+  if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.transparent) o.renderOrder = -7; });
   if (tokyo) { model.brakeLamp.emissive.setRGB(1, 0.045, 0.012); model.brakeGlow[1] = 60; }
   const effects = new Effects();
   const trafficMesh = new TrafficMesh(tokyo ? tokyo.cube.texture : null);
