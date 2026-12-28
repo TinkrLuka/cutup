@@ -11,10 +11,11 @@ const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, dev
 const log = [];
 page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'info') log.push(m.text().slice(0, 400)); });
 page.on('pageerror', (e) => log.push(String(e).slice(0, 400)));
+const wait = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms));
 const shot = (n) => page.screenshot({ path: `shots/${n}.png` });
 const t0 = Date.now();
 await page.goto(`http://127.0.0.1:${port}/?test${mode === 'webgl' ? '&webgl' : ''}`);
-await page.waitForFunction(() => window.cutup, null, { timeout: 60000 });
+await page.waitForFunction(() => window.cutup, null, { timeout: 25000 }).catch(async (e) => { console.log(String(e).slice(0, 80), log.join('\n'), await Promise.race([page.evaluate(() => document.body.innerText.slice(0, 300) + ' ' + performance.getEntriesByType('resource').map((r) => r.name.split('/').pop() + ':' + Math.round(r.duration)).join(' ')), wait(4000, 'page is stuck')])); await browser.close(); process.exit(1); });
 console.log('ready in', Date.now() - t0, 'ms', await page.evaluate(() => window.cutup.backend));
 await page.waitForTimeout(400);
 /** Freeze the game and look at the car from anywhere: metres from the car, +x right, -z ahead. */
