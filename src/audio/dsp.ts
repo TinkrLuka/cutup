@@ -102,7 +102,7 @@ export class Synth {
       // ---- wind and road
       const sp = Math.min(1.3, this.speed / 90);
       this.gust += (white2 - this.gust) * 0.00025;
-      const wind = sp * sp * 0.5 * (1 + this.gust * 12);
+      const wind = sp * sp * 1.5 * (1 + this.gust * 12);
       const wf = fc(260 + 1500 * sp);
       this.windL.run(white, wf, 1.1);
       this.windR.run(white2, wf, 1.1);
@@ -118,7 +118,7 @@ export class Synth {
         this.sq2 = (this.sq2 + (base * 1.337 + 9) / sr) % 1;
         this.tyre.run(white2, fc(1150), 0.5);
         const s = Math.sin(TAU * this.sq1 + 0.9 * Math.sin(TAU * this.sq2)) + 0.5 * Math.sin(TAU * this.sq2);
-        tires = Math.tanh(s * 0.7 + this.tyre.band * 0.9) * this.squeal * 0.17;
+        tires = Math.tanh(s * 0.7 + this.tyre.band * 0.9) * this.squeal * 0.27;
       }
 
       // ---- passing cars, scrapes and hits

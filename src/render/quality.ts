@@ -1,0 +1,88 @@
+import type { WebGPURenderer } from 'three/webgpu';
+
+const STEPS = [2, 1.75, 1.5, 1.25, 1, 0.8, 0.65];
+
+interface GpuQueue { onSubmittedWorkDone(): Promise<void> }
+
+/**
+ * Watches how long frames really take (CPU plus GPU) and lowers the drawing
+ * resolution before the 16.7 ms limit is reached. Goes back up slowly.
+ */
+export class Quality {
+  /** ms from frame start until the GPU finished, smoothed. 0 when the browser cannot tell. */
+  busy = 0;
+  scale: number;
+  auto = true;
+  changes = 0;
+  onSample: ((ms: number) => void) | null = null;
+  private renderer: WebGPURenderer;
+  private queue: GpuQueue | null;
+  private level: number;
+  private top: number;
+  private pending = false;
+  private started = 0;
+  private skip = 0;
+  private over = 0;
+  private calm = 0;
+  private missed = 0;
+  private wait = 2;
+  private patience = 8;
+  private triedUp = 99;
+  private refresh = 1 / 60;
+
+  constructor(renderer: WebGPURenderer) {
+    this.renderer = renderer;
+    const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean; device?: { queue: GpuQueue } };
+    this.queue = backend.isWebGPUBackend && backend.device ? backend.device.queue : null;
+    const native = Math.min(devicePixelRatio || 1, 2);
+    this.top = STEPS.findIndex((s) => s <= native + 0.01);
+    if (this.top < 0) this.top = 4;
+    this.level = this.top;
+    this.scale = Math.min(native, STEPS[this.level]);
+    renderer.setPixelRatio(this.scale);
+  }
+
+  private done = (): void => {
+    this.pending = false;
+    const ms = performance.now() - this.started;
+    this.onSample?.(ms);
+    if (ms < 200) this.busy = this.busy ? this.busy + (ms - this.busy) * 0.12 : ms;
+  };
+
+  private set(level: number): void {
+    this.level = level;
+    this.scale = STEPS[level];
+    this.changes++;
+    this.over = this.calm = this.missed = 0;
+    this.wait = 1.2;
+    this.busy = 0;
+    this.renderer.setPixelRatio(this.scale);
+  }
+
+  /** Before drawing: change resolution here so the new size is drawn in the same frame. */
+  begin(dt: number): void {
+    if (!this.auto) return;
+    this.refresh = Math.min(1 / 60, Math.max(1 / 144, this.refresh + (Math.min(dt, 0.02) - this.refresh) * 0.02));
+    if (this.wait > 0) { this.wait -= dt; return; }
+    this.triedUp += dt;
+    const limit = Math.min(11, this.refresh * 1000 * 0.8);
+    this.missed = Math.max(0, this.missed - dt * 0.8) + (dt > this.refresh * 1.6 && dt < 0.1 ? 1 : 0);
+    this.over = this.busy > limit ? this.over + dt : Math.max(0, this.over - dt * 2);
+    this.calm = this.busy > 0 && this.busy < limit * 0.55 && this.missed < 0.5 ? this.calm + dt : 0;
+    if ((this.over > 0.35 || this.missed > 4) && this.level < STEPS.length - 1) {
+      if (this.triedUp < 6) this.patience = Math.min(120, this.patience * 2); // going up was a mistake
+      this.set(this.level + 1);
+    } else if (this.calm > this.patience && this.level > this.top) {
+      this.triedUp = 0;
+      this.set(this.level - 1);
+    }
+  }
+
+  /** After drawing. */
+  end(frameStart: number): void {
+    if (!this.queue || this.pending || ++this.skip % 3) return;
+    this.pending = true;
+    this.started = frameStart;
+    this.queue.onSubmittedWorkDone().then(this.done, this.done);
+  }
+}
