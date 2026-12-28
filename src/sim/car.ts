@@ -287,7 +287,6 @@ export class Car {
     const cs = Math.cos(pose.steer);
     const sn = Math.sin(pose.steer);
     const half = spec.track / 2;
-    const loose = this.dazed > 0 ? 0.55 : 1; // knocked cars really spin
     let sumX = 0;
     let sumY = 0;
 
@@ -310,7 +309,7 @@ export class Car {
         const wt = front ? -cl * sn + ct * cs : ct;
         const Fz = load[i];
         const vref = Math.max(Math.abs(wl), 3);
-        const mu = tune.grip * (front ? 1 : tune.rearGrip * loose)
+        const mu = tune.grip * (front ? 1 : tune.rearGrip)
           * (1 - spec.loadSensitivity * clamp(Fz / nominal - 1, -1, 1.5));
         const peak = mu * Fz;
         const ap = front ? spec.alphaFront : spec.alphaRear;
@@ -630,6 +629,6 @@ export class Car {
 
   registerHit(closing: number, side: number): void {
     if (closing > 1.2 && closing > this.hit) { this.hit = closing; this.hitSide = side; }
-    if (closing > 9) this.dazed = Math.max(this.dazed, Math.min(1.6, closing * 0.09));
+    if (closing > 9 && !this.canCrash) this.dazed = Math.max(this.dazed, Math.min(1.6, closing * 0.09));
   }
 }

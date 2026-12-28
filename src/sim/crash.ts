@@ -12,6 +12,8 @@ const DT = 1 / 120;
 const SEGMENT = 10;
 const WALLS = 30; // segments per side
 const REBASE = 400;
+/** share of an impact's twist that is left after the metal has crumpled */
+const TWIST = 0.45;
 
 /** One dent-worthy contact, in the car's own space: +x right, +y up, -z forward, y = 0 at the road. */
 export interface Impact {
@@ -66,6 +68,7 @@ export class CrashWorld {
   private owner = new Map<number, number>();
   private shapes: Shape[] = [];
   private cog: Float64Array;
+  private spinBefore: Float64Array;
   private walls: RAPIER.Collider[] = [];
   private wallAt = new Int32Array(WALLS).fill(-1e9);
   private ground: RAPIER.Collider;
@@ -93,7 +96,7 @@ export class CrashWorld {
     this.x = f(); this.y = f(); this.z = f(); this.px = f(); this.py = f(); this.pz = f();
     this.q = f(4); this.pq = f(4);
     this.vx = f(); this.vy = f(); this.vz = f(); this.yawRate = f(); this.tumble = f();
-    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f();
+    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.spinBefore = f();
     for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0 });
     for (let i = 0; i < 24; i++) this.scrapes.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, power: 0 });
 
@@ -103,7 +106,7 @@ export class CrashWorld {
       .setCollisionGroups(groups(GROUND, CAR | PLAYER)));
     for (let i = 0; i < WALLS * 2; i++) {
       // solid barrier, plus an unseen taller one that only holds the player's car
-      const d = RAPIER.ColliderDesc.cuboid(0.4, 0.5, SEGMENT / 2 + 0.3).setTranslation(0, -50, 0).setFriction(0.35).setRestitution(0.18).setCollisionGroups(groups(WALL, CAR | PLAYER));
+      const d = RAPIER.ColliderDesc.cuboid(0.4, 0.5, SEGMENT / 2 + 0.3).setTranslation(0, -50, 0).setFriction(0.3).setRestitution(0.04).setCollisionGroups(groups(WALL, CAR | PLAYER));
       this.walls.push(w.createCollider(d));
       const t = RAPIER.ColliderDesc.cuboid(0.4, 4, SEGMENT / 2 + 0.3).setTranslation(0, -50, 0).setFriction(0.1).setRestitution(0.1).setCollisionGroups(groups(TALL, PLAYER));
       this.walls.push(w.createCollider(t));
@@ -111,7 +114,7 @@ export class CrashWorld {
     for (let i = 0; i < slots; i++) {
       const body = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(i * 8, -100, 0).setCcdEnabled(true).setLinearDamping(0.02).setAngularDamping(0.12).setEnabled(false));
       const g = groups(i ? CAR : PLAYER, GROUND | WALL | CAR | PLAYER | (i ? 0 : TALL));
-      const make = (): RAPIER.Collider => w.createCollider(RAPIER.ColliderDesc.roundCuboid(0.8, 0.2, 2, 0.07).setDensity(0).setFriction(0.42).setRestitution(0.16).setCollisionGroups(g), body);
+      const make = (): RAPIER.Collider => w.createCollider(RAPIER.ColliderDesc.roundCuboid(0.8, 0.2, 2, 0.07).setDensity(0).setFriction(0.3).setRestitution(0.04).setCollisionGroups(g), body);
       this.bodies.push(body);
       this.low.push(make());
       this.top.push(make());
@@ -167,19 +170,6 @@ export class CrashWorld {
     this.read(slot);
   }
 
-  /** Big hits lift cars and start them rolling: extra upward speed and roll/pitch spin. */
-  kick(slot: number, up: number, roll: number, pitch: number): void {
-    const b = this.bodies[slot];
-    const v = b.linvel(this.a) as V;
-    v.y += up;
-    b.setLinvel(v, true);
-    const yaw = this.yaw(slot), s = Math.sin(yaw), c = Math.cos(yaw);
-    const w = b.angvel(this.b) as V;
-    // roll about the car's nose, pitch about its right side
-    w.x += s * roll + c * pitch; w.z += -c * roll + s * pitch;
-    b.setAngvel(w, true);
-  }
-
   yaw(slot: number): number {
     // forward is -z turned by the quaternion
     const i = slot * 4, q = this.q;
@@ -216,6 +206,7 @@ export class CrashWorld {
       this.age[i] += DT;
       this.calm[i] += DT;
     }
+    for (let i = 0; i < this.slots; i++) if (this.active[i]) this.spinBefore[i] = (this.bodies[i].angvel(this.b) as V).y;
     this.world.step();
     for (let i = 0; i < this.slots; i++) {
       if (!this.active[i]) continue;
@@ -287,7 +278,8 @@ export class CrashWorld {
       const along = vx * bx + vz * bz;
       let fs = -side * quarter * 28;
       let fa = -along * quarter * 28;
-      const roll = N * (0.03 + 0.85 * this.brake[i]);
+      // Front wheels brake or jam; rear wheels keep rolling, which is what holds a car's tail behind it.
+      const roll = N * (n < 2 ? 0.02 + 0.6 * this.brake[i] : 0.02 + 0.22 * this.brake[i]);
       fa = Math.max(-roll, Math.min(roll, fa));
       const max = Math.sqrt(Math.max(0, (N * 1.02) ** 2 - fa * fa));
       fs = Math.max(-max, Math.min(max, fs));
@@ -347,6 +339,14 @@ export class CrashWorld {
     const J = Math.hypot(this.nx, this.ny, this.nz);
     const strength = J / this.shapes[i].mass;
     if (strength < 0.7) return;
+    // Rigid boxes turn far too easily when a corner touches first. Real noses crumple until the
+    // whole front carries the load, so only part of the twist reaches the car.
+    if (strength > 1 && this.upright[i] > 0.5) {
+      const w = this.bodies[i].angvel(this.b) as V;
+      w.y = this.spinBefore[i] + (w.y - this.spinBefore[i]) * TWIST;
+      this.bodies[i].setAngvel(w, true);
+      this.yawRate[i] = -w.y;
+    }
     if (strength > 1.5) { this.calm[i] = 0; this.brake[i] = Math.min(1, this.brake[i] + strength * 0.05); }
     if (this.impactCount >= this.impacts.length) return;
     // into the car's own space

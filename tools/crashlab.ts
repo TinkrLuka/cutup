@@ -23,8 +23,8 @@ export async function lab(mph: number, offset: number, angle: number, npc: { v: 
     t.speed[0] = t.cruise[0] = npc.v / MPH || 0.01; t.halfLen[0] = truck ? 4.6 : 2.3; t.halfWid[0] = truck ? 1.22 : 0.92; t.height[0] = truck ? 3.4 : 1.5; t.timer0();
   }
   const m1 = car.tune.mass, m2 = npc ? t.massOf(0) : 0;
-  const energy = (): number => 0.5 * m1 * car.speed ** 2 + 0.5 * m2 * (crash.active[1] ? crash.vx[1] ** 2 + crash.vz[1] ** 2 : t.speed[0] ** 2);
-  const push = (): number => m1 * -car.vz + m2 * (crash.active[1] ? -crash.vz[1] : t.speed[0]);
+  const energy = (): number => 0.5 * m1 * (crash.active[0] ? crash.vx[0] ** 2 + crash.vz[0] ** 2 : car.speed ** 2) + 0.5 * m2 * (crash.active[1] ? crash.vx[1] ** 2 + crash.vz[1] ** 2 : t.speed[0] ** 2);
+  const push = (): number => m1 * -(crash.active[0] ? crash.vz[0] : car.vz) + m2 * (crash.active[1] ? -crash.vz[1] : t.speed[0]);
   const r: Lab = { turned: 0, endYaw: 0, npcTurned: 0, gain: 0, momentum: 0, up: 1, high: 0, mph: 0, npcMph: 0, hurt: 0, time: 0, pitch: 0 };
   let e0 = energy(), p0 = push(), hitAt = -1, before = 0;
   const input = { steer: 0, throttle, brake: 0, handbrake: 0, analog: false };
@@ -48,7 +48,7 @@ export async function lab(mph: number, offset: number, angle: number, npc: { v: 
 }
 
 if (process.argv[1]?.endsWith('crashlab.ts')) {
-  const show = (n: string, r: Lab): void => console.log(`${n.padEnd(34)} turned ${r.turned.toFixed(0).padStart(4)}  end ${r.endYaw.toFixed(0).padStart(5)}  other ${r.npcTurned.toFixed(0).padStart(4)}  energy +${(r.gain * 100).toFixed(1)}%  momentum ${r.momentum.toFixed(2)}  upright ${r.up.toFixed(2)}  high ${r.high.toFixed(2)}  after ${r.mph.toFixed(0)}/${r.npcMph.toFixed(0)} mph  hurt ${r.hurt.toFixed(2)}`);
+  const show = (n: string, r: Lab): void => console.log(`${n} | turn ${r.turned.toFixed(0)} other ${r.npcTurned.toFixed(0)} | en +${(r.gain * 100).toFixed(1)}% mom ${r.momentum.toFixed(2)} | up ${r.up.toFixed(2)} y ${r.high.toFixed(2)} | ${r.mph.toFixed(0)}/${r.npcMph.toFixed(0)} mph hurt ${r.hurt.toFixed(2)}`);
   for (const mph of [70, 85, 110, 140]) for (const off of [0, 0.3, 0.9, 1.5]) show(`rear-end ${mph} into 55, off ${off}`, await lab(mph, off, 0, { v: 55 }));
   for (const mph of [40, 90]) for (const off of [0, 0.6]) show(`${mph} into stopped car, off ${off}`, await lab(mph, off, 0, { v: 0 }));
   for (const mph of [80, 120]) for (const off of [0, 0.6]) show(`truck ${mph} into 50, off ${off}`, await lab(mph, off, 0, { v: 50, kind: 1 }));

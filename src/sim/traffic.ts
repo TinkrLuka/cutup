@@ -88,8 +88,6 @@ export class Traffic {
   private seenLead = new Float64Array(MAX_TRAFFIC);
   private seenSlow = new Float64Array(MAX_TRAFFIC);
   private playerS = 0;
-  /** how hard the player's own car should be thrown, read once by Sim */
-  playerKick = 0;
   readonly crash: CrashWorld;
   private shape: Shape = { halfWid: 0, halfLen: 0, height: 0, mass: 0, truck: false };
   private pos: RoadPos = { s: 0, d: 0 };
@@ -546,10 +544,6 @@ export class Traffic {
       car.wantsCrash = true;
       this.wake(i, road);
       this.crashes++;
-      const big = Math.min(1, (into - HARD) / 28);
-      const off = Math.max(-1, Math.min(1, (h.px - tx) * Math.cos(tyaw) + (h.pz - tz) * Math.sin(tyaw))); // hit left or right of its middle
-      if (big > 0.12) crash.kick(slot, big * 2.4, -off * big * 4, -big * 1.2);
-      this.playerKick = big;
       car.registerHit(into, side);
       return;
     }
