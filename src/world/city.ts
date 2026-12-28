@@ -12,16 +12,16 @@ import { spot, type Sign, type SignSheet } from './signs.ts';
 interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
 
 class Boxes {
-  pos: number[] = []; nor: number[] = []; uv: number[] = []; info: number[] = []; tint: number[] = []; place: number[] = []; index: number[] = [];
-  wall(p: number[][], n: number[], uv: number[][], info: number[], tint: number[], place: number[][]): void {
+  pos: number[] = []; nor: number[] = []; uv: number[] = []; info: number[] = []; tint: number[] = []; place: number[] = []; lean: number[] = []; index: number[] = [];
+  wall(p: number[][], n: number[], uv: number[][], info: number[], tint: number[], place: number[][], psi = 0): void {
     const o = this.pos.length / 3;
-    for (let i = 0; i < 4; i++) { this.pos.push(...p[i]); this.nor.push(...n); this.uv.push(...uv[i]); this.info.push(...info); this.tint.push(...tint); this.place.push(...place[i]); }
+    for (let i = 0; i < 4; i++) { this.pos.push(...p[i]); this.nor.push(...n); this.uv.push(...uv[i]); this.info.push(...info); this.tint.push(...tint); this.place.push(...place[i]); this.lean.push(n[0] * Math.sin(psi) - n[2] * Math.cos(psi), n[0] * Math.cos(psi) + n[2] * Math.sin(psi), n[1]); }
     this.index.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
   mesh(m: THREE.Material): THREE.Mesh {
     const g = new THREE.BufferGeometry();
     const put = (k: string, a: number[], n: number): void => { g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); };
-    put('position', this.pos, 3); put('normal', this.nor, 3); put('uv', this.uv, 2); put('info', this.info, 4); put('tint', this.tint, 3); put('place', this.place, 3);
+    put('position', this.pos, 3); put('normal', this.nor, 3); put('uv', this.uv, 2); put('info', this.info, 4); put('tint', this.tint, 3); put('place', this.place, 3); put('lean', this.lean, 3);
     g.setIndex(this.index);
     const mesh = new THREE.Mesh(g, m); mesh.matrixAutoUpdate = false; return mesh;
   }
@@ -96,6 +96,7 @@ export function buildCity(road: Route, sheet: SignSheet): City {
   const paint = [[0.42, 0.4, 0.37], [0.3, 0.27, 0.24], [0.5, 0.48, 0.45], [0.24, 0.2, 0.17], [0.36, 0.37, 0.39], [0.44, 0.37, 0.29], [0.2, 0.21, 0.23]];
   const at = (b: Lot, u: number, v: number, y: number): number[] => { const c = Math.cos(b.a), s = Math.sin(b.a); return [b.x + u * c - v * s, y, b.z + u * s + v * c]; };
   // place on the road, good enough for the lamps next to it
+  const turn = (b: Lot): number => b.s < 0 ? 0 : road.at(b.s, pt).psi;
   const placed = (b: Lot, p: number[]): number[] => { if (b.s < 0 || Math.abs(b.d) > 26) return [-1e4, 0, 0]; const o = road.project(p[0], p[2], b.s, { s: b.s, d: b.d }); return Math.abs(o.s - b.s) < 60 ? [o.s, o.d, p[1] - road.height(o.s)] : [-1e4, 0, 0]; };
   const block = (b: Lot, cu: number, cv: number, w: number, l: number, y0: number, y1: number, kind: number, seed: number, tint: number[]): void => {
     const fh = kind === 0 ? 2.9 : kind === 1 ? 3.5 : kind === 3 ? 3.9 : 3.1;
@@ -105,10 +106,10 @@ export function buildCity(road: Route, sheet: SignSheet): City {
       const e = f === 0 ? [-w / 2, -l / 2] : f === 1 ? [w / 2, -l / 2] : f === 2 ? [w / 2, l / 2] : [-w / 2, l / 2];
       const p = [at(b, cu + a[0], cv + a[1], y0), at(b, cu + e[0], cv + e[1], y0), at(b, cu + e[0], cv + e[1], y1), at(b, cu + a[0], cv + a[1], y1)];
       const n0 = at(b, du, dv, 0), n = [n0[0] - b.x, 0, n0[2] - b.z];
-      walls.wall(p, n, [[0, y0], [along, y0], [along, y1], [0, y1]], [seed + f * 0.137, kind, fh, along], tint, p.map((q) => placed(b, q)));
+      walls.wall(p, n, [[0, y0], [along, y0], [along, y1], [0, y1]], [seed + f * 0.137, kind, fh, along], tint, p.map((q) => placed(b, q)), turn(b));
     }
     const top = [at(b, cu - w / 2, cv - l / 2, y1), at(b, cu - w / 2, cv + l / 2, y1), at(b, cu + w / 2, cv + l / 2, y1), at(b, cu + w / 2, cv - l / 2, y1)];
-    walls.wall(top, [0, 1, 0], [[0, 0], [l, 0], [l, w], [0, w]], [seed, 9, fh, l], tint, top.map((q) => placed(b, q)));
+    walls.wall(top, [0, 1, 0], [[0, 0], [l, 0], [l, w], [0, w]], [seed, 9, fh, l], tint, top.map((q) => placed(b, q)), turn(b));
   };
   const board = (b: Lot, p: number[][], n: number[], s: Sign, bright: number, seed: number): void => { const [u, v, w, h] = spot(s); ads.wall(p, n, [[u, v + h], [u + w, v + h], [u + w, v], [u, v]], [seed, bright, w, h], [1, 1, 1], p.map((q) => placed(b, q))); };
 
@@ -125,6 +126,27 @@ export function buildCity(road: Route, sheet: SignSheet): City {
     // boards on the roof facing drivers, and signs down the front edge
     const deck = road.height(b.s), side = Math.sign(b.d), first = Math.abs(b.d) < road.edge(b.s) + 17;
     if (!first) continue;
+    // things that stick out of the two walls a driver sees: balconies, ledges, coolers, pipes
+    const lo = Math.max(3, deck - 9), hi = Math.min(b.h - 0.4, deck + 30), fh = b.kind === 0 ? 2.9 : b.kind === 1 ? 3.5 : 3.1, grey = [0.3, 0.3, 0.29];
+    for (const face of [0, 1]) {
+      // face 0 looks at the road, face 1 back at the driver
+      const long = face ? b.w : b.l, out = face ? b.l / 2 : -side * b.w / 2, way = face ? 1 : -side;
+      const stick = (u: number, wide: number, deep: number, y0: number, y1: number, kind: number, t: number[], off = 0): void => { const v = out + way * (deep / 2 + off); if (face) block(b, u, v, wide, deep, y0, y1, kind, r.next(), t); else block(b, v, u, deep, wide, y0, y1, kind, r.next(), t); };
+      for (let y = Math.ceil(lo / fh) * fh; y < hi - fh * 0.6; y += fh) {
+        if (b.kind === 0 && !face) {
+          stick(0, long, 1.15, y - 0.2, y, 8, tint); stick(0, long, 0.1, y, y + 1.12, 8, tint, 1.05); stick(0, long, 0.16, y + 1.12, y + 1.17, 8, grey, 1.02);
+          const n = Math.max(1, Math.floor(long / 5.6)), w = long / n;
+          for (let i = 0; i <= n; i++) stick(-long / 2 + i * w, 0.1, 1.1, y, y + fh - 0.2, 8, tint);
+          for (let i = 0; i < n; i++) if (r.next() < 0.75) stick(-long / 2 + (i + r.range(0.62, 0.82)) * w, 0.8, 0.3, y + 0.08, y + 0.7, 7, grey, 0.25);
+        } else if (b.kind === 1) { stick(0, long + 0.1, 0.14, y - 0.09, y + 0.09, 8, tint); if (b.seed > 0.4) stick(0, long, 0.09, y + 0.86, y + 0.95, 8, grey); }
+        else if (b.kind === 2) {
+          const n = Math.max(1, Math.floor(long / 3.2)), w = long / n;
+          for (let i = 0; i < n; i++) { const u = -long / 2 + (i + 0.5) * w; stick(u, w - 1.55, 0.12, y + 0.86, y + 0.95, 8, grey); if (r.next() < 0.4) { stick(u + r.range(-0.3, 0.3), 0.8, 0.3, y + 0.16, y + 0.72, 7, grey, 0.08); stick(u + 0.55, 0.06, 0.06, y - fh * 0.5, y + 0.5, 8, grey, 0.02); } }
+        }
+      }
+      for (let i = 0; i < 2 + (long > 14 ? 1 : 0); i++) stick(r.range(-0.47, 0.47) * long, 0.11, 0.11, lo - 3, hi, 8, r.next() < 0.5 ? grey : tint, 0.05);
+      if (b.kind !== 0 && r.next() < 0.6) { const u = r.range(-0.3, 0.3) * long; stick(u, 0.55, 0.4, lo - 3, b.h + 0.9, 8, [0.36, 0.37, 0.37], 0.06); } // air duct
+    }
     if (b.h > deck + 1 && b.h < deck + 17 && r.next() < 0.3) {
       const s = sheet.wide[Math.floor(r.next() * sheet.wide.length)], w = Math.min(b.w - 1, 11), h = w / 2, y = b.h + 1.6, v = b.l / 2 - 0.8;
       board(b, [at(b, -w / 2, v, y), at(b, w / 2, v, y), at(b, w / 2, v, y + h), at(b, -w / 2, v, y + h)], [-Math.sin(b.a), 0, Math.cos(b.a)], s, r.range(0.9, 1.7), r.next());
@@ -149,7 +171,7 @@ function advert(t: THREE.Texture): THREE.MeshBasicNodeMaterial {
     const c: N = (texture(t, u) as N).rgb;
     // tubes behind the plastic: uneven, a little darker at the rim
     const tubes: N = sin(u.y.mul(1400)).mul(0.03).add(0.97), old: N = map4(grime.wear, u.mul(3)).w.mul(0.25).add(0.8);
-    return hazed(c.mul(i.y).mul(1.7).mul(tubes).mul(old));
+    return hazed(c.mul(0.92).add(0.012).mul(i.y).mul(1.05).mul(tubes).mul(old));
   })() as N;
   return m;
 }
@@ -157,7 +179,7 @@ function advert(t: THREE.Texture): THREE.MeshBasicNodeMaterial {
 function facade(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
-    const info: N = attribute('info', 'vec4'), seed: N = info.x, kind: N = info.y, fh: N = info.z, wide: N = info.w, uv: N = attribute('uv', 'vec2').toVar();
+    const info: N = attribute('info', 'vec4'), seed: N = floor(info.x.mul(4096).add(0.5)).div(4096), kind: N = info.y, fh: N = info.z, wide: N = info.w, uv: N = attribute('uv', 'vec2').toVar();
     const nor: N = normalize(attribute('normal', 'vec3')), at: N = attribute('place', 'vec3'), tint: N = attribute('tint', 'vec3');
     const toEye: N = cameraPosition.sub(positionWorld), dist: N = toEye.length(), eye: N = toEye.div(dist);
     const roof: N = step(8.5, kind), plain: N = step(6.5, kind);
@@ -168,7 +190,7 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const glowUp: N = exp(positionWorld.y.max(0).mul(-0.06)).mul(0.24).add(0.012);
     const side3: N = vec3(nor.x, nor.z, nor.y); void side3;
     const toRoad: N = vec3(0, at.y.greaterThan(0).select(float(-0.96), float(0.96)), 0.28);
-    const lamps: N = lampLight(at, normalize(toRoad)).mul(smoothstep(-9e3, -8e3, at.x)).mul(float(1).sub(roof).mul(abs(nor.y).oneMinus().mul(0.85).add(0.15)));
+    const lamps: N = lampLight(at, mix(normalize(attribute('lean', 'vec3')), normalize(toRoad), 0.12)).mul(smoothstep(-9e3, -8e3, at.x));
     const light: N = vec3(1, 0.72, 0.47).mul(glowUp).add(vec3(0.011, 0.012, 0.018)).add(lamps).toVar();
 
     const tiles: N = max(cover(abs(mod(uv.x, 0.24).sub(0.12)), 0.006, wu), cover(abs(mod(uv.y, 0.07).sub(0.035)), 0.004, wv)).mul(smoothstep(0.05, 0.01, wv));

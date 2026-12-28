@@ -224,7 +224,7 @@ export class Tokyo {
   private pipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.RenderPipeline {
     if (this.post) return this.post;
     const post = new THREE.RenderPipeline(renderer), picture: N = pass(scene, camera, { samples: 4 }).getTextureNode();
-    const halo: N = bloom(picture, 0.34, 0.75, 1.1);
+    const halo: N = bloom(picture.min(vec4(30)), 0.3, 0.7, 1.2);
     post.outputNode = Fn(() => {
       const c: N = picture.rgb.add(halo.rgb).toVar();
       const from: N = screenUV.sub(0.5);
