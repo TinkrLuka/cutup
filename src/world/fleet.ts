@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Fn, attribute, cameraPosition, cubeTexture, dot, float, instancedBufferAttribute, max, mix, normalWorld, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cubeTexture, dot, float, frontFacing, instancedBufferAttribute, max, mix, normalWorld, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
 import { carLight, grime, hazed, lampLight, map4, night, type N } from './night.ts';
 
 // Everyday cars for the Tokyo map: made-up shapes in real sizes. A body is a skin over cross-sections along the
@@ -221,6 +221,42 @@ export function drawSheet(): Sheet {
 export const whole = (p: Skin[]): THREE.BufferGeometry => mergeGeometries(p.map((s) => s.geometry))!;
 
 /** ride: metres along, across, heading of the car on the map, brake 0 to 1. spot: its place in the world, tint its paint. */
+/** What sits behind the panels: a closed dark shell a hand's width inside the skin, up to the window line, with seats and window posts. */
+export function core(k: Kind): THREE.BufferGeometry {
+  const L = k.long, P: number[] = [], zs: number[] = [], cab = (z: number): boolean => along(k.top, z) - along(k.belt, z) > 0.12, truck = k.name.includes('truck');
+  const quad = (a: number[], b: number[], c: number[], d: number[]): void => { P.push(...a, ...b, ...c, ...a, ...c, ...d); };
+  for (let z = 0.09; z < L - 0.09; z += 0.2) zs.push(z); zs.push(L - 0.09);
+  const ring = (z: number): number[][] => { const w = along(k.plan, z) - 0.075, y0 = k.under + 0.12, y1 = Math.max(y0 + 0.1, (cab(z) ? along(k.belt, z) : along(k.top, z)) - 0.08); return [[-w, y0, z], [-w, y1 - 0.06, z], [-w + 0.07, y1, z], [w - 0.07, y1, z], [w, y1 - 0.06, z], [w, y0, z]]; };
+  const rows = zs.map(ring);
+  for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j < 6; j++) quad(rows[i][j], rows[i][(j + 1) % 6], rows[i + 1][(j + 1) % 6], rows[i + 1][j]);
+  for (const r of [rows[0], rows[rows.length - 1]]) { quad(r[0], r[1], r[4], r[5]); quad(r[1], r[2], r[3], r[4]); }
+  const block = (x: number, y: number, z: number, w: number, h: number, l: number, lean = 0): void => {
+    const c = (i: number, j: number, m: number): number[] => [x + i * w / 2, y + j * h, z + m * l / 2 + j * lean];
+    quad(c(-1, 0, -1), c(-1, 1, -1), c(1, 1, -1), c(1, 0, -1)); quad(c(-1, 0, 1), c(1, 0, 1), c(1, 1, 1), c(-1, 1, 1)); quad(c(-1, 0, -1), c(-1, 0, 1), c(-1, 1, 1), c(-1, 1, -1)); quad(c(1, 0, -1), c(1, 1, -1), c(1, 1, 1), c(1, 0, 1)); quad(c(-1, 1, -1), c(-1, 1, 1), c(1, 1, 1), c(1, 1, -1));
+  };
+  // the cabin: first and last place where there is a window, and where the roof is up
+  const all = Array.from({ length: Math.floor(L * 50) }, (_, i) => i / 50), win = all.filter((z) => cab(z) && (!truck || z < k.top[4][0])), tall = Math.max(...win.map((z) => along(k.top, z) - along(k.belt, z))), roof = win.filter((z) => along(k.top, z) - along(k.belt, z) > tall * 0.82);
+  if (win.length && roof.length) {
+    const a = win[0], b = win[win.length - 1], c = roof[0], d = roof[roof.length - 1], mid = (c + d) / 2, at = (t: number): number => along(k.belt, t) - 0.09;
+    for (const s of [-1, 1]) {
+      for (const [z0, z1] of [[a, c], [mid, mid], [b, d]]) { // window posts lean with the glass
+        const x0 = s * (along(k.plan, z0) - 0.1), x1 = s * (Math.min(k.roof, along(k.plan, z1)) - 0.06), y0 = at(z0), y1 = along(k.top, z1) - 0.03, w = 0.035;
+        for (const [ux, uz] of [[w, w], [w, -w]]) quad([x0 - ux, y0, z0 - uz], [x1 - ux, y1, z1 - uz], [x1 + ux, y1, z1 + uz], [x0 + ux, y0, z0 + uz]);
+      }
+      const seat = Math.min(c + 0.75, b - 0.4); block(s * 0.36, at(seat) - 0.02, seat, 0.46, tall * 0.62, 0.14, 0.09); block(s * 0.36, at(seat) + tall * 0.64, seat + 0.1, 0.24, 0.13, 0.09);
+    }
+    if (d - c > 1) block(0, at(d - 0.25), d - 0.15, k.wide * 0.68, tall * 0.5, 0.14, 0.08);
+  }
+  for (let i = 0; i < P.length; i += 3) P[i + 2] -= L / 2;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+  return g;
+}
+let dark: THREE.MeshBasicNodeMaterial | null = null;
+export function coreLook(): THREE.MeshBasicNodeMaterial {
+  if (!dark) { dark = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); dark.colorNode = hazed(vec3(0.012, 0.0115, 0.011).mul(normalWorld.y.abs().mul(0.9).add(0.5))) as N; }
+  return dark;
+}
+
 export interface Ride { ride: N; spot: N; tint: N }
 export const instancedRide = (n: number): Ride & { data: THREE.InstancedBufferAttribute[] } => { const data = [4, 3, 3].map((s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); return a; }); return { ride: instancedBufferAttribute(data[0]), spot: instancedBufferAttribute(data[1]), tint: instancedBufferAttribute(data[2]), data }; };
 export const singleRide = (): Ride & { values: [THREE.Vector4, THREE.Vector3, THREE.Vector3] } => { const v: [THREE.Vector4, THREE.Vector3, THREE.Vector3] = [new THREE.Vector4(), new THREE.Vector3(), new THREE.Vector3(0.5, 0.5, 0.5)]; return { ride: uniform(v[0]), spot: uniform(v[1]), tint: uniform(v[2]), values: v }; };
@@ -243,7 +279,9 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     // straight highlight of the nearest lamps, so far cars still catch the light
     const coat: N = f.mul(0.9).add(mix(float(0.045), float(0.07), mask.g)).mul(gloss).mul(gutter).mul(float(1).sub(dirt));
     const brake: N = r.ride.w, on: N = mix(float(1), brake.mul(5).add(0.75), mask.b);
-    return hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1))));
+    const face: N = hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1))));
+    // the back of a torn or bent panel is bare dark metal, never the paint again
+    return both ? mix(vec3(0.011, 0.0105, 0.01), face, float(frontFacing as N)) : face;
   })() as N;
   void vec4;
   return m;

@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { float, log2, mix, screenUV, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { float, log2, screenUV, texture, uniform, vec2, vec3 } from 'three/tsl';
 import type { N } from './night.ts';
+
+const HOLD = 0.06;
 
 /** The scene seen in the wet road: drawn upside down from below the road, at half size, with softer and softer copies. */
 export class Mirror {
@@ -49,14 +51,15 @@ export class Mirror {
   seen(rough: N, shift: N): N {
     const uv: N = vec2(float(1).sub(screenUV.x), screenUV.y).add(shift);
     const step: N = rough.div(3.2), level: N = log2(rough.mul(this.high).mul(0.42).max(1));
-    let sum: N = vec3(0), all = 0;
+    let sum: N = vec3(0), all: N = float(0);
     for (let i = -4; i <= 4; i++) {
-      const w = Math.exp(-(i * i) / 6.5); all += w;
-      // very bright points are held back a little so they smear instead of sparkle
+      const w = Math.exp(-(i * i) / 6.5);
+      // A lamp smaller than one dot of this picture comes and goes from frame to frame. Dots far brighter
+      // than what is around them count for less, so they smear into the streak instead of sparkling.
       const c: N = (texture(this.target.texture, uv.add(vec2(0, step.mul(i)))) as N).level(level).rgb;
-      sum = sum.add(c.div(c.r.max(c.g).max(c.b).mul(0.0025).add(1)).mul(w));
+      const k: N = float(w).div(c.r.max(c.g).max(c.b).mul(HOLD).add(1));
+      sum = sum.add(c.mul(k)); all = all.add(k);
     }
-    const out: N = sum.div(all);
-    return mix(out, out, 1);
+    return sum.div(all);
   }
 }

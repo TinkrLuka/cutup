@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, positionWorld, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, positionWorld, renderGroup, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 
 // Night light for the Tokyo map. Nothing here uses the renderer's own lamps: every surface works out the light
 // of the four nearest street lamps itself, in road coordinates (metres along, across, up), so a hundred lamps
@@ -13,19 +13,19 @@ export const MAX_CARS = 14;
 
 export const night = {
   /** metres along and across, heading against the road, brake lamps on. 0 is the player */
-  cars: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(-1e4, 0, 0, 0))) as N,
+  cars: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(-1e4, 0, 0, 0))).setGroup(renderGroup) as N,
   /** half length, half width, height, headlamp strength */
-  sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))) as N,
-  count: uniform(1, 'int') as N,
-  time: uniform(0) as N,
+  sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))).setGroup(renderGroup) as N,
+  count: uniform(1, 'int').setGroup(renderGroup) as N,
+  time: uniform(0).setGroup(renderGroup) as N,
   /** 1 while drawing what mirrors see: there lamps have their true strength, far beyond what a screen can show */
-  mirrored: uniform(0) as N,
-  lamps: uniform(1) as N,
+  mirrored: uniform(0).setGroup(renderGroup) as N,
+  lamps: uniform(1).setGroup(renderGroup) as N,
   /** centre to wall where the car is, and where the row of wall lamps starts */
-  half: uniform(6.2) as N, first: uniform(0) as N, dots: uniform(1) as N,
-  heads: uniform(1) as N,
+  half: uniform(6.2).setGroup(renderGroup) as N, first: uniform(0).setGroup(renderGroup) as N, dots: uniform(1).setGroup(renderGroup) as N,
+  heads: uniform(1).setGroup(renderGroup) as N,
   /** which way the lamps lean: -1 they stand on the left */
-  side: uniform(-1) as N,
+  side: uniform(-1).setGroup(renderGroup) as N,
 };
 
 export const loadMap = (name: string): THREE.Texture => {
