@@ -1,0 +1,109 @@
+import * as THREE from 'three/webgpu';
+import { Fn, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, positionWorld, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+
+// Night light for the Tokyo map. Nothing here uses the renderer's own lamps: every surface works out the light
+// of the four nearest street lamps itself, in road coordinates (metres along, across, up), so a hundred lamps
+// cost the same as four and there is no seam where one ends.
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type N = any;
+
+export const LAMP = { gap: 34, high: 9.2, reach: 4.9 };
+export const MAX_CARS = 14;
+
+export const night = {
+  /** metres along and across, heading against the road, brake lamps on. 0 is the player */
+  cars: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(-1e4, 0, 0, 0))) as N,
+  /** half length, half width, height, headlamp strength */
+  sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))) as N,
+  count: uniform(1, 'int') as N,
+  time: uniform(0) as N,
+  lamps: uniform(1) as N,
+  heads: uniform(1) as N,
+  /** which way the lamps lean: -1 they stand on the left */
+  side: uniform(-1) as N,
+};
+
+export const loadMap = (name: string): THREE.Texture => {
+  const t = new THREE.Texture();
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.flipY = false;
+  maps.push(new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}tokyo/${name}.png`).then((l) => { t.image = l.image; t.needsUpdate = true; }));
+  return t;
+};
+const maps: Promise<unknown>[] = [];
+export const mapsReady = (): Promise<unknown> => Promise.all(maps);
+
+export const hash = (p: N): N => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
+export const hash1 = (p: N): N => fract(sin(p.mul(91.17)).mul(43758.5453));
+export const cover = (dist: N, half: N | number, w: N): N => clamp(float(half).sub(dist).div(w).add(0.5), 0, 1).mul(min(float(half).mul(2).div(w), 1));
+
+/** Colour of lamp number k: mostly warm white, now and then an older yellow one. */
+export const lampColor = (k: N): N => mix(vec3(1, 0.83, 0.62), vec3(1, 0.62, 0.3), smoothstep(0.8, 0.82, hash1(k)));
+
+/** Light arriving at a place. `at` = (along, across, up), `n` its direction in the same axes. */
+export const lampLight = (at: N, n: N, shadow?: (toLamp: N) => N): N => Fn(() => {
+  const sum: N = vec3(0).toVar();
+  const base: N = floor(at.x.div(LAMP.gap).sub(0.5)).toVar();
+  for (const j of [-1, 0, 1, 2]) {
+    const k: N = base.add(j);
+    const v: N = vec3(k.add(0.5).mul(LAMP.gap), night.side.mul(LAMP.reach), LAMP.high).sub(at).toVar();
+    const r: N = length(v), w: N = v.div(r);
+    // street lamps throw their light along the road, little straight down and none above
+    const beam: N = smoothstep(0.02, 0.4, w.z).mul(float(1.75).sub(w.z.mul(0.95)));
+    const e: N = clamp(dot(n, w), 0, 1).mul(beam).mul(LAMP.high * LAMP.high).div(r.mul(r));
+    sum.addAssign(lampColor(k).mul(shadow ? e.mul(shadow(v)) : e));
+  }
+  return sum.mul(night.lamps);
+})();
+
+const inCar = (at: N, c: N): N => { // place seen from the car: across, ahead
+  const ds: N = at.x.sub(c.x), dd: N = at.y.sub(c.y), cs: N = cos(c.z), sn: N = sin(c.z);
+  return vec2(dd.mul(cs).sub(ds.mul(sn)), ds.mul(cs).add(dd.mul(sn)));
+};
+const box = (p: N, half: N): N => { const q: N = abs(p).sub(half); return length(max(q, 0)).add(min(max(q.x, q.y), 0)); };
+
+/** Shadow of the player's car away from one lamp. */
+export const carShadow = (at: N) => (v: N): N => {
+  const c: N = night.cars.element(0), z: N = night.sizes.element(0);
+  const hit = (h: number): N => { const t: N = float(h).sub(at.z).div(max(v.z, 0.1)); return box(inCar(at.add(v.mul(t)), c), z.yx.sub(vec2(0.12, 0.2))); };
+  return smoothstep(-0.22, 0.3, min(hit(0.45), hit(0.95).add(0.12))).mul(0.94).add(0.06);
+};
+
+/** Headlamps, tail lamps and the dark under every car nearby. Returns light, and in w how open the spot is. */
+export const carLight = (at: N, n: N): N => Fn(() => {
+  const sum: N = vec3(0).toVar(), open: N = float(1).toVar();
+  Loop({ start: int(0), end: night.count, type: 'int' }, ({ i }: N) => {
+    const c: N = night.cars.element(i), z: N = night.sizes.element(i), p: N = inCar(at, c).toVar();
+    const under: N = box(p, z.yx.sub(0.1));
+    open.mulAssign(mix(float(1), smoothstep(-0.5, 0.75, under), smoothstep(1.2, 0, at.z)));
+    // low beam: flat cut at lamp height, wide and short on one side, longer on the other
+    const f: N = p.y.sub(z.x).toVar();
+    const wide: N = f.mul(0.24).add(0.9);
+    const spread: N = exp(p.x.div(wide).pow(2).negate()).mul(0.75).add(exp(p.x.sub(f.mul(0.05)).div(f.mul(0.07).add(0.7)).pow(2).negate()).mul(0.65));
+    const cut: N = smoothstep(0.1, -0.12, at.z.sub(0.62).add(f.mul(0.011)));
+    const facing: N = clamp(n.z.mul(0.62).div(max(f, 1).mul(0.1).add(1)).add(n.x.negate().max(0)).add(abs(n.y).mul(0.12)), 0, 1);
+    sum.addAssign(vec3(1, 0.95, 0.86).mul(spread.mul(cut).mul(facing).mul(smoothstep(0.2, 4.5, f)).mul(float(5.2).div(f.max(0).mul(0.09).add(1).pow(2))).mul(z.w).mul(night.heads)));
+    // red spill behind
+    const b: N = p.y.negate().sub(z.x);
+    const red: N = float(1).div(b.max(0).pow(2).add(p.x.pow(2).mul(0.8)).mul(0.55).add(0.9)).mul(smoothstep(-0.3, 0.7, b)).mul(c.w.mul(1.0).add(0.16));
+    sum.addAssign(vec3(1, 0.035, 0.015).mul(red).mul(smoothstep(2.2, 0.5, at.z)));
+  });
+  return vec4(sum, open);
+})();
+
+/** Damp air between you and things: far lights glow into it. */
+export const HAZE = vec3(0.017, 0.0165, 0.021) as N;
+export const hazed = (col: N): N => {
+  const far: N = length(positionWorld.sub(cameraPosition));
+  const low: N = smoothstep(90, 0, positionWorld.y);
+  return mix(HAZE.mul(low.mul(1.5).add(0.6)), col, exp(far.mul(-0.00135)));
+};
+
+/** Place on the road of each corner: along, across, height above the road surface. */
+export const roadPlace = (): N => attribute('place', 'vec3');
+export const roadNormal = (): N => attribute('lean', 'vec3');
+
+export const grime = { asphalt: null as unknown as THREE.Texture, wear: null as unknown as THREE.Texture, concrete: null as unknown as THREE.Texture };
+export function loadMaps(): void { grime.asphalt = loadMap('asphalt'); grime.wear = loadMap('wear'); grime.concrete = loadMap('concrete'); }
+/** channel 4 is stored lifted, see tools/tokyo/maps.py */
+export const map4 = (t: THREE.Texture, uv: N): N => { const c: N = (texture(t, uv) as N).toVar(); return vec4(c.xyz, c.w.sub(0.25).div(0.75).max(0)); };

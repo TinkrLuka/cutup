@@ -1,0 +1,146 @@
+import * as THREE from 'three/webgpu';
+import { Fn, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, positionWorld, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { LANES, LANE_WIDTH } from '../sim/road.ts';
+import { carLight, carShadow, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
+import type { Mirror } from './mirror.ts';
+
+/** 0 = dry, 1 = just rained */
+export const wet = uniform(0.7) as N;
+
+/** Worn, patched, damp asphalt with painted lines. */
+export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.colorNode = Fn(() => {
+    const at: N = roadPlace().toVar(), s: N = at.x, d: N = at.y;
+    const wd: N = max(fwidth(d), 0.0008), ws: N = max(fwidth(s), 0.0008);
+    const p: N = vec2(d, s);
+    const near: N = map4(grime.asphalt, p.div(1.2)).toVar();
+    const wide: N = map4(grime.wear, p.div(9)).toVar();
+    const far: N = map4(grime.wear, vec2(p.y.mul(0.8).add(p.x.mul(0.3)), p.x.mul(-0.8)).div(vec2(61, 37))).toVar();
+    const slow: N = map4(grime.wear, vec2(d.div(7), s.div(150)).add(0.37)).toVar(); // long stains that follow the traffic
+    const edge: N = float(LANES * LANE_WIDTH / 2);
+
+    // wheel tracks: two per lane, polished and a little sunken
+    const inLane: N = mod(d.add(LANE_WIDTH * (20 + LANES / 2)), LANE_WIDTH).sub(LANE_WIDTH / 2);
+    const track: N = smoothstep(0.5, 0.08, abs(abs(inLane).sub(0.8))).mul(step(abs(d), edge));
+
+    // repairs: cut-out rectangles filled with newer or older asphalt, sealed along the edge
+    const lane: N = floor(d.add(LANE_WIDTH * LANES / 2).div(LANE_WIDTH)), bay: N = floor(s.div(23)), id: N = hash(vec2(lane.add(3.1), bay));
+    const begin: N = id.mul(9).add(2), long: N = fract(id.mul(57)).mul(9).add(2.4), inBay: N = mod(s, 23);
+    const half: N = fract(id.mul(23)).greaterThan(0.45).select(float(LANE_WIDTH / 2 - 0.16), float(0.75)), mid: N = fract(id.mul(23)).greaterThan(0.45).select(float(0), fract(id.mul(91)).sub(0.5).mul(1.7));
+    const wob: N = wide.w.sub(0.5).mul(0.05);
+    const out: N = max(abs(inLane.sub(mid)).sub(half), max(begin.sub(inBay), inBay.sub(begin.add(long)))).add(wob);
+    const has: N = step(0.66, id);
+    const patch: N = smoothstep(0.02, -0.02, out).mul(has), seam: N = smoothstep(0.045, 0.02, abs(out)).mul(has).mul(smoothstep(0.06, 0.02, wd));
+    const newer: N = step(0.5, fract(id.mul(131)));
+
+    const crack: N = wide.x.mul(smoothstep(0.35, 0.6, far.y)).mul(float(1).sub(patch));
+    // steel finger joints between bridge spans, and thin cold joints between lanes
+    const span: N = abs(mod(s.add(11), 41).sub(20.5)), teeth: N = abs(mod(d, 0.12).sub(0.06)).sub(0.03).mul(1.6);
+    const steel: N = cover(span, 0.17, ws), gap: N = cover(abs(span.sub(teeth.mul(smoothstep(0.05, 0.02, wd)))), 0.018, ws);
+
+    // stone and tar
+    const stone: N = near.w, h: N = near.z;
+    let tar: N = mix(vec3(0.03, 0.0305, 0.032), vec3(0.092, 0.09, 0.087), stone.mul(smoothstep(0.25, 0.75, h)));
+    tar = tar.mul(far.y.mul(0.5).add(slow.y.mul(0.45)).add(0.5)).mul(wide.z.mul(0.3).add(0.85));
+    tar = tar.mul(mix(float(1), newer.greaterThan(0.5).select(float(0.62), float(1.28)), patch)).mul(float(1).sub(track.mul(0.17)));
+    // dirt and grit that collects along the walls
+    const gutter: N = smoothstep(edge.add(0.1), edge.add(0.95), abs(d));
+    tar = mix(tar, vec3(0.062, 0.055, 0.046).mul(wide.w.mul(0.7).add(0.6)), gutter.mul(0.75).mul(far.z.mul(0.6).add(0.4)));
+    tar = tar.mul(float(1).sub(max(crack, seam.mul(0.9)).mul(0.86)));
+    // oil down the middle of each lane
+    tar = tar.mul(float(1).sub(smoothstep(0.55, 0, abs(inLane)).mul(step(abs(d), edge)).mul(slow.z).mul(0.3)));
+
+    // paint: edge lines, lane dashes 6 m long every 15 m, a little crooked, worn away on top of the stones
+    const bent: N = d.add(wide.y.sub(0.5).mul(0.035));
+    const toLane: N = abs(mod(bent.add(LANE_WIDTH * (20 + (LANES % 2) / 2) + LANE_WIDTH / 2), LANE_WIDTH).sub(LANE_WIDTH / 2));
+    const dash: N = cover(abs(mod(s, 15).sub(7.5)), 3, ws);
+    const lines: N = max(cover(toLane, 0.07, wd).mul(dash).mul(step(abs(d), edge.sub(0.6))), cover(abs(abs(bent).sub(edge)), 0.085, wd));
+    const gone: N = smoothstep(0.3, 0.95, wide.w.mul(0.55).add(far.z.mul(0.3)).add(float(1).sub(h).mul(0.42)).add(patch.mul(0.5)).add(track.mul(0.1)));
+    const paint: N = lines.mul(float(1).sub(gone.mul(0.92))).mul(float(1).sub(steel));
+    const white: N = mix(vec3(0.34, 0.33, 0.3), vec3(0.62, 0.61, 0.57), wide.z.mul(0.6).add(stone.mul(0.4)));
+    let base: N = mix(tar, white, paint);
+    base = mix(base, vec3(0.1, 0.095, 0.09).mul(wide.w.mul(0.6).add(0.5)), steel).mul(float(1).sub(gap.mul(0.95)));
+
+    // water: everywhere a little, standing where the road sinks. Stones stick out of thin water.
+    const low: N = far.z.mul(0.6).add(wide.y.mul(0.26)).add(track.mul(0.1)).add(gutter.mul(0.2)).add(slow.z.mul(0.12)).add(patch.mul(newer).mul(-0.1));
+    const pool: N = smoothstep(0.7, 0.8, low.add(wet.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(0.05))).mul(float(1).sub(steel)).toVar();
+    const damp: N = clamp(smoothstep(0.2, 0.75, low.add(wet.sub(0.7))).mul(0.75).add(0.2), 0, 1).mul(wet.mul(1.3).min(1)).toVar();
+    base = base.mul(mix(float(1), float(0.56), max(damp, pool)));
+
+    const far1: N = positionWorld.sub(cameraPosition), dist: N = far1.length(), view: N = far1.div(dist);
+    const flatN: N = normalize(attribute('normal', 'vec3')), grain: N = near.xy.sub(0.5).mul(2);
+    const n: N = normalize(vec3(grain.y.mul(0.8), grain.x.mul(0.8), 1).mul(vec3(float(1).sub(pool), float(1).sub(pool), 1)));
+
+    const cars: N = carLight(at, n).toVar();
+    const light: N = lampLight(at, n, carShadow(at)).add(cars.xyz).add(vec3(0.02, 0.019, 0.024));
+    const lit: N = base.mul(light).mul(cars.w).toVar();
+    // reflecting beads in the paint send your own headlamps back
+    lit.addAssign(white.mul(paint).mul(cars.y).mul(0.8));
+
+    // the mirror picture: sharp in standing water, smeared on damp stone
+    const face: N = clamp(dot(flatN, view.negate()), 0, 1);
+    const fres: N = float(1).sub(face).pow(5).mul(0.98).add(0.02);
+    const rough: N = mix(mix(float(0.2), float(0.085), damp), float(0.006), pool.pow(1.5));
+    const ripple: N = grain.mul(mix(float(0.012), float(0.0008), pool)).mul(smoothstep(40, 2, dist)).add(vec2(wide.w.sub(0.5).mul(0.004), 0));
+    const seen: N = mirror.seen(rough, ripple);
+    const open: N = mix(cars.w, float(1), 0.35);
+    const shine: N = mix(damp.mul(0.5).mul(h.mul(0.7).add(0.35)), float(1), pool).mul(mix(float(1), float(0.55), paint.mul(float(1).sub(pool))));
+    lit.addAssign(seen.mul(fres).mul(shine).mul(open));
+    return hazed(lit);
+  })() as N;
+  return m;
+}
+
+/** Cast concrete with formwork joints, rain streaks, tire rubs, and light from the lamps. */
+export function concrete(mirror?: Mirror): THREE.MeshBasicNodeMaterial {
+  void mirror;
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  m.colorNode = Fn(() => {
+    const at: N = roadPlace().toVar(), n: N = roadNormal(), up: N = at.z;
+    const top: N = smoothstep(0.6, 0.9, n.z);
+    const uv: N = mix(vec2(at.x, up), vec2(at.x, at.y), top);
+    const a: N = map4(grime.concrete, uv.mul(vec2(1, -1)).div(4)).toVar(), b: N = map4(grime.concrete, uv.mul(vec2(1, -1)).div(vec2(23, 9)).add(0.4)).toVar(), w: N = map4(grime.wear, uv.div(5)).toVar();
+    const panel: N = floor(at.x.div(10)), joint: N = cover(abs(mod(at.x, 10).sub(5)), 0.012, max(fwidth(at.x), 0.0008));
+    let c: N = mix(vec3(0.2, 0.193, 0.18), vec3(0.36, 0.35, 0.325), a.x.mul(0.6).add(b.x.mul(0.5))).mul(hash1(panel.add(0.3)).mul(0.22).add(0.88));
+    // black streaks from the top, moss-dark foot, white salt
+    const run: N = smoothstep(0.25, 0.9, a.y.mul(0.55).add(b.y.mul(0.65))).mul(float(1).sub(top));
+    c = c.mul(float(1).sub(run.mul(0.62)));
+    c = mix(c, vec3(0.055, 0.052, 0.045), smoothstep(0.32, 0, up.add(w.y.sub(0.5).mul(0.3))).mul(0.8).mul(float(1).sub(top)));
+    c = mix(c, c.mul(0.45), top.mul(w.z));
+    // rubber and paint where cars scraped along
+    const rub: N = a.w.mul(smoothstep(0.12, 0.3, up)).mul(smoothstep(0.86, 0.6, up)).mul(smoothstep(0.35, 0.65, b.x.add(w.x))).mul(float(1).sub(top));
+    c = mix(c, hash1(panel.mul(3).add(floor(up.mul(9)))).greaterThan(0.8).select(vec3(0.4), vec3(0.028)), rub.mul(0.8));
+    c = c.mul(float(1).sub(a.z.mul(0.4))).mul(float(1).sub(joint.mul(0.8)));
+    c = c.mul(0.8); // damp
+    const cars: N = carLight(at, n).toVar();
+    const bounce: N = vec3(0.05, 0.043, 0.036).mul(smoothstep(3, 0, up).mul(0.8).add(0.35));
+    const light: N = lampLight(at, n).add(cars.xyz).add(bounce);
+    return hazed(c.mul(light));
+  })() as N;
+  return m;
+}
+
+/** Painted or galvanised metal: rails, posts, poles, brackets. data: r g b, and gloss. */
+export function metal(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  m.colorNode = Fn(() => {
+    const at: N = roadPlace().toVar(), n: N = roadNormal(), k: N = attribute('data', 'vec4');
+    const w: N = map4(grime.wear, vec2(at.x.add(at.y), at.z).div(3)).toVar();
+    const rust: N = smoothstep(0.72, 0.9, w.w.mul(0.5).add(w.y.mul(0.55)));
+    const c: N = mix(k.xyz.mul(w.z.mul(0.5).add(0.65)), vec3(0.09, 0.045, 0.022), rust.mul(0.7));
+    const light: N = lampLight(at, n).add(carLight(at, n).xyz).add(vec3(0.03, 0.028, 0.03));
+    // long soft highlight along rails under each lamp
+    const v: N = normalize(positionWorld.sub(cameraPosition)), edge: N = float(1).sub(abs(dot(v, normalize(attribute('normal', 'vec3'))))).pow(4);
+    return hazed(c.mul(light).add(light.mul(edge).mul(k.w).mul(0.25)));
+  })() as N;
+  return m;
+}
+
+/** Things that shine by themselves. data: r g b, strength. */
+export function glow(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  m.colorNode = Fn(() => { const k: N = attribute('data', 'vec4'); return hazed(k.xyz.mul(k.w)); })() as N;
+  return m;
+}
+void min; void sin;

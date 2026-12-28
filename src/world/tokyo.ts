@@ -1,0 +1,233 @@
+import * as THREE from 'three/webgpu';
+import { Fn, float, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import type { Traffic } from '../sim/traffic.ts';
+import type { Route } from '../sim/route.ts';
+import type { Pose } from '../sim/car.ts';
+import { buildCity, type City } from './city.ts';
+import { HAZE, LAMP, MAX_CARS, hazed, loadMaps, mapsReady, night, type N } from './night.ts';
+import { Mirror } from './mirror.ts';
+import { Shape } from './shape.ts';
+import { asphalt, concrete, glow, metal } from './surface.ts';
+import { signs, spot, type SignSheet } from './signs.ts';
+
+const TOP = 0.98; // concrete part of the side wall
+const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
+const lampOf = (k: number): number[] => { const v = Math.sin(k * 91.17) * 43758.5453; return v - Math.floor(v) > 0.81 ? [1, 0.62, 0.3] : [1, 0.83, 0.62]; };
+
+/** The Tokyo night map: everything you see except the cars. */
+export class Tokyo {
+  readonly group = new THREE.Group();
+  readonly mirror = new Mirror();
+  /** what the paint of the player's car reflects, redrawn a side or two every frame */
+  readonly cube = new THREE.CubeRenderTarget(192, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  readonly city: City;
+  readonly lights: THREE.DirectionalLight[];
+  private route: Route;
+  private sheet: SignSheet = signs();
+  private wetRoad!: THREE.Mesh; private plainRoad!: THREE.Mesh;
+  private faces = new THREE.CubeCamera(0.3, 900, this.cube);
+  private face = 0;
+  private on = new THREE.Vector3(); private up = new THREE.Vector3();
+  private post: THREE.RenderPipeline | null = null;
+  private halos!: THREE.Sprite;
+  mirrorScale = 0.5;
+
+  constructor(route: Route, scene: THREE.Scene) {
+    this.route = route;
+    loadMaps();
+    this.lights = [0, 1].map(() => { const l = new THREE.DirectionalLight(0xffffff, 0); scene.add(l, l.target); return l; });
+    this.city = buildCity(route, this.sheet);
+    this.group.add(this.city.group);
+    this.roads(); this.walls(); this.lamps(); this.gantries();
+    this.group.matrixAutoUpdate = false;
+    scene.add(this.group);
+    // low cloud lit from below by the city: brown at the horizon, almost black above
+    const y: N = normalWorldGeometry.y, x: N = normalWorldGeometry.x, z: N = normalWorldGeometry.z;
+    const patchy: N = sin(x.mul(5).add(z.mul(3))).mul(sin(z.mul(7).sub(x.mul(2)).add(y.mul(9)))).mul(0.12).add(1);
+    scene.backgroundNode = mix(vec3(0.034, 0.025, 0.022), vec3(0.0055, 0.0062, 0.0105), smoothstep(-0.02, 0.42, y)).mul(patchy);
+  }
+  ready(): Promise<unknown> { return mapsReady(); }
+
+  private keep(m: THREE.Mesh, order = 0): THREE.Mesh { m.renderOrder = order; this.group.add(m); return m; }
+
+  private roads(): void {
+    const { route } = this, s = new Shape(route), end = route.length;
+    s.sweep(0, end, 1.5, (at) => { const w = route.edge(at); return [[-w, 0], [-w / 3, 0], [w / 3, 0], [w, 0]]; });
+    this.wetRoad = this.keep(s.mesh(asphalt(this.mirror)));
+    const plain = new THREE.MeshBasicNodeMaterial();
+    plain.colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
+    this.plainRoad = this.keep(new THREE.Mesh(this.wetRoad.geometry, plain));
+    this.plainRoad.matrixAutoUpdate = false; this.plainRoad.visible = false;
+    // the ground far below
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial());
+    (g.material as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.02, 0.015, 0.011)) as N;
+    g.position.y = -0.12;
+    this.group.add(g);
+  }
+
+  private walls(): void {
+    const { route } = this, c = new Shape(route), m = new Shape(route), l = new Shape(route), from = route.parts.gate[0] + 40, to = route.parts.city[0] - 20;
+    const w = (s: number): number => route.edge(s);
+    c.sweep(from, to, 1.5, (s) => [[w(s), 0], [w(s) + 0.015, 0.22], [w(s) + 0.09, TOP], [w(s) + 0.33, TOP], [w(s) + 0.36, -1.1]]);
+    c.sweep(from, to, 1.5, (s) => [[-w(s) - 0.36, -1.1], [-w(s) - 0.33, TOP], [-w(s) - 0.09, TOP], [-w(s) - 0.015, 0.22], [-w(s), 0]]);
+    c.sweep(from, to, 3, (s) => [[w(s) + 0.36, -1.1], [w(s) - 1.8, -1.35], [w(s) - 2.4, -2.9], [-w(s) + 2.4, -2.9], [-w(s) + 1.8, -1.35], [-w(s) - 0.36, -1.1]]);
+    // low walls along the streets, for now
+    for (const [a, b] of [[0, from], [to, route.length]]) for (const k of [-1, 1]) c.sweep(a, b, 1.5, (s) => k > 0 ? [[w(s), 0], [w(s), 0.5], [w(s) + 0.2, 0.5]] : [[-w(s) - 0.2, 0.5], [-w(s), 0.5], [-w(s), 0]]);
+    // steel handrail on top of the right wall: posts and two pipes
+    for (let s = from; s < to; s += 2) {
+      m.box(s, w(s) + 0.21, TOP, 0.07, 0.09, 0.36, STEEL);
+      m.box(s, w(s) + 0.21, TOP, 0.2, 0.2, 0.015, STEEL);
+      const e = Math.min(to, s + 2);
+      for (const h of [0.17, 0.34]) m.pipe([s, w(s) + 0.21, TOP + h], [e, w(e) + 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
+      // little lamps that draw the bend, as in the photo
+      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.11, 0.02, 0.035, [0.72, 0.86, 1, 9]);
+      m.box(s + 1, w(s + 1) + 0.085, TOP - 0.15, 0.17, 0.03, 0.075, DARK);
+    }
+    // sound wall on the left: grey steel sheets with ribs between posts, in long pieces
+    for (let s = route.parts.highway[0]; s < to; s += 4) {
+      const piece = Math.floor(s / 68) % 3;
+      const base = -w(s) - 0.21;
+      if (piece !== 0) {
+        m.box(s, base, TOP, 0.12, 0.16, 2.05, STEEL);
+        for (let h = 0; h < 4; h++) m.sweep(s + 0.06, s + 3.94, 1.94, (at) => { const d = -w(at) - 0.21, y = TOP + 0.03 + h * 0.5; return [[d - 0.04, y + 0.5], [d + 0.045, y + 0.47], [d + 0.045, y + 0.36], [d + 0.02, y + 0.33], [d + 0.045, y + 0.3], [d + 0.045, y + 0.19], [d + 0.02, y + 0.16], [d + 0.045, y + 0.13], [d + 0.045, y + 0.02], [d, y]]; }, [0.27, 0.28, 0.285, 0.12]);
+      } else {
+        m.box(s, base, TOP, 0.07, 0.09, 0.36, STEEL); m.box(s + 2, base, TOP, 0.07, 0.09, 0.36, STEEL);
+        for (const h of [0.17, 0.34]) m.pipe([s, base, TOP + h], [s + 4, -w(s + 4) - 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
+      }
+    }
+    // drains in the gutter, cable pipes and boxes on the wall, legs under the deck
+    for (let s = from + 7; s < to; s += 20) for (const k of [-1, 1]) m.box(s, k * (w(s) - 0.26), 0.004, 0.6, 0.32, 0.006, [0.05, 0.05, 0.05, 0.6]);
+    for (let s = from; s < to; s += 6) m.pipe([s, w(s) + 0.05, 0.6], [s + 6, w(s + 6) + 0.05, 0.6], 0.028, undefined, 6, [0.2, 0.2, 0.19, 0.2]);
+    for (let s = from + 15; s < to; s += 41) {
+      m.box(s, w(s) - 0.02, 0.42, 0.45, 0.16, 0.42, [0.33, 0.34, 0.33, 0.2]);
+      const h = route.height(s); if (h > 5) { c.box(s, 0, -h, 2.2, 3.4, h - 3.6); c.box(s, 0, -3.9, 2.4, 9.5, 1.1); }
+    }
+    this.keep(c.mesh(concrete())); this.keep(m.mesh(metal())); this.keep(l.mesh(glow()));
+  }
+
+  private lamps(): void {
+    const { route } = this, m = new Shape(route), l = new Shape(route), at: number[] = [], tint: number[] = [];
+    for (let k = 0; (k + 1) * LAMP.gap < route.length; k++) {
+      const s = (k + 0.5) * LAMP.gap, w = route.edge(s), c = lampOf(k), d = -w - 0.2;
+      const pole = [0.23, 0.235, 0.23, 0.45];
+      m.pipe([s, d, 0.4], [s, d, 7.6], 0.095, 0.07, 9, pole);
+      m.box(s, d, 0.35, 0.34, 0.34, 0.05, pole); m.box(s, d + 0.1, 1.5, 0.16, 0.05, 0.42, pole);
+      let was: [number, number, number] = [s, d, 7.6];
+      for (let i = 1; i <= 6; i++) { const t = i / 6, next: [number, number, number] = [s, d + (-LAMP.reach - 0.35 - d) * (1 - Math.cos(t * Math.PI / 2)), 7.6 + (LAMP.high + 0.08 - 7.6) * Math.sin(t * Math.PI / 2)]; m.pipe(was, next, 0.055, 0.05, 7, pole); was = next; }
+      m.box(s, -LAMP.reach, LAMP.high + 0.03, 0.3, 0.78, 0.1, [0.16, 0.165, 0.17, 0.4]);
+      l.box(s, -LAMP.reach + 0.02, LAMP.high, 0.22, 0.62, 0.025, [...c, 70]);
+      at.push(...m.world(s, -LAMP.reach, LAMP.high - 0.03)); tint.push(...c);
+    }
+    this.keep(m.mesh(metal())); this.keep(l.mesh(glow()));
+    const red: number[][] = this.city.lots.filter((b) => b.h > 62).map((b) => [b.x, b.h + 6, b.z]);
+    for (const p of red) { at.push(...p); tint.push(1, 0.03, 0.02); }
+    const n = at.length / 3, big = Array.from({ length: n }, (_, i) => i < n - red.length ? 5.5 : 9);
+    // glow in the damp air around every lamp
+    const mat = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const put = (a: number[], size: number): N => instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(a), size));
+    mat.positionNode = put(at, 3); mat.scaleNode = put(big, 1);
+    const r: N = length(uv().sub(0.5)).mul(2), colour: N = put(tint, 3);
+    const isRed: N = smoothstep(0.2, 0.1, colour.y), core: N = exp(r.mul(r).mul(-260)).mul(3).mul(isRed);
+    const pulse: N = mix(float(1), sin(time.mul(2.6)).mul(0.5).add(0.6), isRed);
+    mat.colorNode = vec4(colour.mul(exp(r.mul(-5.5)).mul(0.19).add(core)).mul(smoothstep(1, 0.7, r)).mul(pulse), 1) as N;
+    this.halos = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
+    (this.halos as unknown as { count: number }).count = n;
+    this.halos.frustumCulled = false; this.halos.renderOrder = 3;
+    this.group.add(this.halos);
+  }
+
+  /** Green signs on a steel frame across the road. */
+  private gantries(): void {
+    const { route } = this, m = new Shape(route), g: number[][] = [];
+    const pos: number[] = [], tex: number[] = [], idx: number[] = [];
+    [route.parts.highway[0] + 132, route.parts.highway[0] + 470].forEach((s, i) => {
+      const w = route.edge(s), grey = [0.3, 0.31, 0.3, 0.3];
+      for (const k of [-1, 1]) m.pipe([s, k * (w + 0.75), -1], [s, k * (w + 0.75), 7.9], 0.17, 0.15, 12, grey);
+      for (const h of [6.2, 7.7]) for (const o of [0, 0.7]) m.pipe([s + o, -w - 0.9, h], [s + o, w + 0.9, h], 0.07, undefined, 8, grey);
+      for (let d = -w; d < w; d += 1.5) { m.pipe([s, d, 6.2], [s, d + 0.75, 7.7], 0.035, undefined, 6, grey); m.pipe([s, d + 0.75, 7.7], [s, d + 1.5, 6.2], 0.035, undefined, 6, grey); m.pipe([s, d, 6.2], [s + 0.7, d, 6.2], 0.03, undefined, 6, grey); }
+      const [u, v, a, b] = spot(this.sheet.green[i]), wide = 5.6, high = 2.8, d0 = i ? -3 : 1.4, h0 = 5.55;
+      const q = [[-wide / 2, 0], [wide / 2, 0], [wide / 2, high], [-wide / 2, high]].map(([x, y]) => m.world(s - 0.28, d0 + x, h0 + y));
+      const o = pos.length / 3; q.forEach((p) => pos.push(...p)); tex.push(u, v + b, u + a, v + b, u + a, v, u, v); idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      m.box(s - 0.21, d0, h0 - 0.03, 0.08, wide + 0.06, high + 0.06, [0.2, 0.2, 0.2, 0.2]);
+      for (let k = 0; k < 4; k++) { const d = d0 - wide / 2 + (k + 0.5) * wide / 4; m.pipe([s - 0.2, d, h0 - 0.1], [s - 1.1, d, h0 - 0.16], 0.025, undefined, 6, grey); m.box(s - 1.15, d, h0 - 0.2, 0.16, 0.5, 0.1, grey); }
+      g.push(q[0]);
+    });
+    this.keep(m.mesh(metal()));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2)); geo.setIndex(idx);
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    const c: N = (texture(this.sheet.texture, uv()) as N).rgb, low: N = attribute('uv', 'vec2');
+    mat.colorNode = hazed(c.mul(sin(low.x.mul(100)).mul(0.08).add(0.85))) as N;
+    const mesh = new THREE.Mesh(geo, mat); mesh.matrixAutoUpdate = false;
+    this.keep(mesh);
+  }
+
+  /** Height, slope and tilt of the road under the car, as one placement for everything that drives. */
+  frame(flat: THREE.Group, view: Pose, x: number, z: number): void {
+    const { route } = this, p = route.at(view.s, { x: 0, z: 0, psi: 0, k: 0 }), sl = route.slope(view.s), b = route.bank(view.s);
+    const sn = Math.sin(p.psi), cs = Math.cos(p.psi), y = route.height(view.s) + b * view.d;
+    const up = this.up.set(-(sn * sl + cs * b), 1, cs * sl - sn * b).normalize();
+    flat.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+    flat.position.set(-x, 0, -z).applyQuaternion(flat.quaternion).add(this.on.set(x, y, z));
+    flat.updateMatrixWorld(true);
+  }
+
+  /** Lamps near the car light its body; cars near you light the road. */
+  update(view: Pose, traffic: Traffic, brake: boolean, clock: number): void {
+    const { route } = this, me = route.at(view.s, { x: 0, z: 0, psi: 0, k: 0 }), cars = night.cars.array as THREE.Vector4[], sizes = night.sizes.array as THREE.Vector4[];
+    night.time.value = clock;
+    cars[0].set(view.s, view.d, view.yaw - me.psi, brake ? 1 : 0.12); sizes[0].set(2.2, 0.92, 1.2, 1);
+    let n = 1;
+    for (let far = 0; far < 3 && n < MAX_CARS; far++) for (let i = 0; i < traffic.live.length && n < MAX_CARS; i++) {
+      const ds = traffic.s[i] - view.s;
+      if (!traffic.live[i] || ds < [-12, 45, -60][far] || ds >= [45, 130, -12][far]) continue;
+      cars[n].set(traffic.s[i], traffic.d[i], traffic.yaw[i], traffic.braking[i] ? 1 : 0.12);
+      sizes[n++].set(traffic.halfLen[i], traffic.halfWid[i], traffic.height[i], 0.85);
+    }
+    night.count.value = n;
+    const base = Math.floor(view.s / LAMP.gap - 0.5);
+    for (let j = 0; j < 2; j++) {
+      const k = base + j, ds = (k + 0.5) * LAMP.gap - view.s, dd = -LAMP.reach - view.d, h = LAMP.high - 0.8, r2 = ds * ds + dd * dd + h * h;
+      const l = this.lights[(k % 2 + 2) % 2], c = lampOf(k), sn = Math.sin(me.psi), cs = Math.cos(me.psi), fade = 1 - Math.min(1, Math.abs(ds) / LAMP.gap);
+      l.color.setRGB(c[0], c[1], c[2]);
+      l.intensity = 5.2 * (LAMP.high ** 2 / r2) * Math.min(1, fade * 3);
+      l.position.set(sn * ds + cs * dd, h, -cs * ds + sn * dd); l.target.position.set(0, 0, 0);
+      l.updateMatrixWorld(); l.target.updateMatrixWorld();
+    }
+  }
+
+  /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
+  render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, car: THREE.Object3D): void {
+    this.mirror.draw(renderer, scene, camera, this.on, this.up, [this.wetRoad], this.mirrorScale);
+    const { faces } = this;
+    if (faces.coordinateSystem !== renderer.coordinateSystem) { faces.coordinateSystem = renderer.coordinateSystem; faces.updateCoordinateSystem(); }
+    car.getWorldPosition(faces.position); faces.position.y += 0.9; faces.updateMatrixWorld(true);
+    car.visible = false; this.wetRoad.visible = false; this.plainRoad.visible = true;
+    const was = renderer.getRenderTarget();
+    for (let i = 0; i < 2; i++) {
+      this.face = (this.face + 1) % 6;
+      renderer.setRenderTarget(this.cube, this.face);
+      renderer.render(scene, faces.children[this.face] as THREE.PerspectiveCamera);
+    }
+    renderer.setRenderTarget(was);
+    car.visible = true; this.wetRoad.visible = true; this.plainRoad.visible = false;
+    this.pipeline(renderer, scene, camera).render();
+  }
+
+  private pipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.RenderPipeline {
+    if (this.post) return this.post;
+    const post = new THREE.RenderPipeline(renderer), picture: N = pass(scene, camera, { samples: 4 }).getTextureNode();
+    const halo: N = bloom(picture, 0.34, 0.75, 1.1);
+    post.outputNode = Fn(() => {
+      const c: N = picture.rgb.add(halo.rgb).toVar();
+      const from: N = screenUV.sub(0.5);
+      c.mulAssign(float(1).sub(dot(from, from).mul(0.55)));
+      const g: N = fract(sin(dot(screenUV.mul(vec2(917.3, 613.7)).add(fract(time.mul(7.13))), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
+      return vec4(c.add(g.mul(c.add(0.004)).mul(0.055)).max(0), 1); // a little sensor noise
+    })() as N;
+    this.post = post;
+    return post;
+  }
+}
+void Fn; void positionWorld; void cameraPosition; void HAZE;
