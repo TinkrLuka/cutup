@@ -242,6 +242,7 @@ export class CrashWorld {
     const body = this.bodies[i];
     if (body.isSleeping()) return;
     body.resetForces(false);
+    body.resetTorques(false);
     if (this.upright[i] < 0.3) return;
     const s = this.shapes[i];
     const q = i * 4, qx = this.q[q], qy = this.q[q + 1], qz = this.q[q + 2], qw = this.q[q + 3];
