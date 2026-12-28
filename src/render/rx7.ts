@@ -21,6 +21,16 @@ export async function loadRx7(): Promise<CarModel> {
   return assembleRx7(file.scene, mats);
 }
 
+/** The file stores numbers in small whole-number formats. WebGPU cannot read all of them, so use plain floats. */
+function unpack(g: THREE.BufferGeometry): void {
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+    if (a.array instanceof Float32Array && !a.normalized && !('isInterleavedBufferAttribute' in a)) continue;
+    const n = a.itemSize, out = new Float32Array(a.count * n);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) out[i * n + k] = a.getComponent(i, k);
+    g.setAttribute(name, new THREE.BufferAttribute(out, n));
+  }
+}
+
 /** Sort the loaded model into the pieces the game moves: body, turning wheels, damage parts. */
 export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Material>): CarModel {
   const root = new THREE.Group();
@@ -37,6 +47,7 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     if (o.name) named.set(o.name, o);
     if (!(o instanceof THREE.Mesh)) return;
     const name = (o.material as THREE.Material).name;
+    unpack(o.geometry);
     let lamp = false;
     for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.name.startsWith('light_tail')) lamp = true;
     const m = lamp && name === 'redlens' ? brakeLamp : mats[name];
