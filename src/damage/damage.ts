@@ -137,7 +137,8 @@ export class DamageModel {
     // A loose part is one mesh, or a whole named object with everything on it.
     root.traverse((o) => {
       const rule = LOOSE.find(([r]) => r.test(o.name));
-      if (!rule || GLASS.test(o.name) || (o.parent && o.parent !== root && LOOSE.some(([r]) => r === rule[0] && r.test(o.parent!.name)))) return;
+      if (!rule || GLASS.test(o.name)) return;
+      for (let p = o.parent; p && p !== root; p = p.parent) if (rule[0].test(p.name)) return; // only a piece of that part
       const box = new THREE.Box3();
       o.traverse((c) => { const s = skinOf.get(c as THREE.Mesh); if (s) box.union(s.box); });
       if (box.isEmpty() || skinOf.get(o as THREE.Mesh)?.glass) return;

@@ -157,7 +157,7 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
   };
   all.orange.outputNode = paintLook();
   // bent and torn-off panels show their inside
-  for (const name of ['orange', 'orangeshade', 'black', 'hoodblack', 'gloss', 'plastic', 'dark', 'frit']) all[name].side = two;
+  for (const name of ['orange', 'orangeshade', 'black', 'hoodblack', 'gloss', 'plastic', 'dark', 'frit']) { all[name].side = two; all[name].shadowSide = THREE.BackSide; }
   for (const [name, m] of Object.entries(all)) m.name = name;
   await Promise.all(waiting);
   return all;
