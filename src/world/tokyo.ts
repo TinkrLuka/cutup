@@ -132,7 +132,7 @@ export class Tokyo {
     this.keep(m.mesh(metal())); this.keep(l.mesh(glow()));
     const red: number[][] = this.city.lots.filter((b) => b.h > 62).map((b) => [b.x, b.h + 6, b.z]);
     for (const p of red) { at.push(...p); tint.push(1, 0.03, 0.02); }
-    const lampsN = at.length / 3 - red.length, big = Array.from({ length: at.length / 3 }, (_, i) => i < lampsN ? 5.5 : 9);
+    const lampsN = at.length / 3 - red.length, big: number[] = Array.from({ length: at.length / 3 }, (_, i) => i < lampsN ? 5.5 : 9);
     // all the small lights of a city at night: doorways, vending machines, car parks, signs around the corner
     const rnd = new Rng(8), some = [[1, 0.8, 0.55], [1, 0.8, 0.55], [0.8, 0.95, 1], [0.8, 0.95, 1], [0.35, 1, 0.75], [1, 0.45, 0.16], [0.4, 0.6, 1], [1, 0.2, 0.3]];
     for (const b of this.city.lots) for (let i = 0; i < (b.s > 0 ? 2 : 1); i++) {
