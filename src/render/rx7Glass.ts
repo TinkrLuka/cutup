@@ -152,7 +152,7 @@ class Clumps {
     m.name = 'glass_clump'; m.lightsNode = clean.lightsNode; m.side = THREE.DoubleSide;
     const at: N = attribute('position', 'vec3'), seedAt: N = attribute('aSeed', 'vec2');
     const c: N = texture(cells, seedAt.add(at.xy.mul(0.07)));
-    const round = float(0.47).add(mx_noise_float(vec3(at.xy.mul(5), seedAt.x.mul(40))).mul(0.2)).add(c.g.sub(0.5).mul(0.12)).sub(length(at.xy));
+    const round = float(0.47).add(mx_noise_float(vec3(at.xy.mul(2.6), seedAt.x.mul(40))).mul(0.3)).sub(0.05).add(c.g.sub(0.5).mul(0.07)).sub(length(at.xy));
     m.maskNode = round.greaterThan(0);
     const rim = float(1).sub(smoothstep(0, 0.05, round)), face = step(0.7, c.g);
     const cover = c.r.mul(0.35).add(c.b.mul(0.25)).add(face.mul(0.25)).add(rim.mul(0.5)).add(0.12).clamp(0, 0.95);
