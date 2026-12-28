@@ -1,7 +1,7 @@
 // Draws the two crack pictures the RX-7's glass uses, into public/rx7/tex. node tools/glass-maps.mjs
 //   glass_web.png    laminated glass and lamp covers: rays and rings around a hit, 2.4 m across
 //                    red = crack, green = how far the damage must reach before it shows, blue = piece number
-//   glass_cells.png  tempered glass: thousands of small cubes, stretched toward the hit, 1.4 m across
+//   glass_cells.png  tempered glass: thousands of small cubes, stretched toward the hit, 1 m across
 //                    red = crack, green and blue = two random numbers per cube
 import { chromium } from 'playwright-core';
 import { writeFileSync } from 'node:fs';
@@ -25,47 +25,47 @@ const maps = await page.evaluate((N) => {
     for (let i = 1; i < pts.length; i++) {
       g.beginPath(); g.moveTo(mid + pts[i - 1][0] * S, mid + pts[i - 1][1] * S); g.lineTo(mid + pts[i][0] * S, mid + pts[i][1] * S);
       const f = 1 - (i / pts.length) * 0.5;
-      g.lineWidth = Math.max(0.7, wide * f); g.strokeStyle = ink(bright * (0.35 + 0.65 * rnd()) * f); g.stroke();
+      g.lineWidth = Math.max(0.55, wide * f); g.strokeStyle = ink(bright * (0.35 + 0.65 * rnd()) * f); g.stroke();
     }
   };
-  // rays: angle as a function of radius, so rings can end exactly on them
-  const RAYS = 34, rays = [];
+  const px = N / 2048;
+  // rays: few, thin, nearly straight, at uneven angles. A third cross the whole windshield, most stop early.
+  const RAYS = 27, rays = [];
   for (let i = 0; i < RAYS; i++) {
-    const a0 = ((i + (rnd() - 0.5) * 0.8) / RAYS) * TAU, long = rnd() < 0.3 ? 0.9 + rnd() * 0.5 : 0.22 + rnd() * rnd() * 0.75;
-    const bend = (rnd() - 0.5) * 0.35, w = [rnd() * 6, rnd() * 6, 9 + rnd() * 14, 25 + rnd() * 30];
-    rays.push({ long, at: (r) => a0 + bend * r + 0.018 * Math.sin(w[0] + r * w[2]) + 0.008 * Math.sin(w[1] + r * w[3]) });
+    const a0 = ((i + (rnd() - 0.5) * 1.5) / RAYS) * TAU, long = rnd() < 0.36 ? 0.75 + rnd() * 0.7 : 0.12 + rnd() * rnd() * 0.6;
+    const bend = (rnd() - 0.5) * 0.3, w = [rnd() * 6, 4 + rnd() * 7], from = rnd() < 0.45 ? 0.004 : 0.03 + rnd() * 0.12;
+    rays.push({ long, from, a0, at: (r) => a0 + bend * r + 0.01 * Math.sin(w[0] + r * w[1]) });
   }
-  for (const ray of rays) {
+  rays.sort((p, q) => p.a0 - q.a0);
+  const line = (ray, from, to, off, wide, bright) => {
     const pts = [];
-    for (let r = 0.006; r < ray.long; r += 0.008 + r * 0.05 * (0.5 + rnd())) { const a = ray.at(r) + (rnd() - 0.5) * 0.012; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
-    crack(pts, 2.2, 1);
-    // forks
-    for (let k = 0; k < 4; k++) if (rnd() < 0.62) {
-      let r = 0.05 + rnd() * ray.long * 0.7, a = ray.at(r), h = a + (rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * 0.35), x = Math.cos(a) * r, y = Math.sin(a) * r; const p = [[x, y]];
-      for (let n = 0, e = 5 + rnd() * 16; n < e; n++) { const s = 0.008 + rnd() * 0.016; x += Math.cos(h) * s; y += Math.sin(h) * s; h += (rnd() - 0.5) * 0.24; p.push([x, y]); }
-      crack(p, 1.5, 0.8);
+    for (let r = from; r < to; r += 0.006 + r * 0.035 * (0.5 + rnd())) { const a = ray.at(r) + off / Math.max(0.02, r) + (rnd() - 0.5) * 0.004; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    crack(pts, wide, bright);
+  };
+  for (const ray of rays) {
+    line(ray, ray.from, ray.long, 0, 1.5 * px, 1);
+    if (rnd() < 0.3) line(ray, ray.from + 0.02 + rnd() * 0.1, ray.long * (0.4 + rnd() * 0.5), 0.0035 + rnd() * 0.004, 1 * px, 0.7); // the second sheet of glass cracks beside the first
+    if (rnd() < 0.5) { // a fork that runs off and dies
+      const r = Math.max(ray.from, ray.long * (0.2 + rnd() * 0.5)); let a = ray.at(r), h = a + (rnd() < 0.5 ? -1 : 1) * (0.2 + rnd() * 0.45), x = Math.cos(a) * r, y = Math.sin(a) * r; const p = [[x, y]], turn = (rnd() - 0.5) * 0.05;
+      for (let n = 0, e = 5 + rnd() * 26; n < e; n++) { const q = 0.007 + rnd() * 0.012; x += Math.cos(h) * q; y += Math.sin(h) * q; h += turn + (rnd() - 0.5) * 0.05; p.push([x, y]); }
+      crack(p, 1.2 * px, 0.8);
     }
   }
-  // rings: arcs from ray to ray, close together near the hit, broken and rare far out
-  for (let r = 0.014, n = 0; r < 0.95; r *= 1.115 + rnd() * 0.075, n++) {
-    for (let i = 0; i < RAYS; i++) {
-      const A = rays[i], B = rays[(i + 1) % RAYS];
-      if (rnd() > 1.02 - smooth(0.1, 0.9, r) * 0.92 || r > Math.max(A.long, B.long)) continue;
-      const r0 = r * (0.93 + rnd() * 0.14), r1 = r * (0.93 + rnd() * 0.14); let a = A.at(r0), b = B.at(r1); while (b < a - 1) b += TAU; while (b > a + 5) b -= TAU;
-      const pts = [], m = 4 + Math.ceil(r * 14), sag = r * (rnd() - 0.35) * 0.035;
-      for (let k = 0; k <= m; k++) { const t = k / m, q = r0 + (r1 - r0) * t + sag * Math.sin(t * Math.PI) + (rnd() - 0.5) * 0.0016, w = a + (b - a) * t; pts.push([Math.cos(w) * q, Math.sin(w) * q]); }
-      crack(pts, 1.7, 0.85);
-    }
+  // curved cracks between rays: they start on one, bow outward and stop at another. Crowded on one side, missing on the other.
+  const side = rnd() * TAU;
+  for (let k = 0; k < 330; k++) {
+    const r = 0.026 + Math.pow(rnd(), 2.1) * 0.6, i = (rnd() * RAYS) | 0, A = rays[i];
+    const lean = 0.5 + 0.5 * Math.cos(A.a0 - side);
+    if (rnd() > 0.12 + 0.88 * lean * lean + (r < 0.075 ? 0.6 : 0) || r > A.long) continue;
+    const span = 1 + ((rnd() * rnd() * 3.4) | 0), B = rays[(i + span) % RAYS];
+    let a = A.at(r), r1 = r * (0.82 + rnd() * 0.36), b = B.at(r1); while (b < a) b += TAU; if (b - a > 1.7) continue;
+    if (rnd() < 0.3) b = a + (b - a) * (0.3 + rnd() * 0.6); // some give up on the way
+    const pts = [], m = 5 + Math.ceil(r * (b - a) * 90), bow = r * (rnd() - 0.2) * 0.1;
+    for (let n = 0; n <= m; n++) { const t = n / m, q = r + (r1 - r) * t + bow * Math.sin(t * Math.PI) + (rnd() - 0.5) * 0.0012, w = a + (b - a) * t; pts.push([Math.cos(w) * q, Math.sin(w) * q]); }
+    crack(pts, 1.35 * px, 0.9);
   }
-  // long sweeping curves, in pairs, where the sheet folded
-  for (let k = 0; k < 9; k++) {
-    const r = 0.16 + rnd() * 0.42, a = rnd() * TAU, span = 0.7 + rnd() * 1.5, drift = (rnd() - 0.5) * 0.12;
-    for (let d = 0; d < 2 + (rnd() < 0.4); d++) { const pts = []; for (let t = 0; t <= 1; t += 0.03) { const q = r + drift * t + d * (0.006 + rnd() * 0.004) + 0.006 * Math.sin(t * 9 + k), w = a + span * t; pts.push([Math.cos(w) * q, Math.sin(w) * q]); } crack(pts, 1.5, 0.75); }
-  }
-  // crushed middle: short chips every way, packed at the hit
-  for (let k = 0; k < 2600; k++) { const r = 0.085 * Math.pow(rnd(), 0.8), a = rnd() * TAU, h = rnd() * TAU, l = 0.002 + rnd() * 0.008; const x = Math.cos(a) * r, y = Math.sin(a) * r; crack([[x, y], [x + Math.cos(h) * l, y + Math.sin(h) * l]], 1.6, (1 - r / 0.1) * 1.1); }
-  // glints: tiny flakes along the cracks
-  for (let k = 0; k < 2200; k++) { const ray = rays[(rnd() * RAYS) | 0], r = rnd() * rnd() * ray.long, a = ray.at(r) + (rnd() - 0.5) * 0.14; g.fillStyle = ink(0.5 + rnd() * 0.5); g.beginPath(); g.ellipse(mid + Math.cos(a) * r * S, mid + Math.sin(a) * r * S, 0.8 + rnd() * 1.7, 0.6 + rnd(), rnd() * 3, 0, TAU); g.fill(); }
+  // chips flaked off along the cracks, thick near the hit
+  for (let k = 0; k < 900; k++) { const ray = rays[(rnd() * RAYS) | 0], r = 0.02 + rnd() * rnd() * rnd() * ray.long, a = ray.at(r) + (rnd() - 0.5) * 0.02 / Math.max(0.05, r), z = (0.7 + rnd() * rnd() * 3.2) * px; g.fillStyle = ink(0.45 + rnd() * 0.55); g.save(); g.translate(mid + Math.cos(a) * r * S, mid + Math.sin(a) * r * S); g.rotate(rnd() * 6); g.beginPath(); g.moveTo(-z, -z * 0.5); g.lineTo(z, -z * 0.2); g.lineTo(z * 0.2, z * 0.7); g.fill(); g.restore(); }
   const img = g.getImageData(0, 0, N, N), d = img.data;
   // number the pieces between the cracks
   const label = new Uint8Array(N * N), stack = new Int32Array(N * N);
@@ -85,7 +85,7 @@ const maps = await page.evaluate((N) => {
 
   // ---- cells
   const e = canvas(), h = e.getContext('2d'), im = h.createImageData(N, N), o = im.data;
-  const CW = 1.4, M = 176, step = CW / M, sx = new Float32Array(M * M), sy = new Float32Array(M * M), ra = new Uint8Array(M * M), rb = new Uint8Array(M * M);
+  const CW = 1, M = 170, step = CW / M, sx = new Float32Array(M * M), sy = new Float32Array(M * M), ra = new Uint8Array(M * M), rb = new Uint8Array(M * M);
   for (let i = 0; i < M * M; i++) { sx[i] = ((i % M) + 0.06 + rnd() * 0.88) * step - CW / 2; sy[i] = (((i / M) | 0) + 0.06 + rnd() * 0.88) * step - CW / 2; ra[i] = rnd() * 256; rb[i] = rnd() * 256; }
   for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i++) {
     const px = ((x + 0.5) / N - 0.5) * CW, py = ((y + 0.5) / N - 0.5) * CW, r = Math.hypot(px, py) + 1e-6, ux = px / r, uy = py / r;
@@ -98,8 +98,8 @@ const maps = await page.evaluate((N) => {
       const ax = sx[q] - px, ay = sy[q] - py, al = (ax * ux + ay * uy) * long, ac = ax * uy - ay * ux, k = Math.sqrt(al * al + ac * ac);
       if (k < f1) { f2 = f1; f1 = k; id = q; } else if (k < f2) f2 = k;
     }
-    const gap = (f2 - f1) * 1000, fat = 0.35 + (ra[id] / 255) * 0.75;
-    o[i * 4] = 255 * (1 - smooth(fat * 0.5, fat + 0.9, gap)); o[i * 4 + 1] = ra[id]; o[i * 4 + 2] = rb[id]; o[i * 4 + 3] = 255;
+    const gap = (f2 - f1) * 1000, fat = 0.2 + (ra[id] / 255) * 0.5;
+    o[i * 4] = 255 * (1 - smooth(fat * 0.5, fat + 0.75, gap)); o[i * 4 + 1] = ra[id]; o[i * 4 + 2] = rb[id]; o[i * 4 + 3] = 255;
   }
   h.putImageData(im, 0, 0);
   return [c.toDataURL('image/png'), e.toDataURL('image/png')];
