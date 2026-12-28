@@ -53,7 +53,7 @@ const maps = await page.evaluate((N) => {
   }
   // curved cracks between rays: they start on one, bow outward and stop at another. Crowded on one side, missing on the other.
   const side = rnd() * TAU;
-  for (let k = 0; k < 330; k++) {
+  for (let k = 0; k < 520; k++) {
     const r = 0.026 + Math.pow(rnd(), 2.1) * 0.6, i = (rnd() * RAYS) | 0, A = rays[i];
     const lean = 0.5 + 0.5 * Math.cos(A.a0 - side);
     if (rnd() > 0.12 + 0.88 * lean * lean + (r < 0.075 ? 0.6 : 0) || r > A.long) continue;

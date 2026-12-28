@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cos, exp, float, length, max, mx_noise_float, normalView, positionViewDirection, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraProjectionMatrix, cos, exp, float, length, max, mix, mx_noise_float, normalView, positionView, positionViewDirection, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { BUDGET } from '../device.ts';
 import { K } from '../sim/knobs.ts';
 import { BEND, type DamageModel, type Pane, type PaneLook } from '../damage/damage.ts';
@@ -12,7 +12,7 @@ import { BEND, type DamageModel, type Pane, type PaneLook } from '../damage/dama
 // a few numbers per pane, so breaking glass costs no new geometry and nothing is compiled mid-crash.
 type Kind = 'laminated' | 'tempered' | 'cover';
 
-const WEB = 2.4, CELLS = 1.4; // width of the two crack pictures in metres, see tools/glass-maps.mjs
+const WEB = 2.4, CELLS = 1; // width of the two crack pictures in metres, see tools/glass-maps.mjs
 const DEEP = 0.12; // the edge picture stores distances up to this
 const GRID_W = 160, GRID_H = 80;
 const CUBES = BUDGET.cubes;
@@ -42,6 +42,18 @@ function flatten(skins: Pane['skins']): { u: THREE.Vector3; v: THREE.Vector3; n:
   return { u, v, n, o };
 }
 
+/** One crumb of tempered glass: a box with its corners knocked about. */
+function chunk(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(1, 1, 1), p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), h = (k: number): number => { const v = Math.sin((x * 3 + y * 5 + z * 7) * 12.9 + k * 78.2) * 43758.5; return (v - Math.floor(v) - 0.5) * 0.42; };
+    p.setXYZ(i, x + h(1), y + h(2) * 0.6, z + h(3));
+  }
+  const flat = g.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
+}
+
 /** Pool of glass cubes. They keep the car's speed, fall, bounce once and lie on the road. */
 export class Cubes {
   readonly mesh: THREE.InstancedMesh;
@@ -53,10 +65,10 @@ export class Cubes {
   private live = 0;
 
   constructor(env: THREE.Texture | null) {
-    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(0.2, 0.31, 0.27), roughness: 0.05, metalness: 0, ior: 2, transparent: true, opacity: 0.6 });
+    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(0.13, 0.25, 0.22), roughness: 0.09, metalness: 0, ior: 2.1, transparent: true, opacity: 0.42 });
     m.envMap = env;
     m.envMapIntensity = 0.8;
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), m, CUBES);
+    this.mesh = new THREE.InstancedMesh(chunk(), m, CUBES);
     (this.mesh.instanceMatrix.array as Float32Array).fill(0);
     this.mesh.frustumCulled = false;
   }
@@ -134,6 +146,10 @@ export class BrokenPane implements PaneLook {
   private readonly hits = [uniform(new THREE.Vector4()), uniform(new THREE.Vector4())];
   /** how far from each hit the pieces have fallen out, metres */
   private readonly fallen = uniform(new THREE.Vector2());
+  /** shock break: 1 when on, and the height of the top edge; which way is up on the flat pane */
+  private readonly slump = uniform(new THREE.Vector2());
+  private readonly up = uniform(new THREE.Vector2(0, 1));
+  private readonly top: number;
   private want = [0, 0];
   private reach = [0, 0];
   private used = 0;
@@ -141,6 +157,7 @@ export class BrokenPane implements PaneLook {
   private readonly spots: { skin: number; a: number; b: number; c: number; wa: number; wb: number; x: number; y: number; edge: number; gone: boolean }[] = [];
   private readonly at = new THREE.Vector3();
   private busy = false;
+  private wait = 0;
   readonly size: number;
 
   constructor(model: DamageModel, pane: Pane, kind: Kind, cubes: Cubes, carry: THREE.Vector3, web: THREE.Texture, cells: THREE.Texture) {
@@ -158,6 +175,9 @@ export class BrokenPane implements PaneLook {
       s.mesh.geometry.setAttribute('paneAt', new THREE.BufferAttribute(q, 2));
       return q;
     });
+    const rise = new THREE.Vector2(f.u.y, f.v.y).normalize();
+    this.up.value.copy(rise);
+    this.top = Math.max(...[lo.x, hi.x].flatMap((x) => [lo.y, hi.y].map((y) => x * rise.x + y * rise.y))) - 0.06;
     lo.subScalar(0.02); hi.addScalar(0.02);
     this.size = Math.hypot(hi.x - lo.x, hi.y - lo.y);
     const { map, near } = this.edges(flats, lo, hi);
@@ -232,57 +252,80 @@ export class BrokenPane implements PaneLook {
     const [A, B] = this.hits as N[];
     const fall: N = this.fallen;
     const view: N = positionViewDirection;
-    const white = vec3(0.74, 0.93, 0.85);
     let cover: N, tilt: N;
 
+    // colour of a crack face: some show the dark car, some the sky, and it changes as you move
+    const dark = vec3(0.035, 0.06, 0.055), teal = vec3(0.36, 0.62, 0.56), sky = vec3(0.86, 0.97, 0.95);
+    let shade: N;
     if (this.kind === 'tempered') {
       const pa = turned(A), pb = turned(B);
       const c: N = texture(cells, pa.div(CELLS).add(0.5));
       const rough: N = mx_noise_float(q.mul(8)), fine: N = mx_noise_float(q.mul(43).add(7));
-      const jag = rough.mul(0.07).add(fine.mul(0.011)).add(c.g.sub(0.5).mul(0.012));
-      const left = length(pa).add(jag).sub(fall.x).min(length(pb).add(jag).sub(fall.y)); // above zero: still in place
-      const crumbs = rough.mul(0.02).add(fine.mul(0.013)).add(c.g.sub(0.5).mul(0.012)).add(0.013).sub(edge); // above zero: stuck to the frame
+      const jag = rough.mul(0.07).add(fine.mul(0.012)).add(c.g.sub(0.5).mul(0.01));
+      // a direct blow opens a hole that grows; a pane broken by shock lets go along its top edge and slumps
+      const down: N = (this.slump as N).y.sub(q.dot((this.up as N).xy)).add(rough.mul(0.16)).add(mx_noise_float(q.mul(3.5)).mul(0.14));
+      const away = mix(length(pa), down, (this.slump as N).x);
+      const left = away.add(jag).sub(fall.x).min(length(pb).add(jag).sub(fall.y)); // above zero: still in place
+      const crumbs = rough.mul(0.019).add(fine.mul(0.012)).add(c.g.sub(0.5).mul(0.01)).add(0.012).sub(edge); // above zero: stuck to the frame
       const hold = max(left, crumbs);
       m.maskNode = hold.greaterThan(0);
-      const lip = float(1).sub(smoothstep(0.0, 0.007, hold)); // sawn-looking edge of the hole, light shines through the thickness
-      const near = exp(length(pa).div(0.16).pow(2).negate()).mul(0.14);
-      // every cube faces its own way: a few flash, and which ones changes as the view moves
-      const flash = smoothstep(0.8, 1.0, sin(c.g.mul(40).add(view.x.mul(23)).add(view.y.mul(31)).add(c.b.mul(17))));
-      const patch = rough.mul(0.35).add(0.85); // some areas catch more light than others
-      cover = c.r.mul(0.34).add(c.b.pow(4).mul(0.2)).mul(patch).add(flash.mul(0.42)).add(lip.mul(0.7)).add(near).add(0.03).clamp(0, 0.96);
-      tilt = vec3(c.g.sub(0.5), c.b.sub(0.5), 0).mul(0.75);
+      // the cut edge shows the thickness: a bright rim, then green where you look into the glass
+      const rim = float(1).sub(smoothstep(0.0006, 0.0026, hold)), into = float(1).sub(smoothstep(0.002, 0.01, hold));
+      const area = smoothstep(-0.35, 0.55, rough.add(mx_noise_float(q.mul(2.6).add(view.xy.mul(0.8))).mul(0.8))); // broad patches where the light sits right
+      const facing = sin(c.g.mul(57).add(view.x.mul(29)).add(view.y.mul(37)).add(c.b.mul(23))).mul(0.5).add(0.5);
+      const flash = smoothstep(0.93, 1.0, facing);
+      const lit = step(0.62, facing).mul(area);
+      const joint = c.r.mul(mix(float(0.35), float(1), area));
+      shade = mix(mix(dark, teal, c.b.mul(0.55).add(0.12)), sky, lit.mul(0.3).add(joint.mul(0.42)).add(flash).clamp(0, 1));
+      shade = mix(mix(shade, teal.mul(0.95), into.mul(0.55)), sky, rim.mul(0.85));
+      cover = joint.mul(0.34).add(c.b.mul(c.b).mul(0.24)).add(lit.mul(0.2)).add(flash.mul(0.7)).add(rim.mul(0.8)).add(into.mul(0.3)).add(0.1).clamp(0, 0.97);
+      tilt = vec3(c.g.sub(0.5), c.b.sub(0.5), 0).mul(0.8);
     } else {
       const zoom = this.kind === 'cover' ? 0.42 : 1;
-      const one = (h: N): { line: N; crush: N; show: N; piece: N; r: N } => {
+      const one = (h: N): { line: N; crush: N; cell: N; show: N; piece: N; r: N } => {
         const p = turned(h), t: N = texture(web, p.div(WEB * zoom).add(0.5)), r = length(p);
         // each piece decides for itself whether the cracks around it got that far
         const far = t.g.mul(1.1).add(r.div(1.7 * zoom).mul(0.9)).mul(0.5 * 1.7 * zoom).mul(t.b.mul(0.5).add(0.75));
-        const show = float(1).sub(smoothstep(h.w.mul(0.45), h.w.mul(1.1).add(1e-4), far)).mul(h.w.greaterThan(0.001).select(1, 0));
-        const crush = exp(r.div(h.w.mul(0.05).add(0.014 * zoom)).pow(2).negate()).mul(show);
-        return { line: t.r.pow(0.7).mul(show), crush, show, piece: t.b, r };
+        const show = float(1).sub(smoothstep(h.w.mul(0.6), h.w.mul(1.1).add(1e-4), far)).mul(h.w.greaterThan(0.001).select(1, 0));
+        const cell: N = texture(cells, p.div(CELLS * 0.62).add(0.5));
+        // the crushed patch: an uneven oval of tiny chips, green toward its rim
+        const wide = h.w.mul(0.075).add(0.012 * zoom);
+        const oval = length(p.mul(vec2(0.82, 1.15))).add(mx_noise_float(p.mul(38 / zoom)).mul(wide.mul(0.35))).add(cell.g.sub(0.5).mul(wide.mul(0.3)));
+        return { line: t.r.mul(show), crush: float(1).sub(smoothstep(wide.mul(0.72), wide.mul(1.05), oval)).mul(h.w.greaterThan(0.001).select(1, 0)), cell, show, piece: t.b, r };
       };
       const a = one(A), b = one(B);
-      const strong = A.w.max(B.w);
-      const haze = mx_noise_float(q.mul(9)).mul(0.5).add(0.6);
-      const milk = a.show.mul(exp(a.r.mul(-3.2))).max(b.show.mul(exp(b.r.mul(-3.2)))).mul(haze).mul(strong.mul(0.26));
-      const glint = smoothstep(0.55, 1.0, sin(a.piece.mul(90).add(view.x.mul(19)).add(view.y.mul(27)).add(b.piece.mul(60))));
-      const line = a.line.max(b.line);
-      const grit: N = texture(cells, q.mul(this.kind === 'cover' ? 3.1 : 1.7)); // the crushed middle is powder and splinters, not paint
-      const dull = float(0.62).add(glint.mul(0.38));
-      cover = line.mul(dull).add(a.crush.max(b.crush).mul(grit.r.mul(0.45).add(grit.b.mul(0.5)).add(0.2))).add(milk).add(glint.mul(milk).mul(0.5)).clamp(0, 0.95);
       const shown = a.show.max(b.show);
+      const line = a.line.max(b.line);
+      // light catches a crack only for part of its length; the rest is a thin dark or glassy line
+      const along: N = mx_noise_float(vec3(q.mul(17), view.x.mul(3).add(view.y.mul(4)))), tiny: N = mx_noise_float(q.mul(120));
+      const caught = smoothstep(0.02, 0.5, along.add(tiny.mul(0.35)));
+      const spark = smoothstep(0.42, 0.75, along.mul(0.7).add(tiny.mul(0.75))).mul(line);
+      const chip = a.crush.greaterThan(b.crush).select(a.cell, b.cell), crush = a.crush.max(b.crush);
+      const turn = sin(chip.g.mul(61).add(view.x.mul(27)).add(view.y.mul(33)).add(chip.b.mul(19))).mul(0.5).add(0.5);
+      const strong = A.w.max(B.w);
+      const milk = a.show.mul(exp(a.r.mul(-5))).max(b.show.mul(exp(b.r.mul(-5)))).mul(mx_noise_float(q.mul(9)).mul(0.5).add(0.6)).mul(strong.mul(0.16));
+      const powder = crush.mul(chip.r.mul(0.35).add(turn.mul(0.45)).add(0.3));
+      cover = line.mul(mix(float(0.42), float(0.95), caught)).add(spark.mul(0.5)).add(milk).max(powder).clamp(0, 0.96);
+      const crushed = mix(mix(teal, sky, turn.mul(turn)), dark, step(0.86, chip.b).mul(0.7));
+      shade = mix(mix(dark.mul(1.6), sky, caught.mul(0.75).add(spark)), crushed, crush.mul(0.9)).max(teal.mul(milk.div(cover.add(0.02))).mul(0.8));
       const id = a.piece.add(b.piece.mul(b.show)).fract();
-      tilt = vec3(id.sub(0.5), id.mul(7.3).fract().sub(0.5), 0).mul(shown).mul(0.13);
+      tilt = vec3(id.sub(0.5), id.mul(7.3).fract().sub(0.5), 0).mul(shown).mul(0.1).add(vec3(chip.g.sub(0.5), chip.b.sub(0.5), 0).mul(crush).mul(0.9));
       if (this.kind === 'cover') {
         const hold = a.r.add(a.piece.sub(0.5).mul(0.09)).add(mx_noise_float(q.mul(26)).mul(0.03)).sub(fall.x).max(float(0.004).sub(edge));
         m.maskNode = hold.greaterThan(0);
-        cover = cover.add(float(1).sub(smoothstep(0, 0.004, hold)).mul(0.45)).clamp(0, 0.95);
+        const rim = float(1).sub(smoothstep(0, 0.0025, hold));
+        cover = cover.add(rim.mul(0.6)).clamp(0, 0.95); shade = mix(shade, sky, rim);
+      } else {
+        // Bent metal and the dashboard may end up a little in front of a pushed-in windshield. Same picture, drawn
+        // as if a few centimetres closer to the eye, so nothing shows through that should be behind it.
+        const p: N = positionView;
+        m.vertexNode = (cameraProjectionMatrix as N).mul(vec4(p.mul(float(1).sub(float(0.045).div(length(p)))), 1));
       }
     }
-    m.colorNode = white.mul(cover).mul(0.8) as N;
+    m.colorNode = shade.mul(cover) as N;
     m.opacityNode = cover.add(cover.oneMinus().mul(tint)) as N;
     m.normalNode = (normalView as N).add(tilt).normalize();
-    m.roughnessNode = float(Math.max(0.02, clean.roughness)).add(cover.mul(0.35)) as N;
+    m.roughnessNode = float(Math.max(0.02, clean.roughness)).add(cover.mul(0.22)) as N;
     return m;
   }
 
@@ -304,13 +347,16 @@ export class BrokenPane implements PaneLook {
     // the first blow starts one web, a later one somewhere else starts the second
     const first = this.hits[0].value, second = this.hits[1].value;
     let n = 0;
+    const fresh = this.used === 0;
     if (this.used === 0) { this.used = 1; first.set(best.x, best.y, Math.random() * 6.28, 0); }
     else if (Math.hypot(best.x - first.x, best.y - first.y) > (kind === 'cover' ? 0.09 : 0.22)) {
       n = 1;
       if (this.used === 1) { this.used = 2; second.set(best.x, best.y, Math.random() * 6.28, 0); }
     }
     if (kind === 'tempered') {
-      this.want[n] = Math.max(this.want[n], over > 7 ? 3 : (loose ? 0.26 : 0.05) + over * 0.045);
+      this.want[n] = Math.max(this.want[n], over > 7 ? 3 : 0.05 + over * 0.045);
+      if (this.slump.value.y === 0) this.slump.value.set(loose ? 1 : 0, this.top);
+      if (fresh && loose) this.wait = 0.12 + Math.random() * 0.45; // it stands there crazed for a moment, then goes
     } else {
       const wide = kind === 'cover' ? 0.42 : 1;
       this.reach[n] = Math.min(1.75, Math.max(this.reach[n], 0.13 + over * 0.085));
@@ -343,7 +389,7 @@ export class BrokenPane implements PaneLook {
 
   repair(): void {
     for (const h of this.hits) h.value.set(0, 0, 0, 0);
-    this.fallen.value.set(0, 0);
+    this.fallen.value.set(0, 0); this.slump.value.set(0, 0); this.wait = 0;
     this.want[0] = this.want[1] = this.reach[0] = this.reach[1] = this.used = 0;
     for (const s of this.spots) s.gone = false;
     this.busy = false;
@@ -352,16 +398,18 @@ export class BrokenPane implements PaneLook {
   /** The hole opens outward from the blow and the cubes leave as it passes them. */
   update(dt: number): void {
     if (!this.busy) return;
+    if (this.wait > 0) { this.wait -= dt; return; }
+    const drop = this.slump.value.x > 0, up = this.up.value;
     const f = this.fallen.value, w = this.want, h0 = this.hits[0].value, h1 = this.hits[1].value;
     // what still hangs there shakes loose bit by bit until only the corners are left
     if (this.kind === 'tempered') for (let n = 0; n < this.used; n++) if (w[n] > 0 && w[n] < 0.55) w[n] += dt * K.glassCrumble;
-    f.x = Math.min(w[0], f.x + dt * 3.2); f.y = Math.min(w[1], f.y + dt * 3.2);
+    f.x = Math.min(w[0], f.x + dt * (drop ? 0.5 + f.x * 5 : 3.2)); f.y = Math.min(w[1], f.y + dt * 3.2);
     this.busy = f.x < w[0] || f.y < w[1] || (this.kind === 'tempered' && ((w[0] > 0 && w[0] < 0.55) || (w[1] > 0 && w[1] < 0.55)));
     if (f.x <= 0 && f.y <= 0) return;
     const cover = this.kind === 'cover', rim = cover ? 0.004 : 0.02, c = this.carry, n = this.f.n;
     for (const s of this.spots) {
       if (s.gone || s.edge < rim) continue;
-      if (Math.hypot(s.x - h0.x, s.y - h0.y) > f.x && (this.used < 2 || Math.hypot(s.x - h1.x, s.y - h1.y) > f.y)) continue;
+      if ((drop ? this.top - s.x * up.x - s.y * up.y : Math.hypot(s.x - h0.x, s.y - h0.y)) > f.x && (this.used < 2 || Math.hypot(s.x - h1.x, s.y - h1.y) > f.y)) continue;
       s.gone = true;
       if (Math.random() > K.glassCubes) continue;
       const g = this.glass[s.skin], p = g.mesh.geometry.getAttribute('position').array, wc = 1 - s.wa - s.wb;
