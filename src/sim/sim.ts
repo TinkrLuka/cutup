@@ -51,6 +51,9 @@ export class Sim {
       car.wantsCrash = false;
       this.shape.mass = car.tune.mass;
       crash.activate(0, this.shape, car.pose.x, car.pose.z, car.pose.yaw, car.vx, car.vz, car.yawRate);
+      const k = traffic.playerKick;
+      traffic.playerKick = 0;
+      if (k > 0.2) crash.kick(0, k * 1.2, car.hitSide * k * 1.6, -k * 0.9);
     }
     crash.step(road, car.pose.s);
     traffic.spread(road);

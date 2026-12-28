@@ -2,7 +2,7 @@
 
 export const PARAMS = ['rpm', 'load', 'speed', 'squeal', 'scrape', 'voice', 'volume'] as const;
 export type ParamName = (typeof PARAMS)[number];
-export type SoundEvent = { type: 'pop' | 'whoosh' | 'hit' | 'horn'; amount: number; pan: number; tone: number; length: number };
+export type SoundEvent = { type: 'pop' | 'whoosh' | 'hit' | 'horn' | 'glass'; amount: number; pan: number; tone: number; length: number };
 
 const TAU = Math.PI * 2;
 
@@ -29,6 +29,8 @@ export class Synth {
   private whoosh = 0; private whooshLen = 1; private whooshAmt = 0; private whooshPan = 0;
   private horns = Array.from({ length: 3 }, () => ({ left: 0, total: 1, amount: 0, pan: 0, tone: 400, p1: 0, p2: 0 }));
   private hornNext = 0;
+  private glass = 0; private ting = 0; private tingP = 0; private tingHz = 5000; private shard = new Filter();
+  private crunch = 0; private crunchHold = 0; private bend = new Filter();
   private hit = 0; private hitPhase = 0;
   private seed = 1234567; private dc = 0; private dcIn = 0;
   private uneven8 = [1, 0.86, 1.06, 0.9, 1.1, 0.84, 0.97, 1.04];
@@ -42,7 +44,8 @@ export class Synth {
       const h = this.horns[this.hornNext];
       this.hornNext = (this.hornNext + 1) % this.horns.length;
       h.total = h.left = e.length; h.amount = e.amount; h.pan = e.pan; h.tone = e.tone;
-    } else if (e.type === 'hit') { this.hit = Math.max(this.hit, e.amount); this.hitPhase = 0; }
+    } else if (e.type === 'glass') this.glass = Math.max(this.glass, e.amount);
+    else if (e.type === 'hit') { this.crunch = Math.max(this.crunch, e.amount * e.amount); this.hit = Math.max(this.hit, e.amount); this.hitPhase = 0; }
     else if (e.amount > this.whooshAmt * (this.whoosh > 0 ? this.whoosh / this.whooshLen : 0)) {
       this.whooshLen = this.whoosh = 0.34;
       this.whooshAmt = e.amount;
@@ -162,6 +165,23 @@ export class Synth {
         this.hit *= Math.exp(-1 / (sr * 0.09));
       }
 
+      if (this.crunch > 0.003) {
+        // folding metal: noise that jumps between levels, through a low ringing filter
+        if (white2 > 0.994 - 0.02 * this.crunch) this.crunchHold = 0.3 + 0.7 * Math.abs(white);
+        this.crunchHold *= Math.exp(-1 / (sr * 0.02));
+        this.bend.run(white * this.crunchHold, fc(620 + 500 * this.crunch), 0.35);
+        extra += Math.tanh(this.bend.band * 2.2) * this.crunch * 0.8;
+        this.crunch *= Math.exp(-1 / (sr * 0.17));
+      }
+      if (this.glass > 0.003) {
+        // a burst, then small pieces landing
+        if (this.noise() > 0.9975) { this.ting = 0.4 + 0.6 * Math.abs(white); this.tingHz = 3200 + 4200 * Math.abs(white2); }
+        this.ting *= Math.exp(-1 / (sr * 0.012));
+        this.tingP = (this.tingP + this.tingHz / sr) % 1;
+        this.shard.run(white, fc(5200), 0.6);
+        extra += (this.shard.band * this.glass * 0.5 + Math.sin(TAU * this.tingP) * this.ting * 0.3) * Math.min(1, this.glass * 1.5);
+        this.glass *= Math.exp(-1 / (sr * 0.2));
+      }
       const mono = eng + extra + rumble + tires;
       const vol = this.volume * this.volume * 1.5;
       this.dc = mono - this.dcIn + 0.9985 * this.dc;

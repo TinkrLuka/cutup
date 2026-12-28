@@ -88,6 +88,8 @@ export class Traffic {
   private seenLead = new Float64Array(MAX_TRAFFIC);
   private seenSlow = new Float64Array(MAX_TRAFFIC);
   private playerS = 0;
+  /** how hard the player's own car should be thrown, read once by Sim */
+  playerKick = 0;
   readonly crash: CrashWorld;
   private shape: Shape = { halfWid: 0, halfLen: 0, height: 0, mass: 0, truck: false };
   private pos: RoadPos = { s: 0, d: 0 };
@@ -389,7 +391,7 @@ export class Traffic {
     if (this.riled[i] > 0) cruise = Math.max(cruise, Math.min(50, car.u + 1.5));
     const toWreck = this.wreckS - this.s[i];
     if (toWreck > -8 && toWreck < 80) cruise *= 0.8; // everyone slows down to look
-    let accel = style.accel * (1 - (v / cruise) ** 4);
+    let accel = style.accel * (1 - (v / Math.max(cruise, 1)) ** 4);
 
     if ((this.tick + i) % 4 === 0) this.look(i, car);
     const gap = this.seenGap[i], lead = this.seenLead[i];
@@ -398,7 +400,7 @@ export class Traffic {
     if (gap < 1e8) {
       const want = 3 + Math.max(0, v * style.gap * this.squeeze + (v * (v - lead)) / (2 * Math.sqrt(1.6 * 3.2)));
       const q = want / Math.max(gap, 0.6);
-      accel = Math.min(accel, 1.6 * (1 - (v / cruise) ** 4 - q * q));
+      accel = Math.min(accel, 1.6 * (1 - (v / Math.max(cruise, 1)) ** 4 - q * q));
     }
     if (this.scare[i] > 0) accel = Math.min(accel, -4.5);
     // brake lights come on first, real slowing follows, so there is always a warning
@@ -532,6 +534,10 @@ export class Traffic {
       car.wantsCrash = true;
       this.wake(i, road);
       this.crashes++;
+      const big = Math.min(1, (into - HARD) / 28);
+      const off = Math.max(-1, Math.min(1, (h.px - tx) * Math.cos(tyaw) + (h.pz - tz) * Math.sin(tyaw))); // hit left or right of its middle
+      if (big > 0.12) crash.kick(slot, big * 2.4, -off * big * 4, -big * 1.2);
+      this.playerKick = big;
       car.registerHit(into, side);
       return;
     }

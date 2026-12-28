@@ -126,7 +126,7 @@ export const DEFAULT_TUNE: Record<PresetId, Tune> = {
 };
 
 export const DEFAULT_CAMERA: CameraTune = {
-  distance: 5.3, height: 1.75, fov: 58, speedFov: 24, motion: 1, swing: 0.55, shake: 0.5, volume: 0.7,
+  distance: 5.5, height: 2.45, fov: 58, speedFov: 24, motion: 1, swing: 0.55, shake: 0.5, volume: 0.7,
 };
 
 export interface SliderDef<T> {

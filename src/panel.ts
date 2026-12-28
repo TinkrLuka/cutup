@@ -32,8 +32,9 @@ export class Panel {
       heading(d.group);
       this.row(d.label, d.min, d.max, d.step, () => this.settings.camera[d.key], (v) => { this.settings.camera[d.key] = v; });
     }
-    heading('Traffic');
+    heading('Traffic and crashes');
     this.row('Density', 0.1, 1, 0.05, () => this.settings.density, (v) => { this.settings.density = v; });
+    this.row('Crash damage', 0, 2, 0.05, () => this.settings.damage, (v) => { this.settings.damage = v; });
 
     const buttons = document.createElement('div');
     buttons.className = 'row';

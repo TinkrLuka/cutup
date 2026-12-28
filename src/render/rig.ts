@@ -37,6 +37,8 @@ export class Rig {
   private kick = new Spring(3.4, 0.4);
   private time = 0;
   private fresh = true;
+  private path = 0;
+  private high = 0;
 
   snap(): void { this.fresh = true; }
 
@@ -52,15 +54,19 @@ export class Rig {
     this.nudgeR.v += side * amount * 0.6;
   }
 
-  update(cam: THREE.PerspectiveCamera, pose: Pose, car: Car, tune: CameraTune, x: number, z: number, dt: number): void {
+  update(cam: THREE.PerspectiveCamera, pose: Pose, car: Car, tune: CameraTune, x: number, z: number, dt: number, crashed = false, lift = 0): void {
     this.time += dt;
     const speed = car.speed;
     const fast = smooth(speed, 8, 92);
     const travel = car.u > 3 ? car.beta * smooth(speed, 4, 12) : 0;
     // Look between where the car points and where it is going.
-    const wantYaw = pose.yaw + clamp(travel, -1.2, 1.2) * tune.swing;
+    // In a crash the car may be spinning: keep watching along its path instead.
+    if (crashed && speed > 3) this.path = Math.atan2(car.vx, -car.vz);
+    else if (!crashed) this.path = pose.yaw;
+    const wantYaw = crashed ? this.path : pose.yaw + clamp(travel, -1.2, 1.2) * tune.swing;
+    this.high += ((crashed ? 0.9 + Math.max(0, lift) * 0.6 : 0) - this.high) * (1 - Math.exp(-3 * dt));
     if (this.fresh) { this.yaw = wantYaw; this.push.x = this.push.v = this.lean.x = 0; }
-    this.yaw += wrap(wantYaw - this.yaw) * (1 - Math.exp(-(6.5 + 5 * fast) * dt));
+    this.yaw += wrap(wantYaw - this.yaw) * (1 - Math.exp(-(crashed ? 2.2 : 6.5 + 5 * fast) * dt));
 
     const accel = clamp(car.ax, -14, 11);
     const push = this.push.step(accel * 0.062 * tune.motion, dt);
@@ -79,7 +85,7 @@ export class Rig {
     const sx = buzz * 0.0011 * (Math.sin(t * 41) + 0.6 * Math.sin(t * 67.3 + 1));
     const sy = buzz * 0.0013 * (Math.sin(t * 47.7 + 2) + 0.6 * Math.sin(t * 73.1));
 
-    const hood = this.mode === 'hood';
+    const hood = this.mode === 'hood' && !crashed;
     const yaw = hood ? pose.yaw + pose.steer * 0.06 : this.yaw;
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     if (hood) {
@@ -88,11 +94,11 @@ export class Rig {
       cam.position.set(x + sn * f + cs * side, 1.13 + pose.heave + pose.pitch * 0.42 + kick * 0.12, z - cs * f + sn * side);
       cam.rotation.set(-0.035 + pose.pitch * 0.55 + sy, -yaw + sx, pose.roll * 0.45 + nr * 0.6, 'YXZ');
     } else {
-      const dist = tune.distance + push + fast * 0.35;
-      const height = tune.height - push * 0.13 + kick * 0.35;
+      const dist = tune.distance + push + fast * 0.35 + this.high * 1.6;
+      const height = tune.height + this.high * 0.8 - push * 0.13 + kick * 0.35;
       const side = nx - lean * 0.012;
       cam.position.set(x - sn * dist + cs * side, height, z + cs * dist + sn * side);
-      const down = Math.atan2(tune.height - 1.02, tune.distance + 3.2);
+      const down = Math.atan2(tune.height - 1.0, tune.distance + 2.5);
       cam.rotation.set(-down + push * 0.02 + sy, -yaw + sx, -lean * 0.0016 + nr, 'YXZ');
     }
     if (Math.abs(cam.fov - this.fov) > 0.002) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
