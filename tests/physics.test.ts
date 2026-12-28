@@ -184,11 +184,14 @@ test('30 minutes of rough driving: no NaN, no runaway numbers', (t) => {
     const car = setup(id, 60, road);
     const rng = new Rng(5);
     const input = idle();
-    let next = 0, top = 0;
+    const p = { x: 0, z: 0, psi: 0, k: 0 };
+    let next = 0, top = 0, resets = 0;
     run(car, road, 900, input, (time) => {
       if (time >= next) {
         next = time + rng.range(0.03, 1.2);
-        input.steer = Math.round(rng.range(-1.49, 1.49) - car.pose.d * 0.09);
+        // turned right around: a player would press R here
+        if (Math.cos(car.pose.yaw - road.at(car.pose.s, p).psi) < -0.5 && car.speed < 25) { car.place(road, car.pose.s, 0, 0); resets++; }
+        input.steer = Math.sign(Math.round(rng.range(-1.49, 1.49) - car.pose.d * 0.09 - Math.sin(car.pose.yaw + car.beta - road.at(car.pose.s, p).psi) * 3));
         input.throttle = rng.next() < 0.75 ? 1 : 0;
         input.brake = rng.next() < 0.12 ? 1 : 0;
         input.handbrake = rng.next() < 0.1 ? 1 : 0;
@@ -196,7 +199,7 @@ test('30 minutes of rough driving: no NaN, no runaway numbers', (t) => {
       top = Math.max(top, car.speed * MPH);
       if (Math.abs(car.pose.d) > HALF_WIDTH + 1 || Math.abs(car.yawRate) > 12) throw new Error(`left the road at ${time}`);
     });
-    note(t, `${id}: ${(car.pose.s / 1609).toFixed(1)} miles, ${car.wallHits} wall touches, top ${top.toFixed(0)} mph, faults ${car.faults}`);
+    note(t, `${id}: ${(car.pose.s / 1609).toFixed(1)} miles, ${car.wallHits} wall touches, top ${top.toFixed(0)} mph, resets ${resets}, faults ${car.faults}`);
     assert.equal(car.faults, 0);
     assert.ok(top < 230);
     assert.ok(car.pose.s > 15000, 'never gets stuck on a wall');

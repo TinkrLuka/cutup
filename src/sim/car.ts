@@ -96,6 +96,7 @@ export class Car {
   private gearHold = 0;
   private stopped = 0;
   private limitCut = 0;
+  private pressed = 0; // time since the wall was touched
   private torquePeak = 1;
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private pos: RoadPos = { s: 0, d: 0 };
@@ -153,7 +154,7 @@ export class Car {
     this.u = this.speed = speed;
     this.sx = this.sxv = this.sy = this.syv = this.sh = this.shv = 0;
     this.steerInput = this.throttle = this.brake = 0;
-    this.dazed = this.scrape = this.hit = this.shifting = this.stopped = 0;
+    this.pressed = this.dazed = this.scrape = this.hit = this.shifting = this.stopped = 0;
     this.wheelSlip.fill(0);
     this.wheelW.fill(speed / this.spec.wheelRadius);
     this.gear = this.gearFor(speed);
@@ -379,7 +380,18 @@ export class Car {
       this.wheelZ[i] = pose.z - Math.cos(pose.yaw) * ox + Math.sin(pose.yaw) * oy;
     }
 
-    if (road) this.barriers(road, inertia);
+    if (road) {
+      // Nose against the wall at low speed: throttle swings the car back down the road.
+      if (this.pressed > 0) {
+        this.pressed -= dt;
+        if (this.speed < 14 && this.dazed <= 0 && this.throttle > 0.2 && this.gear > 0) {
+          road.at(pose.s, this.pt);
+          const turnTo = clamp(wrap(this.pt.psi - pose.yaw) * 3, -2, 2);
+          this.yawRate += (turnTo - this.yawRate) * Math.min(1, 14 * dt);
+        }
+      }
+      this.barriers(road, inertia);
+    }
     this.refresh();
     this.suspension(dt);
 
@@ -561,6 +573,7 @@ export class Car {
     this.vz *= rub;
     const off = wrap(this.pt.psi - pose.yaw);
     if (this.dazed <= 0) this.yawRate += clamp(off * 4 - this.yawRate * 2.5, -5, 5) * STEP * 2.5;
+    this.pressed = 0.2;
     if (into <= 0) return;
     const arm = rx * nz - rz * nx;
     const e = into > 3 ? 0.22 : 0.05;
