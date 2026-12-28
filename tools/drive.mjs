@@ -146,7 +146,7 @@ if (mode === 'alive') {
   });
   await setSpeed(95); await autopilot(true, 105); await wait(4000); await shot('13-alive'); await wait(9000); await shot('14-alive');
   await shot('15-dense'); await key.press('KeyH'); await wait(400); await shot('16-keys-hidden');
-  console.log(await page.evaluate(() => { const n = window.seen; const k = [0, 0, 0, 0, 0]; const t = window.cutup.traffic; for (let i = 0; i < c.traffic.live.length; i++) if (t.live[i]) k[t.kind[i]]++; return `horns ${n.horns}, blinked ${n.blinks.size}, braked ${n.brakes.size}, commuter/truck/speeder/nervous/distracted ${k.join('/')}`; }));
+  console.log(await page.evaluate(() => { const n = window.seen; const k = [0, 0, 0, 0, 0]; const t = window.cutup.traffic; for (let i = 0; i < t.live.length; i++) if (t.live[i]) k[t.kind[i]]++; return `horns ${n.horns}, blinked ${n.blinks.size}, braked ${n.brakes.size}, commuter/truck/speeder/nervous/distracted ${k.join('/')}`; }));
 }
 if (mode === 'crash') {
   // Staged crashes, photographed just after the hit and once everything has stopped.
