@@ -39,6 +39,8 @@ export class Tokyo {
   private post: THREE.RenderPipeline | null = null;
   private halos!: THREE.Sprite;
   mirrorScale = 0.55;
+  /** left out of the picture in the wet road */
+  readonly mirrorLess: THREE.Object3D[] = [];
   /** share of a frame the shutter is open; 0 switches the speed blur off */
   readonly shutter = uniform(0.5);
   private before = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());
@@ -73,7 +75,7 @@ export class Tokyo {
   private roads(): void {
     const { route } = this, s = new Shape(route), end = route.length;
     s.sweep(0, end, 1.5, (at) => { const w = route.edge(at); return [[-w, 0], [-w / 3, 0], [w / 3, 0], [w, 0]]; });
-    this.wetRoad = this.keep(s.mesh(asphalt(this.mirror)), -3);
+    this.wetRoad = this.keep(s.mesh(asphalt(this.mirror)), -3); this.mirrorLess.push(this.wetRoad);
     const plain = new THREE.MeshBasicNodeMaterial();
     plain.colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.plainRoad = this.keep(new THREE.Mesh(this.wetRoad.geometry, plain));
@@ -250,7 +252,7 @@ export class Tokyo {
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
-    this.mirror.draw(renderer, scene, camera, this.on, this.up, [this.wetRoad], this.mirrorScale);
+    this.mirror.draw(renderer, scene, camera, this.on, this.up, this.mirrorLess, this.mirrorScale);
     const { faces } = this;
     if (faces.coordinateSystem !== renderer.coordinateSystem) { faces.coordinateSystem = renderer.coordinateSystem; faces.updateCoordinateSystem(); }
     hide[0].getWorldPosition(faces.position); faces.position.y += 0.9; faces.updateMatrixWorld(true);

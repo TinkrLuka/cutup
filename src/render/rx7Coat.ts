@@ -1,6 +1,6 @@
 import { PHONE } from '../device.ts';
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, int, min, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, int, min, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, renderGroup, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { HALF_WIDTH, LANE_WIDTH } from '../sim/road.ts';
 
 // The clear coat of the RX-7. A still picture of a sky cannot show that the car moves, so each glossy pixel
@@ -13,23 +13,23 @@ type N = any;
 
 /** Where the car is on the road, set every frame. */
 export const street = {
-  car: uniform(new THREE.Vector2()),
+  car: uniform(new THREE.Vector2()).setGroup(renderGroup),
   /** which way the road runs here */
-  ahead: uniform(new THREE.Vector2(0, -1)),
+  ahead: uniform(new THREE.Vector2(0, -1)).setGroup(renderGroup),
   /** metres from the middle of the road, metres along it */
-  at: uniform(new THREE.Vector2()),
-  sky: uniform(1),
+  at: uniform(new THREE.Vector2()).setGroup(renderGroup),
+  sky: uniform(1).setGroup(renderGroup),
   /** height of the road under the car */
-  floor: uniform(0),
+  floor: uniform(0).setGroup(renderGroup),
   /** tail lamps, right one, in the car's own metres; w = strength */
-  tail: uniform(new THREE.Vector4(0.6, 0.8, 2.1, 0)),
-  sun: uniform(new THREE.Vector3(0.45, 0.82, 0.34).normalize()),
+  tail: uniform(new THREE.Vector4(0.6, 0.8, 2.1, 0)).setGroup(renderGroup),
+  sun: uniform(new THREE.Vector3(0.45, 0.82, 0.34).normalize()).setGroup(renderGroup),
 };
 /** On the night map the paint mirrors a small live picture of everything around the car instead. */
 export const live: { cube: THREE.CubeTexture | null } = { cube: null };
 /** where the car was when each side of that picture was drawn, and the street around it: half width, lamp height */
-export const caught = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector3())) as N;
-export const streetSize = uniform(new THREE.Vector2(6.2, 9.2)) as N;
+export const caught = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector3())).setGroup(renderGroup) as N;
+export const streetSize = uniform(new THREE.Vector2(6.2, 9.2)).setGroup(renderGroup) as N;
 
 /** Light coming back along ray `r` from the picture around the car. The picture is a few frames old, so the ray is
  *  followed to the wall, road or lamp row it hits, and that spot is looked up: lights slide past instead of turning with the car. */

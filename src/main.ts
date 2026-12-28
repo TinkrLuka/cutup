@@ -469,6 +469,8 @@ async function boot(): Promise<void> {
 
   // ---- warm up: build every road piece and draw every kind of object once, before driving
   applyTune();
+  // what you can make out of your own car in a wet road: body, tires, rims, lamps. Seats, dials and badges stay out of that picture
+  if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !/^(orange|black|hoodblack|gloss|plastic|underside|rubber|tire|chrome|steel|steelp|red|tail|lamp|plate_rear|glass_rear)/.test(m.name)) tokyo.mirrorLess.push(o); });
   const show = (): void => { if (tokyo) for (let i = 0; i < 6; i++) tokyo.render(renderer, scene, camera, notInPaint); else renderer.render(scene, camera); };
   roadMesh?.update(car.pose.s, ox, oz, 99);
   if (route) {
