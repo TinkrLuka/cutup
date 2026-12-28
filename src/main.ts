@@ -18,6 +18,7 @@ import { setCrackedGlass } from './damage/damage.ts';
 import { Effects, crackedGlassMaterial } from './render/effects.ts';
 import { STEP, type Pose } from './sim/car.ts';
 import { K, K_START } from './sim/knobs.ts';
+import { street } from './render/rx7Coat.ts';
 import { SPECS, type PresetId } from './sim/params.ts';
 import { Road } from './sim/road.ts';
 import { Sim } from './sim/sim.ts';
@@ -290,6 +291,7 @@ async function boot(): Promise<void> {
     }
   };
 
+  const here = { x: 0, z: 0, psi: 0, k: 0 };
   const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
   let simDt = 1 / 60;
   const draw = (dt: number): void => {
@@ -337,6 +339,8 @@ async function boot(): Promise<void> {
     }
     model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? model.brakeGlow[1] : model.brakeGlow[0];
 
+    road.at(view.s, here);
+    street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
     camera.updateMatrixWorld();
     effects.update(simDt, camera);

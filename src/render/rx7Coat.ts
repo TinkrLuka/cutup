@@ -17,7 +17,7 @@ export const street = {
   sky: uniform(1),
   sun: uniform(new THREE.Vector3(0.45, 0.82, 0.34).normalize()),
 };
-const POSTS = 30, WALL = 0.9;
+const POSTS = 24, WALL = 0.86;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;

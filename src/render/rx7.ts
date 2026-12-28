@@ -4,6 +4,7 @@ import { PHONE } from '../device.ts';
 import { DamageModel } from '../damage/damage.ts';
 import type { CarModel } from './carMesh.ts';
 import { texture, uv } from 'three/tsl';
+import { street } from './rx7Coat.ts';
 import { rx7Glass } from './rx7Glass.ts';
 import { wheelBlur, type WheelLook } from './rx7Wheels.ts';
 import { SKY, rx7Materials } from './rx7Materials.ts';
@@ -38,7 +39,7 @@ export async function loadRx7(sun: THREE.Light, progress: (part: number) => void
   contact.renderOrder = -1;
   model.root.add(contact);
   model.contact = contact;
-  model.sky = (k) => { model.root.traverse((o) => { if (o instanceof THREE.Mesh && 'envMapIntensity' in o.material) o.material.envMapIntensity = SKY * k; }); };
+  model.sky = (k) => { model.root.traverse((o) => { if (o instanceof THREE.Mesh && 'envMapIntensity' in o.material) { const m = o.material; m.userData.sky ??= m.envMapIntensity; m.envMapIntensity = m.userData.sky * k; } }); street.sky.value = SKY * k; };
   return model;
 }
 
@@ -124,5 +125,5 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     get visible() { return shown; },
     set visible(on: boolean) { shown = on; for (const o of inside) o.visible = on; },
   };
-  return { root, body, cabin, wheels, spinners, struts, turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0, 5], damage };
+  return { root, body, cabin, wheels, spinners, struts, turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.5, 9], damage };
 }

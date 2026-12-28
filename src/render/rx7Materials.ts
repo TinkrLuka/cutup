@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, dot, float, lights, max, mix, output, smoothstep, vec3, vec4 } from 'three/tsl';
+import { attribute, float, lights, mix, output, smoothstep, vec3 } from 'three/tsl';
+import { coat } from './rx7Coat.ts';
 
 // The look of the RX-7. Same surfaces and numbers as the model's own viewer
 // (~/Games/rx7-model/viewer/src/materials.ts), rebuilt for the game's WebGPU renderer.
@@ -7,19 +8,23 @@ import { Fn, attribute, dot, float, lights, max, mix, output, smoothstep, vec3, 
 type P = THREE.MeshPhysicalMaterialParameters;
 /** strength of the reflected sky at the game's normal sky brightness */
 export const SKY = 0.8;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Node = any;
 export type Paint = THREE.MeshPhysicalNodeMaterial;
 
-/** pigment saturation of the orange, as cameras recorded it */
-const paintLook = Fn(() => {
-  const c = output.rgb;
-  const grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  const rich = max(vec3(0), mix(vec3(grey), c, 1.42)).toVar();
-  // in shade the paint turns deep red-orange, in full light it stays free of blue; pale reflections are left alone
-  const lit = rich.r.mul(0.62);
-  const pigment = float(1).sub(smoothstep(0.12, 0.45, rich.b.div(max(rich.r, 1e-4))));
-  const tint = vec3(1, mix(float(0.56), float(0.9), smoothstep(0.17, 0.66, lit)), 0.45).mul(mix(float(1.42), float(1.07), smoothstep(0.22, 0.72, lit)));
-  return vec4(rich.mul(mix(vec3(1), tint, pigment)), output.a);
-});
+/**
+ * The orange, matched to spots measured on photos of the back of the real car: about 214,64,3 on the sunlit panel,
+ * 195,54,2 lower down and 122,18,5 in shade. Red falls slowest, so shade turns deep and brown-red instead of neon.
+ */
+const paintLook = (): Node => {
+  const c = output.rgb, ao = attribute<'float'>('_ao', 'float');
+  const lit = smoothstep(0.03, 0.62, c.r);
+  const hue = mix(vec3(0.86, 0.72, 0.9), vec3(0.9, 0.98, 0.35), lit);
+  const hollow = mix(float(0.1), float(1), smoothstep(0.1, 0.72, ao)); // scoops and gaps go dark, sun or not
+  return c.mul(hue).mul(hollow);
+};
+/** black and other shiny parts: the coat does the work, hollows go fully dark */
+const plainLook = (): Node => output.rgb.mul(mix(float(0.15), float(1), smoothstep(0.1, 0.7, attribute<'float'>('_ao', 'float'))));
 
 /** A sky to reflect: broken cloud over haze, dark road below. Paint needs dark beside bright to look wet. */
 function reflections(): THREE.DataTexture {
@@ -41,10 +46,10 @@ function reflections(): THREE.DataTexture {
       // the noise runs around the sky in a circle, so there is no seam behind the car
       let px = Math.cos(az) * far * 1.5 + 7, py = Math.sin(az) * far * 3.1 + 3, a = 0.5, f = 0;
       for (let k = 0; k < 5; k++) { f += a * noise(px, py); px = px * 2.03 + 1.7; py = py * 2.03 + 9.2; a *= 0.5; }
-      let c = Math.min(1, Math.max(0, (f - 0.34) / 0.34));
+      let c = Math.min(1, Math.max(0, (f - 0.38) / 0.24));
       c = c * c * (3 - 2 * c);
       const haze = Math.exp(-up * 7);
-      const l = (0.34 + 1.15 * c) * (1 - haze) + 0.92 * haze;
+      const l = (0.27 + 1.25 * c) * (1 - haze) + 0.92 * haze;
       r = l * (0.88 + 0.12 * c); g = l * (0.96 + 0.04 * c); b = l * (1.1 - 0.08 * c);
     } else {
       const l = 0.16 + 0.34 * Math.exp(up * 9);
@@ -107,7 +112,7 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
   const flake = tex('flake'), grain = tex('grain'), grain3 = tex('grain', false, 3), weave = tex('carbon', true, 4), weaveN = tex('carbon_n', false, 4);
   const two = THREE.DoubleSide;
   const all: Record<string, Paint> = {
-    orange: solid({ color: new THREE.Color(0.96, 0.135, 0), metalness: 0.06, roughness: 0.45, normalMap: flake, normalScale: v(0.55), clearcoat: 0.78, clearcoatRoughness: 0.025 }),
+    orange: solid({ color: new THREE.Color(0.78, 0.104, 0.002), metalness: 0.06, roughness: 0.5, normalMap: flake, normalScale: v(0.55), clearcoat: 0.78, clearcoatRoughness: 0.025 }),
     orangeshade: solid({ color: new THREE.Color(0.17, 0.022, 0), roughness: 0.6 }),
     black: solid({ color: 0x020203, roughness: 0.5, specularIntensity: 0, clearcoat: 0.72, clearcoatRoughness: 0.02 }),
     hoodblack: solid({ color: 0x030304, roughness: 0.5, specularIntensity: 0, clearcoat: 0.72, clearcoatRoughness: 0.04 }),
@@ -120,7 +125,7 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
     dashblack: solid({ color: 0x1f2023, roughness: 0.56, normalMap: grain3, normalScale: v(0.5) }),
     dashcarbon: solid({ color: 0x4c4e54, map: weave, normalMap: weaveN, normalScale: v(0.3), roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.06, side: two }),
     carbon: solid({ color: 0x4e4e52, map: weave, normalMap: weaveN, normalScale: v(0.35), roughness: 0.5, metalness: 0.1, specularIntensity: 0.15, clearcoat: 0.3, clearcoatRoughness: 0.04, side: two }),
-    burnt: solid({ color: 0x141312, metalness: 0.8, roughness: 0.5 }),
+    burnt: solid({ color: 0x4a443e, metalness: 0.9, roughness: 0.36 }),
     reverse: solid({ color: 0xdcdfdd, normalMap: grain3, normalScale: v(1.2), roughness: 0.25, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.02 }),
     lampbowl: solid({ emissive: 0x30343d, color: 0xdfe1ea, map: tex('lampweave', true, 10), roughness: 0.5, metalness: 0.1, clearcoat: 0.3, clearcoatRoughness: 0.05, side: two }),
     lampchrome: solid({ emissive: 0x1c1e22, color: 0xffffff, metalness: 1, roughness: 0.2 }),
@@ -139,13 +144,13 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
     steelblue: solid({ color: 0x0b1118, metalness: 0.35, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }),
     amber: solid({ color: 0xf08a18, roughness: 0.25, clearcoat: 1 }),
     screen: solid({ color: 0x030405, roughness: 0.1 }),
-    redlens: solid({ color: 0xd01210, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.02 }),
+    redlens: solid({ color: 0xa00c0a, roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.02 }),
     glass_front: pane(0.64, 0), glass_side: pane(0.24, 0), glass_rear: pane(0.14, 0.01),
-    lampclear: pane(0.06, 0.01, 1.58), lens: pane(0.05, 0.01), smoke: pane(0.88, 0.02),
+    lampclear: pane(0.06, 0.01, 1.58), lens: pane(0.05, 0.01), smoke: pane(0.93, 0.02),
     lens_fog: solid({ map: tex('lens_fog', true), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 }),
     lens_marker: solid({ map: tex('lens_marker', true), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 }),
     plate_front: solid({ map: tex('plate_front', true), roughness: 0.35 }),
-    plate_rear: solid({ map: tex('plate_rear', true), roughness: 0.35 }),
+    plate_rear: solid({ map: tex('plate_rear', true), roughness: 0.4, color: 0xc4c4c4 }),
     badge: solid({ map: tex('badge', true), roughness: 0.25, metalness: 0.4, clearcoat: 1 }),
     nos: solid({ map: tex('nos', true), roughness: 0.35 }),
     gauge_tach: solid({ map: tex('gauge_tach', true), roughness: 0.3 }),
@@ -155,7 +160,14 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
     decal_banner: decal('banner'), decal_seat: decal('seat', { roughness: 0.9 }), decal_spoke: decal('spoke', { side: two, opacity: 0.5 }),
     decal_tire_f: decal('tire_f', { roughness: 0.8 }), decal_tire_r: decal('tire_r', { roughness: 0.8 }),
   };
-  all.orange.outputNode = paintLook();
+  // the glossy parts share one clear coat that mirrors the road, see rx7Coat.ts
+  for (const [name, strength] of Object.entries({ orange: 1, black: 1.25, hoodblack: 1.1, gloss: 1.3, frit: 1.2, smoke: 1.3 })) {
+    const m = all[name], tint = name === 'smoke' ? all.smoke.opacity : 1;
+    m.clearcoat = 0;
+    if (name !== 'orange') m.envMapIntensity = SKY * 0.35;
+    if (name === 'smoke') m.specularIntensity = 0;
+    m.outputNode = coat(env, name === 'orange' ? paintLook() : name === 'smoke' ? output.rgb : plainLook(), strength, float(tint));
+  }
   // bent and torn-off panels show their inside
   for (const name of ['orange', 'black', 'hoodblack', 'gloss']) { all[name].side = two; all[name].shadowSide = THREE.BackSide; }
   for (const [name, m] of Object.entries(all)) m.name = name;
