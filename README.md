@@ -39,6 +39,14 @@ damage.repair();
 
 Name parts so it can find them: bumper, hood, trunk, door, mirror, spoiler, wheel, and glass or window or windshield. Keep each wheel and each window its own object. A one-piece body gets bumpers, hood and windows cut out automatically.
 
+## Flips, skids and sliders
+
+The hardest off-centre hits throw a car over, once or several times; `flip()` and the trip code in `src/sim/crash.ts` do it and pay for it with the car's speed. If your car can still drive it hops back onto its wheels. `node tools/fliplab.ts` shows how often each kind of crash flips.
+
+P opens the panel: every number the game uses is a slider, in sections, with search. Click a value to put it back. Shared numbers live in `src/sim/knobs.ts` (`K`), car numbers in `src/sim/params.ts`, bending in `BEND` in `src/damage/damage.ts`, driver types in `STYLES` in `src/sim/traffic.ts`. A new entry in `knobs.ts` becomes a slider by itself. "Copy changes" copies only what was moved.
+
+`node tools/panel.mjs` checks the panel, flips and a drift in a hidden Chrome.
+
 ## Files
 
 - `src/sim` is the driving, road and traffic, with no graphics. Starting numbers for both cars are in `src/sim/params.ts`.

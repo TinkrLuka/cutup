@@ -237,7 +237,7 @@ async function boot(): Promise<void> {
   let puffs = 0;
   const burn = (x: number, z: number, vx: number, vz: number, slip: number): void => {
     const much = Math.min(1, (slip - K.tireSmokeFrom) * 0.35) * K.tireSmoke;
-    if (much <= 0 || puffs >= 3 || Math.random() > 0.05 * much) return;
+    if (much <= 0 || puffs >= 3 || Math.random() > 0.12 * much) return;
     puffs++;
     effects.puff(x - ox, 0.2, z - oz, vx * 0.12 + (Math.random() - 0.5), 0.5, vz * 0.12 + (Math.random() - 0.5), 0.62, K.tireSmokeSize, Math.min(0.5, 0.3 * much + 0.08), K.tireSmokeLife);
   };
