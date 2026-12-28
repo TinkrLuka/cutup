@@ -165,7 +165,7 @@ export function buildCar(): CarModel {
     spinners.push(spinner);
   }
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; o.receiveShadow = true; } });
-  const damage = new DamageModel(root, { wheels, maxEdge: 0.13 });
+  const damage = new DamageModel(root, { wheels, maxEdge: 0 });
   return { root, body, cabin, wheels, spinners, brakeLamp, damage };
 }
 

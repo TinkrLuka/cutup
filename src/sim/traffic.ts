@@ -203,7 +203,13 @@ export class Traffic {
       this.wreck[i] = 0;
       this.phase[i] = r.range(0, 100);
       this.dive[i] = this.lean[i] = this.stale[i] = this.dodge[i] = this.scare[i] = this.slip[i] = this.riled[i] = this.crowded[i] = this.quiet[i] = 0;
-      this.speed[i] = this.cruise[i];
+      // arrive already matched to whoever is ahead in this lane
+      let pace = this.cruise[i];
+      for (let j = 0; j < MAX_TRAFFIC; j++) {
+        const ds = this.s[j] - s;
+        if (j !== i && this.live[j] && ds > 0 && ds < 110 && (this.lane[j] === lane || this.goal[j] === lane)) pace = Math.min(pace, this.speed[j] + ds * 0.06);
+      }
+      this.speed[i] = pace;
       this.signal[i] = 0;
       this.braking[i] = 0;
       this.hurt[i] = this.moveT[i] = 0;
