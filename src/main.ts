@@ -305,7 +305,7 @@ async function boot(): Promise<void> {
   };
 
   // the car does not reflect itself, nor anything that uses its own reflections
-  const notInPaint: THREE.Object3D[] = [model.root, effects.group, skids.mesh, ...(model.glass ? [model.glass.group] : [])];
+  const notInPaint: THREE.Object3D[] = [model.root, trafficMesh.group, effects.group, skids.mesh, ...(model.glass ? [model.glass.group] : [])];
   const here = { x: 0, z: 0, psi: 0, k: 0 };
   const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
   let simDt = 1 / 60;
