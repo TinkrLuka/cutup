@@ -65,6 +65,8 @@ if (mode === 'glass') {
     windshield: [[-0.9, 1.75, -2.6], [0, 0.95, -0.35], 34, [-0.25, 0.95, -0.4, 0, -0.3, 1]],
     side: [[-2.9, 1.25, -0.3], [-0.65, 0.95, 0.25], 26, [-0.75, 1, 0.2, 1, 0, 0]],
     rear: [[1, 1.75, 3.2], [0, 1, 1], 28, [0.3, 1.05, 1.1, 0, -0.3, -1]],
+    'side-soft': [[-2.4, 1.15, 0], [-0.68, 0.98, 0.15], 26, [-0.75, 1, 0.2, 1, 0, 0]],
+    'close-ws': [[-0.75, 1.55, -1.75], [-0.1, 0.98, -0.35], 34, [-0.25, 0.95, -0.4, 0, -0.3, 1]],
     lamp: [[-1.9, 0.95, -3.2], [-0.62, 0.6, -1.8], 22, [-0.65, 0.6, -1.95, 0, 0, 1]],
   };
   const step = (ms) => page.evaluate(async (ms) => { const { model, effects, camera } = window.cutup; for (let t = 0; t < ms; t += 16) { model.damage.update(50); model.glass?.update(0.016); effects.update(0.016, camera); } }, ms);
@@ -72,7 +74,7 @@ if (mode === 'glass') {
     if (only && !n.startsWith(only)) continue;
     await page.evaluate(() => { window.cutup.model.damage.repair(); window.cutup.effects.clear(); });
     await from(`g-${n}-0`, eye, at, fov);
-    for (const [k, strength, ms] of [['light', 3.2, 900], ['hard', 14, 60], ['after', 0, 1500]]) {
+    for (const [k, strength, ms] of (n === 'side-soft' ? [['light', 8.4, 1500], ['hard', 3, 60], ['after', 0, 1500]] : n === 'lamp' ? [['light', 4, 900], ['hard', 5, 60], ['after', 0, 1500]] : [['light', 3.2, 900], ['hard', 14, 60], ['after', 0, 1500]])) {
       await page.evaluate(([h, strength]) => { if (strength) window.cutup.model.damage.hit(...h, strength, 0.2); }, [h, strength]);
       await step(ms); await from(`g-${n}-${k}`, eye, at, fov);
     }
