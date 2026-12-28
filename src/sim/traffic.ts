@@ -95,7 +95,7 @@ export class Traffic {
   private pos: RoadPos = { s: 0, d: 0 };
 
   private timer = new Float64Array(MAX_TRAFFIC);
-  private moveT = new Float64Array(MAX_TRAFFIC);
+  readonly moveT = new Float64Array(MAX_TRAFFIC);
   private fromD = new Float64Array(MAX_TRAFFIC);
   private side = new Int8Array(MAX_TRAFFIC); // was the car ahead (1) or behind (-1) last step
   private told = new Uint8Array(MAX_TRAFFIC);

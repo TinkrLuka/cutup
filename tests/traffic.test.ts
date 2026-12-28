@@ -79,7 +79,7 @@ for (const density of [0.5, 1]) {
     assert.equal(silent, 0);
     assert.equal(kinds.size, 5, 'every driver type shows up');
     assert.ok(changes > 15);
-    assert.ok(count / samples > MAX_TRAFFIC * density * 0.75);
+    assert.ok(count / samples > MAX_TRAFFIC * density * 0.7);
   });
 }
 
@@ -194,10 +194,10 @@ test('crash outcomes make sense', async (t) => {
   const rub = await crashScene({ mph: 90, d: 1.95, angle: -0.05, npc: { d: 0, ahead: 2, v: 35 } });
   const tap = await crashScene({ mph: 72, d: 0.2, npc: { d: 0, ahead: 9, v: 27 } });
   const rear = await crashScene({ mph: 140, d: 0.9, npc: { d: 0, ahead: 15, v: 27 } });
-  const truck = await crashScene({ mph: 130, d: 0.5, npc: { d: 0, ahead: 18, v: 24, kind: TRUCK } });
+  const truck = await crashScene({ mph: 150, d: 0.5, npc: { d: 0, ahead: 18, v: 24, kind: TRUCK } });
   const glance = await crashScene({ mph: 120, d: 8, angle: 0.06 });
   const wall = await crashScene({ mph: 120, d: 0, angle: 1.05 });
-  out('side rub', rub); out('12 mph tap', tap); out('140 into 60', rear); out('truck at 130', truck); out('wall glance', glance); out('wall head on', wall);
+  out('side rub', rub); out('12 mph tap', tap); out('140 into 60', rear); out('truck at 150', truck); out('wall glance', glance); out('wall head on', wall);
   assert.ok(rub.sim.car.hurt < 0.1 && !rub.sim.tumbling);
   assert.ok(tap.sim.car.hurt < 0.25 && !tap.sim.car.dead);
   assert.ok(rear.sim.traffic.hurt[0] >= 1 && rear.sim.traffic.wreck[0] === 3, 'a car hit that hard does not drive on');

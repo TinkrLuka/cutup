@@ -74,7 +74,7 @@ for (const id of presets) {
     });
     const moved = car.pose.d - from;
     note(t, `one 0.33s press moves ${moved.toFixed(2)} m, clear of the lane in ${reached.toFixed(2)}s, body slip ${(beta * DEG).toFixed(1)} deg, overshoot ${(furthest - moved).toFixed(2)} m`);
-    assert.ok(moved > 2.4 && moved < 7);
+    assert.ok(moved > 2.4 && moved < 7 * (LANE_WIDTH / 3.7));
     assert.ok(beta * DEG < 6);
     assert.ok(furthest - moved < 0.3);
     assert.ok(Math.abs(car.yawRate) < 0.02, 'settles');

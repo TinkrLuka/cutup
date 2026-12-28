@@ -211,18 +211,18 @@ export class Car {
     } else {
       const target = input.steer;
       const away = target !== 0 && target * this.steerInput >= 0;
-      const rate = (away ? 7 - 1.4 * fast : 10.5 - 1 * fast) * tune.steerSpeed;
+      const rate = (away ? 7 - 1.9 * fast : 10.5 - 0.6 * fast) * tune.steerSpeed;
       this.steerInput += clamp(target - this.steerInput, -rate * dt, rate * dt);
     }
     const si = this.steerInput;
     const shaped = si * (0.55 + 0.45 * Math.abs(si)); // small inputs stay small
 
     const press = 0.5 * RHO * spec.liftArea * speedU * speedU; // downforce, N
-    const agile = 1 + 0.1 * fast; // a little extra bite at speed, so lane changes stay quick
+    const agile = 1 + 0.08 * fast; // a little extra bite at speed, so lane changes stay quick
     const cap = tune.grip * agile * (G + press / mass); // rough cornering limit, m/s^2
     const under = (spec.alphaFront - spec.alphaRear) / cap; // extra steer per m/s^2
     const perAccel = L / (speedU * speedU) + under;
-    const normalRange = Math.min(cap * perAccel * (1.06 + 0.08 * fast) + 0.004, spec.maxLock) * tune.steerAmount;
+    const normalRange = Math.min(cap * perAccel * (1.06 + 0.04 * fast) + 0.004, spec.maxLock) * tune.steerAmount;
     // Sliding: plenty of lock to catch it, only a little more to push it further.
     const catching = shaped * beta > 0;
     const range = normalRange + (Math.min(spec.maxLock, normalRange + (catching ? 0.32 : 0.1)) - normalRange) * slide;

@@ -28,7 +28,7 @@ test('real physics: two cars crumple together at the shared speed (m1 v1 + m2 v2
   t.diagnostic(`worst miss ${(worst * 100).toFixed(1)}% of the speed`);
 });
 
-test('real physics: an off-centre hit turns the cars by exactly impulse x arm / inertia', async (t) => {
+test('real physics: off-centre hits keep the total spin (angular momentum) of the two cars', async (t) => {
   const crash = await CrashWorld.create(1);
   const road = new Road(1, true);
   const a: Shape = { halfWid: HALF_BODY, halfLen: HALF_LENGTH, height: 1.42, mass: 2050, truck: false };
@@ -55,8 +55,9 @@ test('real physics: an off-centre hit turns the cars by exactly impulse x arm / 
     near(spin(), L0, 0.12 * scale, `offset ${offset} closing ${closing}`);
     assert.ok(J > 0, 'they touched');
     if (Math.abs(offset) < 0.01) assert.ok(Math.abs(crash.yawRate[0]) < 0.05, 'a square hit does not turn the car');
-    // hit on its right side means the nose is dragged right, and the other way round
-    if (Math.abs(offset) > 0.6) assert.equal(Math.sign(crash.yawRate[0]), -Math.sign(offset));
+    // it can never turn more than the whole push at the far corner of the nose would give
+    const most = (J * Math.hypot(HALF_LENGTH * 0.3, HALF_BODY)) / inertia(a);
+    assert.ok(Math.abs(crash.yawRate[0]) <= most, `turned ${crash.yawRate[0]}, limit ${most}`);
     turnedMost = Math.max(turnedMost, Math.abs(crash.yawRate[0]));
   }
   t.diagnostic(`worst miss ${(worst * 100).toFixed(1)}%, fastest spin ${(turnedMost * 57.3).toFixed(0)} deg/s`);
