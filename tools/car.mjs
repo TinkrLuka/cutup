@@ -62,7 +62,15 @@ if (mode === 'swap') {
   console.log(await names());
   await page.keyboard.press('KeyV'); await page.waitForTimeout(300); console.log(await names()); await shot('s-plain');
   await page.reload(); await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }); console.log('reload:', await names());
-  await page.keyboard.press('KeyV'); await page.keyboard.press('KeyQ'); await page.waitForTimeout(300); console.log(await names());
+  const worst = await page.evaluate(async () => {
+    const press = (code) => { dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); };
+    let last = performance.now(), slow = 0;
+    for (let i = 0; i < 180; i++) { if (i % 30 === 10) press(i % 60 === 10 ? 'KeyV' : 'KeyC'); await new Promise(requestAnimationFrame); const now = performance.now(); if (i > 5) slow = Math.max(slow, now - last); last = now; }
+    return slow.toFixed(1);
+  });
+  console.log('slowest frame while swapping body and camera 6 times:', worst, 'ms');
+  if (await page.evaluate(() => window.cutup.settings.body) === 'plain') await page.keyboard.press('KeyV');
+  await page.keyboard.press('KeyQ'); await page.waitForTimeout(300); console.log(await names());
   await page.keyboard.down('KeyW'); await page.keyboard.down('KeyD'); await page.waitForTimeout(700); await page.keyboard.down('Space'); await page.waitForTimeout(500); await page.keyboard.up('Space'); await page.waitForTimeout(400); await shot('s-drift');
 }
 console.log(log.length ? log.join('\n') : 'console clean');

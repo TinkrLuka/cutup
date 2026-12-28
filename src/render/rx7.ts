@@ -31,7 +31,7 @@ export async function loadRx7(sun: THREE.Light): Promise<CarModel> {
   contact.renderOrder = -1;
   model.root.add(contact);
   model.contact = contact;
-  model.sky = (k) => { for (const m of Object.values(mats)) m.envMapIntensity = SKY * k; };
+  model.sky = (k) => { model.root.traverse((o) => { if (o instanceof THREE.Mesh && 'envMapIntensity' in o.material) o.material.envMapIntensity = SKY * k; }); };
   return model;
 }
 
@@ -56,15 +56,19 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   brakeLamp.emissive.set(0xff0200);
   brakeLamp.emissiveIntensity = 0;
 
+  // seen from above, the inside of the rear lip would cover the number plate
+  const lip = mats.black.clone();
+  lip.side = THREE.FrontSide;
+
   const named = new Map<string, THREE.Object3D>();
   car.traverse((o) => {
     if (o.name) named.set(o.name, o);
     if (!(o instanceof THREE.Mesh)) return;
     const name = (o.material as THREE.Material).name;
     unpack(o.geometry);
-    let lamp = false;
-    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.name.startsWith('light_tail')) lamp = true;
-    const m = lamp && name === 'redlens' ? brakeLamp : mats[name];
+    let lamp = false, rear = false;
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) { if (p.name.startsWith('light_tail')) lamp = true; if (p.name === 'bumper_rear') rear = true; }
+    const m = lamp && name === 'redlens' ? brakeLamp : rear && name === 'black' ? lip : mats[name];
     if (!m) throw new Error(`RX-7: no material called ${name}`);
     o.material = m;
     o.castShadow = CASTS.test(name);
