@@ -237,8 +237,8 @@ class BrokenPane implements PaneLook {
     if (this.kind === 'tempered') {
       const pa = turned(A), pb = turned(B);
       const c: N = texture(cells, pa.div(CELLS).add(0.5));
-      const rough: N = mx_noise_float(q.mul(11)), fine: N = mx_noise_float(q.mul(43).add(7));
-      const jag = rough.mul(0.075).add(fine.mul(0.03)).add(c.g.sub(0.5).mul(0.022));
+      const rough: N = mx_noise_float(q.mul(8)), fine: N = mx_noise_float(q.mul(43).add(7));
+      const jag = rough.mul(0.07).add(fine.mul(0.011)).add(c.g.sub(0.5).mul(0.012));
       const left = length(pa).add(jag).sub(fall.x).min(length(pb).add(jag).sub(fall.y)); // above zero: still in place
       const crumbs = rough.mul(0.02).add(fine.mul(0.013)).add(c.g.sub(0.5).mul(0.012)).add(0.013).sub(edge); // above zero: stuck to the frame
       const hold = max(left, crumbs);
@@ -247,14 +247,17 @@ class BrokenPane implements PaneLook {
       const near = exp(length(pa).div(0.16).pow(2).negate()).mul(0.3);
       // every cube faces its own way: a few flash, and which ones changes as the view moves
       const flash = smoothstep(0.8, 1.0, sin(c.g.mul(40).add(view.x.mul(23)).add(view.y.mul(31)).add(c.b.mul(17))));
-      cover = c.r.mul(0.42).add(c.b.pow(3).mul(0.26)).add(flash.mul(0.5)).add(lip.mul(0.7)).add(near).add(0.07).clamp(0, 0.96);
+      const patch = rough.mul(0.35).add(0.85); // some areas catch more light than others
+      cover = c.r.mul(0.4).add(c.b.pow(3).mul(0.24)).mul(patch).add(flash.mul(0.55)).add(lip.mul(0.7)).add(near).add(0.07).clamp(0, 0.96);
       tilt = vec3(c.g.sub(0.5), c.b.sub(0.5), 0).mul(0.75);
     } else {
       const zoom = this.kind === 'cover' ? 0.42 : 1;
       const one = (h: N): { line: N; crush: N; show: N; piece: N; r: N } => {
         const p = turned(h), t: N = texture(web, p.div(WEB * zoom).add(0.5)), r = length(p);
-        const show = float(1).sub(smoothstep(h.w.mul(0.8), h.w.add(1e-4), t.g.mul(1.7 * zoom))).mul(h.w.greaterThan(0.001).select(1, 0));
-        const crush = exp(r.div(h.w.mul(0.085).add(0.012 * zoom)).pow(2).negate()).mul(show);
+        // each piece decides for itself whether the cracks around it got that far
+        const far = t.g.mul(1.1).add(r.div(1.7 * zoom).mul(0.9)).mul(0.5 * 1.7 * zoom).mul(t.b.mul(0.5).add(0.75));
+        const show = float(1).sub(smoothstep(h.w.mul(0.45), h.w.mul(1.1).add(1e-4), far)).mul(h.w.greaterThan(0.001).select(1, 0));
+        const crush = exp(r.div(h.w.mul(0.05).add(0.014 * zoom)).pow(2).negate()).mul(show);
         return { line: t.r.pow(0.7).mul(show), crush, show, piece: t.b, r };
       };
       const a = one(A), b = one(B);
@@ -263,8 +266,9 @@ class BrokenPane implements PaneLook {
       const milk = a.show.mul(exp(a.r.mul(-3.2))).max(b.show.mul(exp(b.r.mul(-3.2)))).mul(haze).mul(strong.mul(0.2));
       const glint = smoothstep(0.55, 1.0, sin(a.piece.mul(90).add(view.x.mul(19)).add(view.y.mul(27)).add(b.piece.mul(60))));
       const line = a.line.max(b.line);
+      const grit: N = texture(cells, q.mul(this.kind === 'cover' ? 3.1 : 1.7)); // the crushed middle is powder and splinters, not paint
       const dull = float(0.62).add(glint.mul(0.38));
-      cover = line.mul(dull).add(a.crush.max(b.crush).mul(0.72)).add(milk).add(glint.mul(milk).mul(0.5)).clamp(0, 0.95);
+      cover = line.mul(dull).add(a.crush.max(b.crush).mul(grit.r.mul(0.45).add(grit.b.mul(0.5)).add(0.2))).add(milk).add(glint.mul(milk).mul(0.5)).clamp(0, 0.95);
       const shown = a.show.max(b.show);
       const id = a.piece.add(b.piece.mul(b.show)).fract();
       tilt = vec3(id.sub(0.5), id.mul(7.3).fract().sub(0.5), 0).mul(shown).mul(0.13);
@@ -316,8 +320,11 @@ class BrokenPane implements PaneLook {
       if (kind === 'cover' && over > 5) this.want[0] = Math.min(0.3, 0.03 + (over - 5) * 0.012);
       if (kind === 'laminated' && over > 3) {
         const into = f.n.x * dx + f.n.y * dy + f.n.z * dz > 0.3 ? 1 : -1; // pushed out only when hit from inside
-        const c = this.glass[best.skin].rest, i = best.a * 3;
-        this.model.dent(pane, c[i], c[i + 1], c[i + 2], f.n.x * into, f.n.y * into, f.n.z * into, Math.min(0.3, over * 0.02) * K.glassSag, 0.55);
+        // it bags out toward its middle, the frame holds the rim
+        let deep = best, d1 = 1e9;
+        for (const s of this.spots) { const d = Math.hypot(s.x - best.x, s.y - best.y) + Math.max(0, 0.24 - s.edge) * 4; if (d < d1) { d1 = d; deep = s; } }
+        const c = this.glass[deep.skin].rest, i = deep.a * 3;
+        this.model.dent(pane, c[i], c[i + 1], c[i + 2], f.n.x * into, f.n.y * into, f.n.z * into, Math.min(0.17, over * 0.014) * K.glassSag, 0.5);
       }
     }
     for (const s of this.glass) if (s.mesh.material !== this.broken) s.mesh.material = this.broken;
