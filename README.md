@@ -8,6 +8,7 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 | --- | --- |
 | W A S D or arrows | Drive (hold brake when stopped to reverse) |
 | Space | Handbrake |
+| Two fingers on the trackpad | Look around the car; let go and the view glides back behind it |
 | Q | Grip or Drift handling |
 | T, [ and ] | Traffic on/off, less, more |
 | R | Reset |
@@ -18,6 +19,8 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 Traffic is on from the start (up to 130 cars). Driver types: commuter, truck, speeder, nervous, distracted. Their numbers are the `STYLES` table in `src/sim/traffic.ts`.
 
 Controller: left stick, triggers, A or RB handbrake, X car, B reset, D-pad up traffic, Start panel.
+
+Looking around is `Rig.look` in `src/render/rig.ts`. It notices when only the Mac's own roll-on is left of a swipe and starts the way back. "Trackpad look speed" and "Trackpad glides back" are sliders under P. `tests/camera.test.ts` checks it.
 
 ## The RX-7
 
