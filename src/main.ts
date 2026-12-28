@@ -63,8 +63,7 @@ async function boot(): Promise<void> {
   const input = new Input();
   const sound = new Sound();
   const hud = new Hud();
-  let driving = false;
-  const applyTune = (): void => { car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; };
+  const applyTune = (): void => { car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; showState(); };
   const panel = new Panel(settings, preset, applyTune);
 
   const reset = (): void => {
@@ -80,6 +79,12 @@ async function boot(): Promise<void> {
     panel.refresh();
     hud.toast(`Traffic ${Math.round(settings.density * 100)}%${traffic.enabled ? '' : ' (press T to turn on)'}`);
   };
+  const showState = (): void => {
+    hud.setLive('car', SPECS[preset].name);
+    hud.setLive('camera', rig.mode === 'chase' ? 'Chase' : 'Hood');
+    hud.setLive('traffic', traffic.enabled ? `On, ${Math.round(settings.density * 100)}%` : 'Off');
+    hud.setLive('sound', sound.muted ? 'Off' : 'On');
+  };
   const act = (code: string): void => {
     switch (code) {
       case 'KeyC': rig.mode = rig.mode === 'chase' ? 'hood' : 'chase'; rig.snap(); hud.toast(rig.mode === 'chase' ? 'Chase camera' : 'Hood camera'); break;
@@ -88,13 +93,14 @@ async function boot(): Promise<void> {
       case 'KeyQ': preset = preset === 'grip' ? 'drift' : 'grip'; applyTune(); panel.show(preset); hud.toast(`${SPECS[preset].name} car`); break;
       case 'KeyP': panel.toggle(); break;
       case 'KeyM': sound.muted = !sound.muted; hud.toast(sound.muted ? 'Sound off' : 'Sound on'); break;
-      case 'KeyH': hud.showHelp(); break;
+      case 'KeyH': hud.toggleHelp(); break;
       case 'BracketLeft': changeDensity(-0.1); break;
       case 'BracketRight': changeDensity(0.1); break;
     }
+    showState();
   };
   input.onAction = act;
-  input.onFirst = () => { driving = true; hud.start(); void sound.start(); };
+  input.onFirst = () => { void sound.start(); };
 
   // ---- one frame
   const view: Pose = { x: 0, z: 0, yaw: 0, pitch: 0, roll: 0, heave: 0, steer: 0, s: 0, d: 0, spin: new Float64Array(4) };
@@ -116,6 +122,10 @@ async function boot(): Promise<void> {
         rig.nudge(p.side, (0.45 + 0.55 * power) * (1.15 - 0.5 * p.gap));
         input.feel(0.5 * power + 0.2, 0.15, now, true);
       }
+    }
+    for (let i = 0; i < traffic.honkCount; i++) {
+      const h = traffic.honks[i];
+      sound.play('horn', h.loud, h.side, h.tone, h.length);
     }
     if (car.hit > 0) {
       const a = Math.min(1, car.hit / 16);
@@ -195,7 +205,7 @@ async function boot(): Promise<void> {
     sound.update(car, preset, settings.camera.volume, dt);
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
     input.feel(Math.min(0.5, Math.max(0, slip - 1.1) * 0.25) + car.scrape * 0.4, car.scrape * 0.3, now);
-    hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, driving, dt);
+    hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, dt);
     sincePerf += dt;
     if (sincePerf > 0.25) {
       sincePerf = 0;
@@ -215,7 +225,8 @@ async function boot(): Promise<void> {
   for (const mode of ['chase', 'hood'] as const) { rig.mode = mode; rig.snap(); draw(1 / 60); await new Promise(requestAnimationFrame); }
   rig.mode = 'chase';
   rig.snap();
-  traffic.setEnabled(false, car);
+  traffic.setEnabled(true, car); // the road starts with traffic; T turns it off
+  showState();
   times.fill(16.7);
 
   document.addEventListener('visibilitychange', () => {

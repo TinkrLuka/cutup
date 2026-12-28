@@ -41,8 +41,8 @@ test('sound: finite, sane levels, follows revs, load, speed and slip', (t) => {
   const sliding = render(s, 1, [2500, 0.3, 20, 1, 0, 0, 0.7]).rms;
   t.diagnostic(`10 m/s ${calm.toFixed(3)}, 85 m/s ${windy.toFixed(3)}, sliding ${sliding.toFixed(3)}`);
   assert.ok(windy > calm * 1.2 && sliding > calm * 1.2);
-  for (const type of ['pop', 'whoosh', 'hit'] as const) {
-    s.event({ type, amount: 1, pan: 1 });
+  for (const type of ['pop', 'whoosh', 'hit', 'horn'] as const) {
+    s.event({ type, amount: 1, pan: 1, tone: 400, length: 0.3 });
     assert.ok(render(s, 0.4, [2500, 0.3, 40, 0, 1, 0, 1]).peak <= 1);
   }
   const a = performance.now();

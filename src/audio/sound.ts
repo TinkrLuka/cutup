@@ -10,7 +10,7 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
   private params: AudioParam[] = [];
-  private msg: SoundEvent = { type: 'pop', amount: 0, pan: 0 };
+  private msg: SoundEvent = { type: 'pop', amount: 0, pan: 0, tone: 0, length: 0 };
   private squeal = 0;
   private lastLoad = 0;
   private ups = 0;
@@ -38,9 +38,9 @@ export class Sound {
     void (paused ? this.ctx.suspend() : this.ctx.resume());
   }
 
-  play(type: SoundEvent['type'], amount: number, pan = 0): void {
+  play(type: SoundEvent['type'], amount: number, pan = 0, tone = 0, length = 0): void {
     if (!this.node) return;
-    this.msg.type = type; this.msg.amount = amount; this.msg.pan = pan;
+    this.msg.type = type; this.msg.amount = amount; this.msg.pan = pan; this.msg.tone = tone; this.msg.length = length;
     this.node.port.postMessage(this.msg);
   }
 

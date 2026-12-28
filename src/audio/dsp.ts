@@ -2,7 +2,7 @@
 
 export const PARAMS = ['rpm', 'load', 'speed', 'squeal', 'scrape', 'voice', 'volume'] as const;
 export type ParamName = (typeof PARAMS)[number];
-export type SoundEvent = { type: 'pop' | 'whoosh' | 'hit'; amount: number; pan: number };
+export type SoundEvent = { type: 'pop' | 'whoosh' | 'hit' | 'horn'; amount: number; pan: number; tone: number; length: number };
 
 const TAU = Math.PI * 2;
 
@@ -27,6 +27,8 @@ export class Synth {
   private sq1 = 0; private sq2 = 0; private wander = 0; private gust = 0;
   private pop = 0; private popPhase = 0;
   private whoosh = 0; private whooshLen = 1; private whooshAmt = 0; private whooshPan = 0;
+  private horns = Array.from({ length: 3 }, () => ({ left: 0, total: 1, amount: 0, pan: 0, tone: 400, p1: 0, p2: 0 }));
+  private hornNext = 0;
   private hit = 0; private hitPhase = 0;
   private seed = 1234567; private dc = 0; private dcIn = 0;
   private uneven8 = [1, 0.86, 1.06, 0.9, 1.1, 0.84, 0.97, 1.04];
@@ -36,7 +38,11 @@ export class Synth {
 
   event(e: SoundEvent): void {
     if (e.type === 'pop') this.pop = Math.max(this.pop, e.amount);
-    else if (e.type === 'hit') { this.hit = Math.max(this.hit, e.amount); this.hitPhase = 0; }
+    else if (e.type === 'horn') {
+      const h = this.horns[this.hornNext];
+      this.hornNext = (this.hornNext + 1) % this.horns.length;
+      h.total = h.left = e.length; h.amount = e.amount; h.pan = e.pan; h.tone = e.tone;
+    } else if (e.type === 'hit') { this.hit = Math.max(this.hit, e.amount); this.hitPhase = 0; }
     else if (e.amount > this.whooshAmt * (this.whoosh > 0 ? this.whoosh / this.whooshLen : 0)) {
       this.whooshLen = this.whoosh = 0.34;
       this.whooshAmt = e.amount;
@@ -132,6 +138,19 @@ export class Synth {
         wl = w * (0.6 - 0.45 * pan);
         wr = w * (0.6 + 0.45 * pan);
         this.whoosh -= 1 / sr;
+      }
+      for (let k = 0; k < this.horns.length; k++) {
+        const h = this.horns[k];
+        if (h.left <= 0) continue;
+        const gone = h.total - h.left;
+        // two notes a third apart, quick attack, soft end
+        h.p1 = (h.p1 + h.tone / sr) % 1;
+        h.p2 = (h.p2 + (h.tone * 1.26) / sr) % 1;
+        const v = Math.tanh(1.8 * (Math.sin(TAU * h.p1) + 0.45 * Math.sin(2 * TAU * h.p1) + Math.sin(TAU * h.p2) + 0.45 * Math.sin(2 * TAU * h.p2)))
+          * h.amount * 0.2 * Math.min(1, gone / 0.012) * Math.min(1, h.left / 0.07);
+        wl += v * (0.6 - 0.4 * h.pan);
+        wr += v * (0.6 + 0.4 * h.pan);
+        h.left -= 1 / sr;
       }
       if (this.scrape > 0.003) {
         this.metal.run(white, fc(2100 + this.gust * 6000), 0.25);

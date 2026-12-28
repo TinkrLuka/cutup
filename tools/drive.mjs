@@ -56,6 +56,8 @@ await page.goto(`http://127.0.0.1:${port}/?test${mode === 'gl' ? '&webgl' : ''}$
 await page.waitForFunction(() => window.cutup, null, { timeout: 30000 });
 console.log('ready in', Date.now() - t0, 'ms', await page.evaluate(() => `${window.cutup.backend}, sound before a key: ${window.cutup.sound.state}`));
 
+await page.evaluate(() => { if (window.cutup.traffic.enabled) window.cutup.act('KeyT'); }); // each run chooses its own traffic
+
 if (mode === 'shots' || mode === 'gl') {
   await wait(300);
   await shot('1-start');

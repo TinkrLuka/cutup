@@ -3,10 +3,12 @@ const el = (id: string): HTMLElement => document.getElementById(id) as HTMLEleme
 const NUM = Array.from({ length: 500 }, (_, i) => String(i));
 const TENTHS = Array.from({ length: 2000 }, (_, i) => (i / 10).toFixed(1));
 
-const HELP: [string, string][] = [
-  ['W A S D or arrows', 'Drive'], ['Space', 'Handbrake'], ['C', 'Camera'], ['Q', 'Switch car: Grip or Drift'],
-  ['T', 'Traffic on or off'], ['[ and ]', 'Less or more traffic'], ['R', 'Reset'], ['P', 'Tuning panel'], ['M', 'Sound'], ['H', 'Show these keys'],
+const HELP: [string, string, string][] = [
+  ['W / Up', 'Gas', ''], ['S / Down', 'Brake, reverse', ''], ['A D / Left Right', 'Steer', ''], ['Space', 'Handbrake', ''],
+  ['Q', 'Car', 'car'], ['C', 'Camera', 'camera'], ['T', 'Traffic', 'traffic'], ['[ ]', 'Less, more traffic', ''],
+  ['R', 'Reset car', ''], ['P', 'Tuning sliders', ''], ['M', 'Sound', 'sound'], ['H', 'Hide this list', ''],
 ];
+const HIDE_KEY = 'cutup.keys.hidden';
 
 export class Hud {
   private mph = el('mph').appendChild(document.createTextNode(''));
@@ -17,28 +19,28 @@ export class Hud {
   private revs = el('revs');
   private toastEl = el('toast');
   private help = el('help');
-  private title = document.createElement('p');
   private toastFor = 0;
-  private helpFor = 9;
+  private live: Record<string, HTMLElement> = {};
   private last = { mph: -1, gear: -9, rev: -1, hot: false, fps: -1, worst: -1 };
   private revText = Array.from({ length: 101 }, (_, i) => `scaleX(${i / 100})`);
 
   constructor() {
     for (const id of ['mph', 'gear', 'fps', 'worst']) el(id).firstChild?.remove();
     el('mph').append(this.mph); el('gear').append(this.gear); el('fps').append(this.fps); el('worst').append(this.worst);
-    const p = this.title;
-    p.textContent = 'Press any key to drive';
-    this.help.append(p);
-    for (const [k, v] of HELP) {
+    for (const [k, v, id] of HELP) {
       const b = document.createElement('b');
       const s = document.createElement('span');
       b.textContent = k; s.textContent = v;
+      if (id) { const i = document.createElement('i'); s.append(' ', i); this.live[id] = i; }
       this.help.append(b, s);
     }
-    this.help.classList.add('on');
+    let hidden = false;
+    try { hidden = localStorage.getItem(HIDE_KEY) === '1'; } catch { /* private window */ }
+    this.help.classList.toggle('on', !hidden);
   }
 
-  start(): void { this.title.textContent = 'Keys'; }
+  /** Current choice next to its key, e.g. which car is active. */
+  setLive(id: 'car' | 'camera' | 'traffic' | 'sound', text: string): void { this.live[id].textContent = text; }
 
   toast(text: string): void {
     this.toastEl.textContent = text;
@@ -46,12 +48,13 @@ export class Hud {
     this.toastFor = 1.5;
   }
 
-  showHelp(): void {
-    this.helpFor = this.helpFor > 0 ? 0.001 : 9;
-    if (this.helpFor > 1) this.help.classList.add('on');
+  toggleHelp(): void {
+    const on = this.help.classList.toggle('on');
+    try { localStorage.setItem(HIDE_KEY, on ? '0' : '1'); } catch { /* private window */ }
+    if (!on) this.toast('Press H to bring the keys back');
   }
 
-  update(mph: number, gear: number, rev: number, hot: boolean, driving: boolean, dt: number): void {
+  update(mph: number, gear: number, rev: number, hot: boolean, dt: number): void {
     const l = this.last;
     const m = Math.min(499, Math.round(mph));
     if (m !== l.mph) { l.mph = m; this.mph.data = NUM[m]; }
@@ -60,7 +63,6 @@ export class Hud {
     if (r !== l.rev) { l.rev = r; this.rev.style.transform = this.revText[r]; }
     if (hot !== l.hot) { l.hot = hot; this.revs.classList.toggle('hot', hot); }
     if (this.toastFor > 0 && (this.toastFor -= dt) <= 0) this.toastEl.classList.remove('on');
-    if (driving && this.helpFor > 0 && (this.helpFor -= dt) <= 0) this.help.classList.remove('on');
   }
 
   performance(fps: number, worstMs: number): void {
