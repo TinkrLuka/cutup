@@ -352,7 +352,27 @@ async function boot(): Promise<void> {
     renderer.render(scene, camera);
     await new Promise(requestAnimationFrame);
   }
-  for (const c of samples) c.root.visible = false;
+  // One full pretend crash behind the loading moment: cracked glass, loose parts, bent metal,
+  // and the physics engine itself all get their slow first run here instead of on the road.
+  const trial = [model.damage, samples[0].damage, samples[13].damage];
+  for (const strength of [2.6, 30]) {
+    for (const d of trial) {
+      d.hit(0, 0.6, -2.3, 0, 0, 1, strength, 1);
+      d.hit(0.8, 0.8, 0.5, -1, 0, 0, strength, 1);
+      while (d.busy) d.update(50);
+    }
+    effects.update(1 / 120, camera);
+    renderer.render(scene, camera);
+    await new Promise(requestAnimationFrame);
+  }
+  const shape = { halfWid: 0.95, halfLen: 2.3, height: 1.4, mass: 1500, truck: false };
+  for (let i = 0; i < 3; i++) crash.activate(i, shape, car.pose.x + i * 1.2, car.pose.z + i * 2, i, i * 9, -20, i);
+  for (let i = 0; i < 240; i++) { crash.begin(); crash.step(road, car.pose.s); }
+  for (let i = 0; i < 3; i++) crash.release(i);
+  crash.begin();
+  for (const c of samples) { c.damage.repair(); c.root.visible = false; }
+  model.damage.repair();
+  effects.clear();
   scene.remove(sample);
   rig.mode = 'chase';
   rig.snap();

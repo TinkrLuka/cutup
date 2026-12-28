@@ -129,6 +129,13 @@ export class Effects {
   /** Forget parts that were put back on a car or left far behind. */
   release(object: THREE.Object3D): void { for (const c of this.chunks) if (c.object === object) c.on = false; }
 
+  /** Remove all smoke, sparks and glass at once. */
+  clear(): void {
+    this.smoke.age.fill(1e9); this.sparks.age.fill(1e9); this.sAge.fill(1e9);
+    for (const c of this.chunks) c.on = false;
+    this.live = true;
+  }
+
   shift(dx: number, dz: number): void {
     for (const a of [this.smoke.p, this.sparks.p, this.sp]) for (let i = 0; i < a.length; i += 3) { a[i] -= dx; a[i + 2] -= dz; }
     for (const c of this.chunks) if (c.on && c.object.parent === this.group) { c.object.position.x -= dx; c.object.position.z -= dz; }
