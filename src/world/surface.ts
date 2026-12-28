@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, positionWorld, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
-import { carLight, carShadow, cover, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
+import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
 import type { Mirror } from './mirror.ts';
 
 /** 0 = dry, 1 = just rained */
@@ -74,7 +74,7 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     const n: N = normalize(vec3(grain.y.mul(0.8), grain.x.mul(0.8), 1).mul(vec3(float(1).sub(pool), float(1).sub(pool), 1)));
 
     const cars: N = carLight(at, n).toVar();
-    const light: N = lampLight(at, n, carShadow(at)).add(cars.xyz).add(vec3(0.02, 0.019, 0.024));
+    const light: N = lampLight(at, n, carShadow(at)).add(cars.xyz).add(dotLight(at, n)).add(vec3(0.02, 0.019, 0.024));
     const lit: N = base.mul(light).mul(cars.w).toVar();
     // reflecting beads in the paint send your own headlamps back
     lit.addAssign(white.mul(paint).mul(cars.y).mul(0.8));
@@ -115,8 +115,8 @@ export function concrete(mirror?: Mirror): THREE.MeshBasicNodeMaterial {
     c = c.mul(float(1).sub(a.z.mul(0.4))).mul(float(1).sub(joint.mul(0.8)));
     c = c.mul(0.8); // damp
     const cars: N = carLight(at, n).toVar();
-    const bounce: N = vec3(0.05, 0.043, 0.036).mul(smoothstep(3, 0, up).mul(0.8).add(0.35));
-    const light: N = lampLight(at, n).add(cars.xyz).add(bounce);
+    const bounce: N = vec3(0.038, 0.037, 0.04).mul(smoothstep(3, 0, up).mul(0.8).add(0.35));
+    const light: N = lampLight(at, n).add(cars.xyz).add(bounce).add(dotLight(at, n));
     return hazed(c.mul(light));
   })() as N;
   return m;

@@ -9,6 +9,7 @@ import { HAZE, LAMP, MAX_CARS, hazed, loadMaps, mapsReady, night, type N } from 
 import { Mirror } from './mirror.ts';
 import { Shape } from './shape.ts';
 import { asphalt, concrete, glow, metal } from './surface.ts';
+import { Rng } from '../sim/rng.ts';
 import { signs, spot, type SignSheet } from './signs.ts';
 
 const TOP = 0.98; // concrete part of the side wall
@@ -46,7 +47,7 @@ export class Tokyo {
     // low cloud lit from below by the city: brown at the horizon, almost black above
     const y: N = normalWorldGeometry.y, x: N = normalWorldGeometry.x, z: N = normalWorldGeometry.z;
     const patchy: N = sin(x.mul(5).add(z.mul(3))).mul(sin(z.mul(7).sub(x.mul(2)).add(y.mul(9)))).mul(0.12).add(1);
-    scene.backgroundNode = mix(vec3(0.062, 0.043, 0.034), vec3(0.012, 0.0115, 0.0165), smoothstep(-0.02, 0.5, y)).mul(patchy);
+    scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy);
   }
   /** world position of a place on the road */
   spot(p: number[]): number[] { return new Shape(this.route).world(p[0], p[1], p[2]); }
@@ -64,7 +65,13 @@ export class Tokyo {
     this.plainRoad.matrixAutoUpdate = false; this.plainRoad.visible = false;
     // the ground far below
     const g = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial());
-    (g.material as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.02, 0.015, 0.011)) as N;
+    (g.material as THREE.MeshBasicNodeMaterial).colorNode = Fn(() => {
+      const p: N = positionWorld.xz, q: N = vec2(p.x.mul(0.94).add(p.y.mul(0.34)), p.y.mul(0.94).sub(p.x.mul(0.34)));
+      const line = (v: N, gap: number, w: number): N => smoothstep(w, w * 0.35, v.div(gap).fract().sub(0.5).abs().mul(gap));
+      const road: N = line(q.x, 46, 7).max(line(q.y, 46, 7)), wide: N = line(q.x, 230, 13);
+      const pools: N = sin(q.x.mul(0.21)).mul(sin(q.y.mul(0.21))).mul(0.5).add(0.6);
+      return hazed(vec3(0.012, 0.0105, 0.01).add(vec3(0.115, 0.078, 0.046).mul(road).mul(pools)).add(vec3(0.16, 0.13, 0.1).mul(wide)));
+    })() as N;
     g.position.y = -0.12;
     this.group.add(g);
   }
@@ -84,7 +91,7 @@ export class Tokyo {
       const e = Math.min(to, s + 2);
       for (const h of [0.17, 0.34]) m.pipe([s, w(s) + 0.21, TOP + h], [e, w(e) + 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
       // little lamps that draw the bend, as in the photo
-      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.11, 0.02, 0.035, [0.72, 0.86, 1, 9]);
+      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.11, 0.02, 0.035, [0.66, 0.84, 1, 34]);
       m.box(s + 1, w(s + 1) + 0.085, TOP - 0.15, 0.17, 0.03, 0.075, DARK);
     }
     // sound wall on the left: grey steel sheets with ribs between posts, in long pieces
@@ -125,13 +132,21 @@ export class Tokyo {
     this.keep(m.mesh(metal())); this.keep(l.mesh(glow()));
     const red: number[][] = this.city.lots.filter((b) => b.h > 62).map((b) => [b.x, b.h + 6, b.z]);
     for (const p of red) { at.push(...p); tint.push(1, 0.03, 0.02); }
-    const n = at.length / 3, big = Array.from({ length: n }, (_, i) => i < n - red.length ? 5.5 : 9);
+    const lampsN = at.length / 3 - red.length, big = Array.from({ length: at.length / 3 }, (_, i) => i < lampsN ? 5.5 : 9);
+    // all the small lights of a city at night: doorways, vending machines, car parks, signs around the corner
+    const rnd = new Rng(8), some = [[1, 0.8, 0.55], [1, 0.8, 0.55], [0.8, 0.95, 1], [0.8, 0.95, 1], [0.35, 1, 0.75], [1, 0.45, 0.16], [0.4, 0.6, 1], [1, 0.2, 0.3]];
+    for (const b of this.city.lots) for (let i = 0; i < (b.s > 0 ? 2 : 1); i++) {
+      const a = b.a + Math.floor(rnd.next() * 4) * Math.PI / 2, c = some[Math.floor(rnd.next() * some.length)], q = rnd.range(-0.45, 0.45), long = Math.abs(Math.cos(a - b.a)) > 0.5 ? b.w : b.l, across = long === b.w ? b.l : b.w;
+      at.push(b.x + Math.cos(a) * (long / 2 + 0.7) - Math.sin(a) * across * q, rnd.next() < 0.6 ? rnd.range(2, 6) : rnd.range(6, Math.min(b.h, 34)), b.z + Math.sin(a) * (long / 2 + 0.7) + Math.cos(a) * across * q);
+      tint.push(...c); big.push(rnd.range(1.4, 3.4));
+    }
+    const n = at.length / 3;
     // glow in the damp air around every lamp
     const mat = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const put = (a: number[], size: number): N => instancedBufferAttribute(new THREE.InstancedBufferAttribute(new Float32Array(a), size));
     mat.positionNode = put(at, 3); mat.scaleNode = put(big, 1);
     const r: N = length(uv().sub(0.5)).mul(2), colour: N = put(tint, 3);
-    const isRed: N = smoothstep(0.2, 0.1, colour.y), core: N = exp(r.mul(r).mul(-260)).mul(3).mul(isRed);
+    const isRed: N = smoothstep(0.1, 0.05, colour.y), wide: N = put(big, 1), small: N = smoothstep(4, 3.9, wide), core: N = exp(r.mul(r).mul(-260)).mul(3).mul(isRed).add(exp(r.mul(r).mul(-420)).mul(9).mul(small));
     const pulse: N = mix(float(1), sin(time.mul(2.6)).mul(0.5).add(0.6), isRed);
     mat.colorNode = vec4(colour.mul(exp(r.mul(-5.5)).mul(0.19).add(core)).mul(smoothstep(1, 0.7, r)).mul(pulse), 1) as N;
     this.halos = new THREE.Sprite(mat as unknown as THREE.SpriteMaterial);
@@ -179,7 +194,7 @@ export class Tokyo {
   /** Lamps near the car light its body; cars near you light the road. */
   update(view: Pose, traffic: Traffic, brake: boolean, clock: number): void {
     const { route } = this, me = route.at(view.s, { x: 0, z: 0, psi: 0, k: 0 }), cars = night.cars.array as THREE.Vector4[], sizes = night.sizes.array as THREE.Vector4[];
-    night.time.value = clock;
+    night.time.value = clock; night.half.value = route.edge(view.s); night.first.value = route.parts.gate[0] + 40;
     cars[0].set(view.s, view.d, view.yaw - me.psi, brake ? 1 : 0.14); sizes[0].set(2.2, 0.92, 1.2, 1);
     let n = 1;
     for (let far = 0; far < 3 && n < MAX_CARS; far++) for (let i = 0; i < traffic.live.length && n < MAX_CARS; i++) {
@@ -230,7 +245,10 @@ export class Tokyo {
     post.outputNode = Fn(() => {
       const c: N = picture.rgb.add(halo.rgb).toVar();
       const from: N = screenUV.sub(0.5);
-      c.mulAssign(float(1).sub(dot(from, from).mul(0.55)));
+      c.mulAssign(float(1).sub(dot(from, from).mul(0.6)));
+      const lum: N = dot(c, vec3(0.3, 0.55, 0.15));
+      c.assign(mix(vec3(lum), c, 1.13).max(0)); // a little richer
+      c.mulAssign(mix(vec3(0.6, 0.78, 0.98), vec3(1.06, 1.0, 0.95), smoothstep(0.004, 0.16, lum))); // shadows cool and deep, lights warm
       const g: N = fract(sin(dot(screenUV.mul(vec2(917.3, 613.7)).add(fract(time.mul(7.13))), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       return vec4(c.add(g.mul(c.add(0.004)).mul(0.055)).max(0), 1); // a little sensor noise
     })() as N;
