@@ -520,6 +520,8 @@ async function boot(): Promise<void> {
     }
     effects.update(1 / 120, camera);
     show();
+    // the burst windows fly for a moment, so their pieces are known to the graphics chip as well
+    for (let k = 0; k < 6; k++) { model.glass?.update(1 / 20); show(); }
     await new Promise(requestAnimationFrame);
   }
   const shape = { halfWid: 0.95, halfLen: 2.3, height: 1.4, mass: 1500, truck: false };
