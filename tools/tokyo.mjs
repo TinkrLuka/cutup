@@ -61,9 +61,9 @@ if (mode === 'shot') {
 } else {
   // follow the middle of the road with real steering, as fast as each bend allows
   const top = Number(rest[0]) || 110;
-  await page.evaluate((top) => {
+  await page.evaluate(([top, from]) => {
     const c = window.cutup, p = { x: 0, z: 0, psi: 0, k: 0 }; c.probe.on = true; window.where = [];
-    c.car.place(c.road, 12, 0, 10);
+    c.car.place(c.road, from, 0, 10);
     window.pilot = () => {
       const me = c.car.pose, v = c.car.speed;
       let want = top / 2.237;
@@ -80,7 +80,7 @@ if (mode === 'shot') {
       if (c.probe.n) window.where[c.probe.n - 1] = me.s;
     };
     const poll = c.input.poll.bind(c.input); c.input.poll = () => { poll(); window.pilot(); };
-  }, top);
+  }, [top, Number(rest[1]) || 12]);
   const until = Date.now() + 150000; let s = 0, was = 0;
   while (Date.now() < until) { await page.waitForTimeout(1000); s = await page.evaluate(() => window.cutup.car.pose.s); if (s < was - 500) break; was = Math.max(was, s); }
   const r = await page.evaluate(() => {
