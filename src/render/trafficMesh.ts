@@ -5,7 +5,7 @@ import { DamageModel } from '../damage/damage.ts';
 import type { CrashWorld } from '../sim/crash.ts';
 import { MAX_TRAFFIC, TRUCK, type Traffic } from '../sim/traffic.ts';
 import type { Road, RoadPoint } from '../sim/road.ts';
-import { KINDS, bodywork, drawSheet, instancedRide, pieces as skinOf, singleRide, whole, type Sheet, type Skin } from '../world/fleet.ts';
+import { KINDS, core, coreLook, bodywork, drawSheet, instancedRide, pieces as skinOf, singleRide, whole, type Sheet, type Skin } from '../world/fleet.ts';
 
 type Role = 'body' | 'glass' | 'roof' | 'dark' | 'wheel';
 interface Piece { role: Role; geometry: THREE.BufferGeometry; shade: number; x: number; y: number; z: number }
@@ -57,8 +57,9 @@ interface Breakable { root: THREE.Group; damage: DamageModel; paint: THREE.MeshS
 function streetCopy(kind: number, skins: Skin[], sheet: Sheet, cube: THREE.CubeTexture): Breakable {
   const k = KINDS[kind], root = new THREE.Group(), size = new THREE.Vector3(k.wide, k.high, k.long), ride = singleRide(), m = bodywork(sheet, cube, ride, true), wheels: THREE.Object3D[] = [];
   for (const p of skins) { const mesh = new THREE.Mesh(p.geometry.clone().scale(size.x, size.y, size.z), m); mesh.name = p.name; if (p.role === 'wheel') { const c = new THREE.Vector3(); mesh.geometry.computeBoundingBox(); mesh.geometry.boundingBox!.getCenter(c); mesh.geometry.translate(-c.x, -c.y, -c.z); mesh.position.copy(c); wheels.push(mesh); } root.add(mesh); }
+  const inside = new THREE.Mesh(core(k), coreLook()); inside.name = 'inside'; root.add(inside);
   root.visible = false;
-  const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2 });
+  const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2, shrug: 4, hold: 1.7 });
   return { root, damage, paint: [], shades: [], truck, owner: -1, born: 0, size, kind, ride };
 }
 
@@ -88,7 +89,7 @@ function breakable(pieces: Piece[], truck: boolean): Breakable {
   inside.name = 'inside';
   root.add(inside);
   root.visible = false;
-  const damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.17 });
+  const damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.17, shrug: 4, hold: 1.7 });
   return { root, damage, paint, shades, truck, owner: -1, born: 0, size };
 }
 
@@ -103,12 +104,31 @@ export class TrafficMesh {
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private q = new THREE.Quaternion();
   private turn = 0;
+  /** where every car is drawn: x, z, forward x, forward z, height. And how far the camera is lifted over one */
+  private where = new Float32Array(MAX_TRAFFIC * 5); private shape: Traffic | null = null; private lift = 0;
 
   private fleet: { mesh: THREE.InstancedMesh; ride: ReturnType<typeof instancedRide> }[] = [];
 
   /** which everyday car stands for traffic car i */
   private kindOf(tr: Traffic, i: number): number { return tr.kind[i] === TRUCK ? 4 : tr.halfLen[i] > 2.8 ? 3 : tr.height[i] < 1.47 ? 0 : tr.height[i] < 1.58 ? 1 : 2; }
   private colour(tr: Traffic, i: number, k: number): number[] { const p = KINDS[k].paints, v = Math.sin(i * 12.9 + tr.born[i] * 78.2) * 43758.5; return p[Math.floor((v - Math.floor(v)) * p.length)]; }
+
+  /** The camera never goes through a car: it rises over whatever is where it wants to be. */
+  clear(cam: THREE.Camera, dt: number): void {
+    const tr = this.shape; let want = 0, must = 0;
+    if (tr?.enabled) for (let i = 0; i < MAX_TRAFFIC; i++) {
+      if (!tr.live[i]) continue;
+      const o = i * 5, w = this.where, dx = cam.position.x - w[o], dz = cam.position.z - w[o + 1];
+      if (dx * dx + dz * dz > 120) continue;
+      const along = Math.abs(dx * w[o + 2] + dz * -w[o + 3]), across = Math.abs(dx * w[o + 3] + dz * w[o + 2]);
+      const off = Math.hypot(Math.max(0, along - tr.halfLen[i]), Math.max(0, across - tr.halfWid[i])), need = w[o + 4] + 0.4 - cam.position.y;
+      if (need <= 0 || off > 1.6) continue;
+      want = Math.max(want, need * Math.min(1, (1.6 - off) / 1.1)); if (off < 0.35) must = Math.max(must, need);
+    }
+    this.lift = Math.max(must, this.lift + (want - this.lift) * (1 - Math.exp(-(want > this.lift ? 14 : 4) * dt)));
+    if (this.lift < 0.002) return;
+    cam.position.y += this.lift; cam.rotation.x -= Math.atan(this.lift / 7);
+  }
 
   constructor(cube: THREE.CubeTexture | null = null) {
     const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
@@ -255,6 +275,7 @@ export class TrafficMesh {
         m[9] = p.x + Math.cos(p.psi) * d - ox; m[10] = 0; m[11] = p.z + Math.sin(p.psi) * d - oz;
       }
       if (this.rise) { this.rise(tr.s[i], tr.d[i], m[9], m[11], this.hill); m[10] += this.hill.up; if (!body) m[7] -= this.hill.steep; }
+      const o5 = i * 5; this.where[o5] = m[9]; this.where[o5 + 1] = m[11]; this.where[o5 + 2] = -m[6]; this.where[o5 + 3] = m[8]; this.where[o5 + 4] = m[10] + h; this.shape = tr;
       const copy = this.copyOf[i] >= 0 ? this.copies[this.copyOf[i]] : null;
       if (copy) {
         copy.root.position.set(m[9], m[10], m[11]);

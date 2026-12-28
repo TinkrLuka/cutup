@@ -41,8 +41,19 @@ export class Rig {
   private shown = 60;
   private path = 0;
   private high = 0;
+  /** looking around: turned sideways and up or down from the usual place, and seconds until it glides back */
+  turnX = 0; turnY = 0; private held = 0; private ease = 0; private jolt = 0;
 
-  snap(): void { this.fresh = true; }
+  snap(): void { this.fresh = true; this.turnX = this.turnY = this.jolt = 0; }
+
+  /** two fingers on the trackpad, in pixels */
+  look(dx: number, dy: number): void {
+    // the trackpad keeps rolling for a while after the fingers left: the last faint pixels do not count
+    if (Math.abs(dx) + Math.abs(dy) < 3) return;
+    this.held = 0.22; this.ease = 0;
+    this.turnX = wrap(this.turnX - dx * 0.0042 * K.lookSpeed);
+    this.turnY = clamp(this.turnY - dy * 0.0028 * K.lookSpeed, -0.3, 0.95);
+  }
 
   /** a car just went by close: a small push away from it */
   nudge(side: number, amount: number): void {
@@ -51,7 +62,7 @@ export class Rig {
   }
 
   hit(amount: number, side: number): void {
-    this.kick.v += amount * K.camHit;
+    this.kick.v += amount * K.camHit; this.jolt = Math.min(1.6, Math.max(this.jolt, amount));
     this.nudgeX.v -= side * amount * K.camHitSide;
     this.nudgeR.v += side * amount * K.camHitTilt;
   }
@@ -86,11 +97,19 @@ export class Rig {
     // Very small, smooth buzz that only shows up at speed.
     const buzz = tune.shake * smooth(speed, K.shakeFrom, K.shakeFull);
     const t = this.time;
-    const sx = buzz * K.shakeSide * (Math.sin(t * 41) + 0.6 * Math.sin(t * 67.3 + 1));
-    const sy = buzz * K.shakeUp * (Math.sin(t * 47.7 + 2) + 0.6 * Math.sin(t * 73.1));
+    this.jolt *= Math.exp(-7 * dt);
+    this.held -= dt;
+    if (this.held <= 0 && (this.turnX || this.turnY)) {
+      this.ease = Math.min(1, this.ease + dt * 3);
+      const k = Math.exp(-K.lookBack * this.ease * dt);
+      this.turnX *= k; this.turnY *= k;
+      if (Math.abs(this.turnX) + Math.abs(this.turnY) < 0.0005) this.turnX = this.turnY = 0;
+    }
+    const sx = buzz * K.shakeSide * (Math.sin(t * 41) + 0.6 * Math.sin(t * 67.3 + 1)) + this.jolt * 0.011 * K.camHitTilt * Math.sin(t * 83 + 2 * Math.sin(t * 31));
+    const sy = buzz * K.shakeUp * (Math.sin(t * 47.7 + 2) + 0.6 * Math.sin(t * 73.1)) + this.jolt * 0.016 * K.camHitTilt * Math.sin(t * 97 + 2 * Math.sin(t * 37));
 
     const hood = this.mode === 'hood' && !crashed;
-    const yaw = hood ? pose.yaw + pose.steer * 0.06 : this.yaw;
+    const yaw = hood ? pose.yaw + pose.steer * 0.06 : this.yaw + this.turnX;
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     if (hood) {
       const f = K.hoodX - push * 0.05;
@@ -101,10 +120,12 @@ export class Rig {
       const dist = tune.distance + push + fast * K.camSpeedBack + this.high * K.crashBack;
       const height = tune.height + this.high * 0.8 - push * 0.13 + kick * 0.35;
       const side = nx - lean * K.camLean;
-      cam.position.set(x - sn * dist + cs * side, height, z + cs * dist + sn * side);
+      // looked at from higher or lower: swing around the car at the same distance
+      const base = Math.atan2(height - 0.8, dist), up = clamp(base + this.turnY, 0.02, 1.35), far = Math.hypot(height - 0.8, dist), back = this.turnY ? Math.cos(up) * far : dist;
+      cam.position.set(x - sn * back + cs * side, this.turnY ? 0.8 + Math.sin(up) * far : height, z + cs * back + sn * side);
       const down = Math.atan2(tune.height - K.camLookAt, tune.distance + K.camLookFar);
       const low = cam.aspect < 1 ? 0.12 : 0; // upright phone: lift the car above the pedals
-      cam.rotation.set(-down - low + push * 0.02 + sy, -yaw + sx, -lean * K.camTilt + nr, 'YXZ');
+      cam.rotation.set(-down - low - (this.turnY ? up - base : 0) + push * 0.02 + sy, -yaw + sx, -lean * K.camTilt + nr, 'YXZ');
     }
     // a tall narrow screen would only show one lane: open the view until the road fits
     if (cam.aspect < 1.2) this.shown = (Math.atan(Math.max(Math.tan((this.fov * Math.PI) / 360), 0.5 / cam.aspect)) * 360) / Math.PI; else this.shown = this.fov;

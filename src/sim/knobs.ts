@@ -86,7 +86,8 @@ export const GROUPS = {
     camNudge: ['Near miss shove', 2.4, 0, 12], camNudgeTilt: ['Near miss tilt', 0.42, 0, 3], camNudgeHz: ['Shove spring speed', 2.6, 0.5, 10], camNudgeDamp: ['Shove spring calm', 0.42, 0.05, 0.99], camNudgeMax: ['Shove limit (m)', 0.5, 0, 2], camHit: ['Hit kick', 3.2, 0, 15], camHitSide: ['Hit side shove', 3, 0, 15], camHitTilt: ['Hit tilt', 0.6, 0, 4], camHitHz: ['Kick spring speed', 3.4, 0.5, 10], camHitDamp: ['Kick spring calm', 0.4, 0.05, 0.99],
     shakeFrom: ['Shake starts (m/s)', 38, 0, 90], shakeFull: ['Shake full (m/s)', 95, 10, 130], shakeSide: ['Shake sideways', 0.0011, 0, 0.01], shakeUp: ['Shake up and down', 0.0013, 0, 0.01], camLookAt: ['Look height (m)', 1, 0, 3], camLookFar: ['Look distance (m)', 2.5, 0.5, 15],
     crashUp: ['Rises in crashes', 0.9, 0, 5], crashUpAir: ['Rises when you fly', 0.6, 0, 3], crashBack: ['Backs off in crashes', 1.6, 0, 6], hoodX: ['Hood cam forward (m)', 0.62, -1, 2.5], hoodY: ['Hood cam height (m)', 1.13, 0.5, 2.5], hoodDown: ['Hood cam looks down', 0.035, -0.2, 0.3],
-    slowAt: ['Slow motion needs a hit of (m/s)', 13, 2, 80], slowTime: ['Slow motion time (s)', 0.75, 0, 5], slowSpeed: ['Slow motion speed', 0.32, 0.05, 1],
+    lookSpeed: ['Trackpad look speed', 1, 0.1, 4], lookBack: ['Trackpad glides back', 5, 0.5, 20],
+    slowAt: ['Slow motion needs a hit of (m/s)', 13, 2, 80], slowTime: ['Slow motion time (s)', 0, 0, 5], slowSpeed: ['Slow motion speed', 0.32, 0.05, 1],
   },
   'Effects': {
     sparks: ['Sparks per hit', 1.6, 0, 6], sparkSpread: ['Spark spread', 12, 0, 40], sparkUp: ['Spark height', 6, 0, 25], sparkLife: ['Spark time', 0.45, 0.05, 2], sparkBounce: ['Spark bounce', 0.4, 0, 1], scrapeSparks: ['Scraping sparks', 0.55, 0, 1],

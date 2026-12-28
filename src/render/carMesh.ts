@@ -34,6 +34,8 @@ export interface CarModel {
   cabin: { visible: boolean };
   wheels: THREE.Group[];
   spinners: THREE.Group[];
+  /** pictures that first show in a crash: sent to the graphics chip while loading */
+  later?: THREE.Texture[];
   /** draw every small piece by itself, for warming up */
   apart?: (on: boolean) => void;
   /** hang down when the car is in the air */

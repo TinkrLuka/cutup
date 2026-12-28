@@ -384,6 +384,13 @@ async function boot(): Promise<void> {
     road.at(view.s, here);
     street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
+    if (rig.mode === 'chase') {
+      if (Math.abs(rig.turnX) > 0.03) { // looking around: stay between the walls
+        const sn = Math.sin(here.psi), cs = Math.cos(here.psi), d = view.d + (camera.position.x - x) * cs + (camera.position.z - z) * sn, most = road.edge(view.s) - 0.35, over = Math.max(-most, Math.min(most, d)) - d;
+        camera.position.x += cs * over; camera.position.z += sn * over;
+      }
+      trafficMesh.clear(camera, dt);
+    }
     camera.updateMatrixWorld();
     effects.update(simDt, camera);
     if (model.glass) { model.glass.carry.set(car.vx, tumbling ? crash.vy[0] : 0, car.vz); model.glass.update(simDt); }
@@ -480,6 +487,7 @@ async function boot(): Promise<void> {
   if (!tokyo) await renderer.compileAsync(scene, camera);
   progress('Practice crash', 0.9);
   await breathe();
+  for (const t of model.later ?? []) renderer.initTexture(t);
   // every kind of thing that can appear in a crash is drawn once now, so nothing compiles mid-crash
   const cracked = crackedGlassMaterial();
   const sample = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), cracked);
@@ -530,6 +538,8 @@ async function boot(): Promise<void> {
   showState();
   times.fill(16.7);
 
+  // two fingers on the trackpad look around; let go and the view glides back behind the car
+  renderer.domElement.addEventListener('wheel', (e) => { e.preventDefault(); if (!e.ctrlKey) rig.look(e.deltaX, e.deltaY); }, { passive: false });
   document.addEventListener('visibilitychange', () => {
     last = 0;
     input.clear();
