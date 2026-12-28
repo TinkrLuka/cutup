@@ -93,7 +93,7 @@ if (process.argv[1]?.endsWith('crashlab.ts')) {
   let n = 0;
   const worst: Record<string, [number, string][]> = {};
   const add = (group: string, name: string, r: Lab): void => { n++; if (r.control > -2) (worst[group] ??= []).push([r.turned, line(name, r)]); };
-  for (const preset of ['grip', 'drift'] as const) {
+  for (const preset of (process.argv[2] ? [process.argv[2] as PresetId] : ['grip', 'drift'] as PresetId[])) {
     for (const faster of [4, 8, 12, 16]) for (const base of [40, 65, 100]) for (const offset of [-1.7, -1.2, -0.6, 0, 0.3, 0.9, 1.5]) for (const angle of [-6, 0, 6]) for (const throttle of [0, 1]) {
       add(`${preset} small bump`, `${preset} +${faster} at ${base} off ${offset} ang ${angle} gas ${throttle}`, await lab({ mph: base + faster, preset, offset, angle, throttle, npc: { mph: base }, seconds: 3 }));
     }
@@ -107,6 +107,6 @@ if (process.argv[1]?.endsWith('crashlab.ts')) {
   for (const [g, list] of Object.entries(worst)) {
     list.sort((a, b) => b[0] - a[0]);
     console.log(`${g}: ${list.length}, median turn ${list[list.length >> 1][0].toFixed(0)}`);
-    for (const [, l] of list.slice(0, 1)) console.log('   ' + l);
+    for (const [, l] of list.slice(0, 3)) console.log('   ' + l);
   }
 }

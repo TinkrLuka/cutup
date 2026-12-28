@@ -18,7 +18,7 @@ const REBASE = 400;
  * get that by being harder to twist: this is the share of a rigid box's twist that is left.
  * Tires are then given the rest back, so they can turn the car as well as they really do.
  */
-export const TWIST = 0.45, ROLL = 0.5;
+export const TWIST = 0.35, ROLL = 0.4;
 
 /** One dent-worthy contact, in the car's own space: +x right, +y up, -z forward, y = 0 at the road. */
 export interface Impact {
@@ -280,8 +280,20 @@ export class CrashWorld {
       const N = Math.min(weight * 5, Math.max(0, weight - y * k - vy * damp));
       if (N <= 0) continue;
       // flat road: slide speed split along and across the wheel
-      const side = vx * rx + vz * rz;
-      const along = vx * bx + vz * bz;
+      let sx = rx, sz = rz, lx1 = bx, lz1 = bz;
+      if (n < 2) {
+        // Front wheels swing to point where the car is going, like a shopping cart's: real steering
+        // does this by itself (caster), and it is what pulls a sliding car straight again.
+        const out = vx * rx + vz * rz, on = -(vx * bx + vz * bz);
+        if (on > 1) {
+          const turn = Math.max(-0.6, Math.min(0.6, Math.atan2(out, on)));
+          const cs = Math.cos(turn), sn = Math.sin(turn);
+          sx = rx * cs + bx * sn; sz = rz * cs + bz * sn;
+          lx1 = bx * cs - rx * sn; lz1 = bz * cs - rz * sn;
+        }
+      }
+      const side = vx * sx + vz * sz;
+      const along = vx * lx1 + vz * lz1;
       let fs = -side * quarter * 28;
       let fa = -along * quarter * 28;
       // Front wheels brake or jam; rear wheels keep rolling, which is what holds a car's tail behind it.
@@ -289,7 +301,7 @@ export class CrashWorld {
       fa = Math.max(-roll, Math.min(roll, fa));
       const max = Math.sqrt(Math.max(0, (N * 1.02) ** 2 - fa * fa));
       fs = Math.max(-max, Math.min(max, fs));
-      this.f.x = rx * fs + bx * fa; this.f.y = N; this.f.z = rz * fs + bz * fa;
+      this.f.x = sx * fs + lx1 * fa; this.f.y = N; this.f.z = sz * fs + lz1 * fa;
       this.t.x = p.x + ox; this.t.y = y; this.t.z = p.z + oz;
       body.addForceAtPoint(this.f, this.t, false);
       twist += oz * this.f.x - ox * this.f.z;

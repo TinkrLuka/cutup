@@ -564,7 +564,7 @@ export class Traffic {
       crash.dent(0, me.x, me.z, me.yaw, h.px, y, h.pz, -h.nx, -h.nz, j / car.tune.mass, 0.6);
       crash.dent(slot, tx, tz, tyaw, h.px, y, h.pz, h.nx, h.nz, j / mass, 0.6);
     }
-    if (into > 2.2 || body) {
+    if (into > 4.5 || body) {
       if (!body) this.crashes++;
       this.wake(i, road);
       crash.push(slot, h.px, 0.5, h.pz, -jx, -jz);
