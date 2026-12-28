@@ -51,7 +51,7 @@ if (mode === 'crash') {
   }, mph);
   const say = async (n) => console.log(n, await page.evaluate(() => { const { model, car } = window.cutup; const d = model.damage; return JSON.stringify({ hurt: +car.hurt.toFixed(2), bend: +d.deepest.toFixed(2), lost: d.parts.filter((p) => p.gone).map((p) => p.object.name), wheels: d.wheels.filter((w) => w.gone).length, glass: d.panes.map((p) => p.state).join(''), vertices: d.vertices }); }));
   await hit(95); await page.waitForTimeout(2300); await shot('x-light-chase'); await say('95 mph into 54');
-  await hit(145); await page.waitForTimeout(700); await shot('x-hard-now'); await page.waitForTimeout(2600); await shot('x-hard-chase'); await say('145 mph into 54');
+  await hit(145); await page.waitForTimeout(500); await shot('x-hard-now'); await page.waitForTimeout(2600); await shot('x-hard-chase'); await say('145 mph into 54');
   await page.keyboard.press('KeyR'); await page.waitForTimeout(500); await shot('x-repaired'); await say('after R');
   await hit(145); await page.waitForTimeout(3000);
   await from('x-hard-front', [-3.2, 1.6, -5], [0, 0.5, -0.4], 34); await from('x-hard-side', [-6.5, 1.3, 0], [0, 0.55, 0]);

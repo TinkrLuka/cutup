@@ -90,7 +90,7 @@ export const GROUPS = {
   },
   'Effects': {
     sparks: ['Sparks per hit', 1.6, 0, 6], sparkSpread: ['Spark spread', 12, 0, 40], sparkUp: ['Spark height', 6, 0, 25], sparkLife: ['Spark time', 0.45, 0.05, 2], sparkBounce: ['Spark bounce', 0.4, 0, 1], scrapeSparks: ['Scraping sparks', 0.55, 0, 1],
-    glassBits: ['Glass bits', 34, 0, 120], wheelDroop: ['Wheels hang in the air', 0.07, 0, 0.2], glassCubes: ['Window cubes', 1, 0, 1], glassCubeSize: ['Window cube size', 1, 0.3, 4], glassSag: ['Windshield sag', 1, 0, 3], glassSpread: ['Glass spread', 3.2, 0, 15], glassUp: ['Glass jump', 3, 0, 15], partFling: ['Parts fly apart', 2.5, 0, 15], partUp: ['Parts jump', 3, 0, 20], partBounce: ['Parts bounce', 0.32, 0, 0.9], partSlide: ['Parts stop sliding', 2.6, 0.2, 10],
+    glassBits: ['Glass bits', 34, 0, 120], wheelDroop: ['Wheels hang in the air', 0.07, 0, 0.2], glassCubes: ['Window cubes', 1, 0, 1], glassCubeSize: ['Window cube size', 1, 0.3, 4], glassCrumble: ['Broken windows drop out', 0.22, 0, 3], glassSag: ['Windshield sag', 1, 0, 3], glassSpread: ['Glass spread', 3.2, 0, 15], glassUp: ['Glass jump', 3, 0, 15], partFling: ['Parts fly apart', 2.5, 0, 15], partUp: ['Parts jump', 3, 0, 20], partBounce: ['Parts bounce', 0.32, 0, 0.9], partSlide: ['Parts stop sliding', 2.6, 0.2, 10],
     smokeRise: ['Smoke rise', 0.9, 0, 5], smokeDrag: ['Smoke slows', 1.5, 0, 6], smokeEvery: ['Engine smoke gap (s)', 0.09, 0.03, 1], smokeAt: ['Engine smokes from damage', 0.55, 0, 1], smokeLife: ['Engine smoke time', 2.6, 0.3, 6],
   },
   'Sound mix': {

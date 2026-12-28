@@ -244,11 +244,11 @@ export class BrokenPane implements PaneLook {
       const hold = max(left, crumbs);
       m.maskNode = hold.greaterThan(0);
       const lip = float(1).sub(smoothstep(0.0, 0.007, hold)); // sawn-looking edge of the hole, light shines through the thickness
-      const near = exp(length(pa).div(0.16).pow(2).negate()).mul(0.3);
+      const near = exp(length(pa).div(0.16).pow(2).negate()).mul(0.14);
       // every cube faces its own way: a few flash, and which ones changes as the view moves
       const flash = smoothstep(0.8, 1.0, sin(c.g.mul(40).add(view.x.mul(23)).add(view.y.mul(31)).add(c.b.mul(17))));
       const patch = rough.mul(0.35).add(0.85); // some areas catch more light than others
-      cover = c.r.mul(0.4).add(c.b.pow(3).mul(0.24)).mul(patch).add(flash.mul(0.55)).add(lip.mul(0.7)).add(near).add(0.07).clamp(0, 0.96);
+      cover = c.r.mul(0.34).add(c.b.pow(4).mul(0.2)).mul(patch).add(flash.mul(0.42)).add(lip.mul(0.7)).add(near).add(0.03).clamp(0, 0.96);
       tilt = vec3(c.g.sub(0.5), c.b.sub(0.5), 0).mul(0.75);
     } else {
       const zoom = this.kind === 'cover' ? 0.42 : 1;
@@ -293,9 +293,11 @@ export class BrokenPane implements PaneLook {
     const over = total - limit;
     // The spot on the glass nearest the blow, nudged in from the frame.
     let best = this.spots[0], close = 1e9;
+    // broken by the shock running through the body, not by a direct blow: it can start anywhere
+    const loose = pane.box.distanceToPoint(this.at.set(x, y, z)) > 0.45 ? 0.8 : 0;
     for (const s of this.spots) {
       const k = this.glass[s.skin].rest, i = s.a * 3;
-      const d = Math.hypot(k[i] - x, k[i + 1] - y, k[i + 2] - z) + Math.max(0, 0.09 * (kind === 'cover' ? 0.35 : 1) - s.edge) * 3;
+      const d = Math.hypot(k[i] - x, k[i + 1] - y, k[i + 2] - z) + Math.max(0, 0.09 * (kind === 'cover' ? 0.35 : 1) - s.edge) * 3 + Math.random() * loose;
       if (d < close) { close = d; best = s; }
     }
     // the first blow starts one web, a later one somewhere else starts the second
@@ -350,8 +352,10 @@ export class BrokenPane implements PaneLook {
   update(dt: number): void {
     if (!this.busy) return;
     const f = this.fallen.value, w = this.want, h0 = this.hits[0].value, h1 = this.hits[1].value;
+    // what still hangs there shakes loose bit by bit until only the corners are left
+    if (this.kind === 'tempered') for (let n = 0; n < this.used; n++) if (w[n] > 0 && w[n] < 0.55) w[n] += dt * K.glassCrumble;
     f.x = Math.min(w[0], f.x + dt * 3.2); f.y = Math.min(w[1], f.y + dt * 3.2);
-    this.busy = f.x < w[0] || f.y < w[1];
+    this.busy = f.x < w[0] || f.y < w[1] || (this.kind === 'tempered' && ((w[0] > 0 && w[0] < 0.55) || (w[1] > 0 && w[1] < 0.55)));
     if (f.x <= 0 && f.y <= 0) return;
     const cover = this.kind === 'cover', rim = cover ? 0.004 : 0.02, c = this.carry, n = this.f.n;
     for (const s of this.spots) {
