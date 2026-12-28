@@ -178,7 +178,7 @@ export class Tokyo {
   update(view: Pose, traffic: Traffic, brake: boolean, clock: number): void {
     const { route } = this, me = route.at(view.s, { x: 0, z: 0, psi: 0, k: 0 }), cars = night.cars.array as THREE.Vector4[], sizes = night.sizes.array as THREE.Vector4[];
     night.time.value = clock;
-    cars[0].set(view.s, view.d, view.yaw - me.psi, brake ? 1 : 0.12); sizes[0].set(2.2, 0.92, 1.2, 1);
+    cars[0].set(view.s, view.d, view.yaw - me.psi, brake ? 1 : 0.14); sizes[0].set(2.2, 0.92, 1.2, 1);
     let n = 1;
     for (let far = 0; far < 3 && n < MAX_CARS; far++) for (let i = 0; i < traffic.live.length && n < MAX_CARS; i++) {
       const ds = traffic.s[i] - view.s;
@@ -192,7 +192,7 @@ export class Tokyo {
       const k = base + j, ds = (k + 0.5) * LAMP.gap - view.s, dd = -LAMP.reach - view.d, h = LAMP.high - 0.8, r2 = ds * ds + dd * dd + h * h;
       const l = this.lights[(k % 2 + 2) % 2], c = lampOf(k), sn = Math.sin(me.psi), cs = Math.cos(me.psi), fade = 1 - Math.min(1, Math.abs(ds) / LAMP.gap);
       l.color.setRGB(c[0], c[1], c[2]);
-      l.intensity = 5.2 * (LAMP.high ** 2 / r2) * Math.min(1, fade * 3);
+      l.intensity = 2.3 * (LAMP.high ** 2 / r2) * Math.min(1, fade * 3);
       l.position.set(sn * ds + cs * dd, h, -cs * ds + sn * dd); l.target.position.set(0, 0, 0);
       l.updateMatrixWorld(); l.target.updateMatrixWorld();
     }

@@ -141,7 +141,7 @@ const cargo = (name: string, long: number, wide: number, high: number, cabHigh: 
 });
 export const KINDS: Kind[] = [sedan, hatch, minivan, cargo('box truck', 6.4, 2.12, 2.9, 2.05, 1.65, [0.85, 4.7], 0.37, 0.95), cargo('truck', 9.2, 2.46, 3.5, 2.75, 2.0, [1.2, 6.6, 7.85], 0.48, 1.18)];
 
-export interface Skin { role: 'body' | 'wheel'; name: string; geometry: THREE.BufferGeometry }
+export interface Skin { role: 'body' | 'wheel' | 'glass'; name: string; geometry: THREE.BufferGeometry }
 
 /** Pieces of one car, scaled to 1 x 1 x 1: nose at z = -0.5, wheels on y = 0. */
 export function pieces(k: Kind, row: number): Skin[] {
@@ -172,12 +172,18 @@ export function pieces(k: Kind, row: number): Skin[] {
     return [SIDE - 6, y0 + 6]; // roof and hood: bare paint
   };
   const emit = (P: THREE.Vector3[], n: THREE.Vector3[], f: THREE.Vector3): void => P.forEach((p, i) => { pos.push(p.x / k.wide, p.y / k.high, p.z / L); nor.push(n[i].x, n[i].y, n[i].z); const [u, v] = look(p, f); uv.push(u / W, v / H); });
-  for (const t of faces) { const P = t.map(([u, v]) => rows[u][v]), f = c.crossVectors(a.subVectors(P[1], P[0]), b.subVectors(P[2], P[0])).normalize().clone(); const n = t.map(([u, v]) => { const m = N1[u][v]; return m.dot(f) > 0.72 ? m : f; }); emit(P, n, f); }
+  const windows: [number[], number[], number[]] = [[], [], []], cabEnd = k.name.includes('truck') ? k.top[4][0] : 1e9;
+  for (const t of faces) { const P = t.map(([u, v]) => rows[u][v]), f = c.crossVectors(a.subVectors(P[1], P[0]), b.subVectors(P[2], P[0])).normalize().clone(); const n = t.map(([u, v]) => { const m = N1[u][v]; return m.dot(f) > 0.72 ? m : f; });
+    // the window band and the sloping front and rear screens are their own piece, so they can crack
+    const z = (P[0].z + P[1].z + P[2].z) / 3 + L / 2, y = (P[0].y + P[1].y + P[2].y) / 3, tall = along(k.top, z) - along(k.belt, z), over = y > along(k.belt, z) - 0.01;
+    const band = t.every(([, v]) => (v >= 8 && v <= 10) || (v >= 14 && v <= 16));
+    if (z < cabEnd && over && tall > 0.12 && (band || Math.abs(f.z) > 0.35)) { const keep = [pos.length, uv.length]; emit(P, n, f); windows[0].push(...pos.splice(keep[0])); windows[1].push(...nor.splice(keep[0])); windows[2].push(...uv.splice(keep[1])); }
+    else emit(P, n, f); }
   for (const [i, s] of [[0, -1], [rows.length - 1, 1]]) { const r = rows[i], f = new THREE.Vector3(0, 0, s), mid = new THREE.Vector3(0, (r[0].y + r[12].y) / 2, r[0].z); for (let j = 0; j + 1 < M; j++) emit(s > 0 ? [mid, r[j], r[j + 1]] : [mid, r[j + 1], r[j]], [f, f, f], f); }
   const g = new THREE.BufferGeometry();
   const wrap = (P: number[], n: number[], u: number[]): THREE.BufferGeometry => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); return q; };
   void g;
-  out.push({ role: 'body', name: 'body', geometry: wrap(pos, nor, uv) });
+  out.push({ role: 'body', name: 'body', geometry: wrap(pos, nor, uv) }, { role: 'glass', name: 'glass', geometry: wrap(...windows) });
   // wheels: tyre and a drawn rim, from the last cell row corner of the sheet
   for (const z of k.wheels) for (const s of [-1, 1]) {
     const P: number[] = [], n: number[] = [], u: number[] = [], wide = k.r * 0.68, x1 = s * (k.wide / 2 - 0.015), x0 = x1 - s * wide, R = k.r, S = 20;

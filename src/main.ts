@@ -76,7 +76,7 @@ async function boot(): Promise<void> {
   // The player drives the RX-7. The plain car only steps in if its file cannot be loaded.
   const model: CarModel = await loadRx7(tokyo ? tokyo.lights : sun, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62)).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
   const effects = new Effects();
-  const trafficMesh = new TrafficMesh();
+  const trafficMesh = new TrafficMesh(tokyo ? tokyo.cube.texture : null);
   if (tokyo) quality.most = 16;
   const skids = new Skids();
   if (roadMesh) scene.add(roadMesh.group);
@@ -352,7 +352,7 @@ async function boot(): Promise<void> {
       model.wheels[i].rotation.y = i < 2 ? -view.steer : 0;
       model.spinners[i].rotation.x = -(view.spin[i] % (Math.PI * 2));
     }
-    model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? model.brakeGlow[1] : model.brakeGlow[0];
+    model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? model.brakeGlow[1] : tokyo ? 3.2 : model.brakeGlow[0];
 
     road.at(view.s, here);
     street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
