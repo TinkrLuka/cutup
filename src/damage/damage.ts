@@ -21,6 +21,8 @@ export interface DamageOptions {
   maxEdge?: number;
   /** cut bumpers, hood and windows out of one-piece bodies */
   carve?: boolean;
+  /** part of every blow, in m/s, that loosens no panel and breaks no window, so nudges do not add up. `hold`: how much longer panels last */
+  shrug?: number; hold?: number;
   /** upper limit of vertices to add detail to; denser models are used as they are */
   maxVertices?: number;
 }
@@ -85,6 +87,7 @@ export class DamageModel {
   /** this object hangs crooked now, or (gone) is about to be drawn or to move on its own */
   onMoved: (object: THREE.Object3D, gone: boolean) => void = () => {};
   private touched = false;
+  private shrug = 0;
   /** worst bend so far at each end, 0..1 */
   front = 0; rear = 0;
   vertices = 0;
@@ -99,7 +102,8 @@ export class DamageModel {
 
   constructor(root: THREE.Object3D, options: DamageOptions = {}) {
     this.root = root;
-    const { maxEdge = 0.15, carve = true, maxVertices = 60000 } = options;
+    const { maxEdge = 0.15, carve = true, maxVertices = 60000, shrug = 0, hold = 1 } = options;
+    this.shrug = shrug;
     const wheelRoots = new Set<THREE.Object3D>(options.wheels ?? []);
     if (!options.wheels) root.traverse((o) => { if (/wheel/i.test(o.name) && ![...wheelRoots].some((w) => isInside(o, w))) wheelRoots.add(o); });
 
@@ -155,7 +159,7 @@ export class DamageModel {
       const box = new THREE.Box3();
       o.traverse((c) => { const s = skinOf.get(c as THREE.Mesh); if (s) box.union(s.box); });
       if (box.isEmpty() || skinOf.get(o as THREE.Mesh)?.glass) return;
-      this.parts.push({ object: o, stress: 0, limit: rule[1], centre: box.getCenter(new THREE.Vector3()), gone: false, home: o.parent!, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone(), size: box.getSize(new THREE.Vector3()).length() });
+      this.parts.push({ object: o, stress: 0, limit: rule[1] * hold, centre: box.getCenter(new THREE.Vector3()), gone: false, home: o.parent!, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone(), size: box.getSize(new THREE.Vector3()).length() });
     });
     for (const w of wheelRoots) {
       this.wheels.push({ object: w, stress: 0, centre: w.getWorldPosition(new THREE.Vector3()).applyMatrix4(toCar), gone: false, pos: w.position.clone(), quat: w.quaternion.clone(), home: w.parent! });
@@ -234,10 +238,11 @@ export class DamageModel {
       const d = Math.hypot(c.x - x, c.y - y, c.z - z);
       return Math.max(0, 1 - Math.max(0, d - size * 0.35) / (radius + 0.75));
     };
+    const real = Math.max(0, strength - this.shrug);
     for (const g of this.panes) {
       if (g.state === 2 && !g.look) continue;
       // very hard hits break glass everywhere
-      const more = strength * Math.max(reach(g.centre, 0.8), Math.max(0, strength - BEND.glassFar) * 0.035);
+      const more = real * Math.max(reach(g.centre, 0.8), Math.max(0, strength - BEND.glassFar) * 0.035);
       g.stress += more;
       if (g.look) {
         if (more < 0.3) continue;
@@ -259,7 +264,7 @@ export class DamageModel {
     const push = this.q.set(dx, dy, dz);
     for (const part of this.parts) {
       if (part.gone) continue;
-      part.stress += strength * reach(part.centre, part.size);
+      part.stress += real * reach(part.centre, part.size);
       const sag = Math.min(1, part.stress / (part.limit * BEND.partHold));
       if (sag >= 1) { part.gone = true; this.onMoved(part.object, true); this.onDetach(part.object, push); }
       else if (sag > BEND.sagAt && /bumper/i.test(part.object.name)) { part.object.rotation.z = (part.centre.x + x > 0 ? 1 : -1) * (sag - BEND.sagAt) * 0.16; this.onMoved(part.object, false); }
