@@ -294,10 +294,10 @@ export class BrokenPane implements PaneLook {
     // The spot on the glass nearest the blow, nudged in from the frame.
     let best = this.spots[0], close = 1e9;
     // broken by the shock running through the body, not by a direct blow: it can start anywhere
-    const loose = pane.box.distanceToPoint(this.at.set(x, y, z)) > 0.45 ? 0.8 : 0;
+    const loose = pane.box.distanceToPoint(this.at.set(x, y, z)) > 0.45;
     for (const s of this.spots) {
       const k = this.glass[s.skin].rest, i = s.a * 3;
-      const d = Math.hypot(k[i] - x, k[i + 1] - y, k[i + 2] - z) + Math.max(0, 0.09 * (kind === 'cover' ? 0.35 : 1) - s.edge) * 3 + Math.random() * loose;
+      const d = (loose ? Math.random() : Math.hypot(k[i] - x, k[i + 1] - y, k[i + 2] - z)) + Math.max(0, 0.09 * (kind === 'cover' ? 0.35 : 1) - s.edge) * 3;
       if (d < close) { close = d; best = s; }
     }
     // the first blow starts one web, a later one somewhere else starts the second
@@ -309,16 +309,16 @@ export class BrokenPane implements PaneLook {
       if (this.used === 1) { this.used = 2; second.set(best.x, best.y, Math.random() * 6.28, 0); }
     }
     if (kind === 'tempered') {
-      this.want[n] = Math.max(this.want[n], over > 7 ? 3 : 0.05 + over * 0.045);
+      this.want[n] = Math.max(this.want[n], over > 7 ? 3 : (loose ? 0.16 : 0.05) + over * 0.045);
     } else {
       const wide = kind === 'cover' ? 0.42 : 1;
-      this.reach[n] = Math.min(1.75, Math.max(this.reach[n], 0.13 + over * 0.085)) ;
+      this.reach[n] = Math.min(1.75, Math.max(this.reach[n], 0.13 + over * 0.085));
       // a really hard blow never leaves just one neat web
       if (kind === 'laminated' && over > 9 && this.used === 1) {
         const far = this.spots[(this.spots.length * (0.2 + Math.random() * 0.6)) | 0];
         this.used = 2; second.set(far.x, far.y, Math.random() * 6.28, 0); this.reach[1] = 0.55;
       }
-      this.reach[0] *= 1; first.w = this.reach[0] * wide; second.w = this.reach[1] * wide;
+      first.w = this.reach[0] * wide; second.w = this.reach[1] * wide;
       if (kind === 'cover' && over > 5) this.want[0] = Math.min(0.3, 0.03 + (over - 5) * 0.012);
       if (kind === 'laminated' && over > 3) {
         const into = f.n.x * dx + f.n.y * dy + f.n.z * dz > 0.3 ? 1 : -1; // pushed out only when hit from inside
