@@ -83,6 +83,17 @@ export class Car {
   hit = 0; // closing speed of a new impact this step
   hitSide = 0;
   wallHits = 0;
+  /** set for one step when a hit is too hard for this simple model */
+  wantsCrash = false;
+  /** true when a crash world is there to take over */
+  canCrash = false;
+  /** damage, 1 = finished */
+  hurt = 0;
+  /** bent wheels pull to one side */
+  pull = 0;
+  dead = false;
+  /** last hard touch with the barrier: world point and push direction, strength 0 when none */
+  readonly wallDent = { x: 0, z: 0, nx: 0, nz: 0, strength: 0 };
   faults = 0;
 
   spec: CarSpec;
@@ -168,6 +179,7 @@ export class Car {
     copyPose(pose, this.prev);
     this.hit = 0;
     this.scrape = 0;
+    this.wallDent.strength = 0;
     if (this.dazed > 0) this.dazed = Math.max(0, this.dazed - dt);
 
     const L = spec.a + spec.b;
@@ -182,7 +194,7 @@ export class Car {
 
     // ---- pedals: quick ramps that start on the very step the key is read
     const reverse = this.gear < 0;
-    const wantGo = reverse ? input.brake : input.throttle;
+    const wantGo = this.dead ? 0 : reverse ? input.brake : input.throttle;
     const wantStop = reverse ? input.throttle : input.brake;
     this.throttle += clamp(wantGo - this.throttle, -14 * dt, 9 * dt);
     this.brake += clamp(wantStop - this.brake, -16 * dt, 10 * dt);
@@ -208,7 +220,7 @@ export class Car {
     // Sliding: plenty of lock to catch it, only a little more to push it further.
     const catching = shaped * beta > 0;
     const range = normalRange + (Math.min(spec.maxLock, normalRange + (catching ? 0.32 : 0.1)) - normalRange) * slide;
-    let steer = shaped * range;
+    let steer = shaped * range + this.pull * normalRange * 0.35;
 
     // Gentle straightening: with the wheel released, settle parallel to the road.
     let settle = 0;
@@ -433,7 +445,7 @@ export class Car {
   private engineTorque(): number {
     const { spec, tune } = this;
     if (this.limitCut > 0) return 0;
-    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power;
+    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 - 0.55 * Math.min(1, this.hurt));
     const drag = 0.1 * this.torquePeak * tune.power * (this.rpm / spec.redline);
     if (this.rpm <= spec.idle * 1.05 && this.throttle < 0.02) return 0;
     return full * this.throttle - drag * (1 - this.throttle);
@@ -521,6 +533,31 @@ export class Car {
     pose.heave = clamp(this.sh, -0.07, 0.07);
   }
 
+  /** Copy the state of the car's 3D body while a crash plays out. */
+  fromBody(x: number, z: number, yaw: number, vx: number, vz: number, yawRate: number, road: Road): void {
+    const { pose } = this;
+    copyPose(pose, this.prev);
+    this.hit = this.scrape = 0;
+    this.wallDent.strength = 0;
+    pose.x = x; pose.z = z;
+    pose.yaw += wrap(yaw - pose.yaw);
+    this.vx = vx; this.vz = vz; this.yawRate = yawRate;
+    this.ax = this.ay = 0;
+    this.refresh();
+    this.beta = this.u > 3 ? Math.atan2(this.v, this.u) : 0;
+    road.project(x, z, pose.s, this.pos);
+    pose.s = this.pos.s; pose.d = this.pos.d;
+    pose.steer *= 0.97;
+    pose.pitch = pose.roll = pose.heave = 0;
+    this.sx = this.sxv = this.sy = this.syv = 0;
+    this.throttle = this.load = this.steerInput = 0;
+    this.rpm += ((this.dead ? 0 : this.spec.idle) - this.rpm) * 0.02;
+    for (let i = 0; i < 4; i++) { this.wheelW[i] = this.u / this.spec.wheelRadius; pose.spin[i] += this.wheelW[i] * STEP; }
+    this.wheelSlip.fill(Math.min(3, Math.abs(this.v) * 0.4));
+  }
+
+  repair(): void { this.hurt = this.pull = 0; this.dead = false; }
+
   /** Push the car with a hit at a world point. Returns nothing; velocities change. */
   impulse(px: number, pz: number, jx: number, jz: number, turn: number): void {
     const { pose, tune, spec } = this;
@@ -575,6 +612,7 @@ export class Car {
     if (this.dazed <= 0) this.yawRate += clamp(off * 4 - this.yawRate * 2.5, -5, 5) * STEP * 2.5;
     this.pressed = 0.2;
     if (into <= 0) return;
+    if (this.canCrash && into > 10) { this.wantsCrash = true; this.registerHit(into, side); return; }
     const arm = rx * nz - rz * nx;
     const e = into > 3 ? 0.22 : 0.05;
     const hard = smooth(into, 7, 15);
@@ -586,6 +624,7 @@ export class Car {
     const jt = -Math.sign(slip) * Math.min(0.28 * j, Math.abs(slip) * tune.mass * 0.4);
     this.impulse(px, pz, -nx * side * j + tx * jt, -nz * side * j + tz * jt, turn);
     this.registerHit(into, side);
+    if (into > 1.5) { const w = this.wallDent; w.x = px; w.z = pz; w.nx = -nx * side; w.nz = -nz * side; w.strength = into; }
     this.wallHits++;
   }
 
