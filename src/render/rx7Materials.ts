@@ -19,7 +19,7 @@ export type Paint = THREE.MeshPhysicalNodeMaterial;
 const paintLook = (): Node => {
   const c = output.rgb, ao = attribute<'float'>('_ao', 'float');
   const lit = smoothstep(0.03, 0.62, c.r);
-  const hue = mix(vec3(0.86, 0.72, 0.9), vec3(0.9, 0.98, 0.35), lit);
+  const hue = mix(vec3(0.86, 0.72, 0.5), vec3(0.94, 0.94, 0.15), lit);
   const hollow = mix(float(0.1), float(1), smoothstep(0.1, 0.72, ao)); // scoops and gaps go dark, sun or not
   return c.mul(hue).mul(hollow);
 };
@@ -112,7 +112,7 @@ export async function rx7Materials(base: string, sun: THREE.Light): Promise<Reco
   const flake = tex('flake'), grain = tex('grain'), grain3 = tex('grain', false, 3), weave = tex('carbon', true, 4), weaveN = tex('carbon_n', false, 4);
   const two = THREE.DoubleSide;
   const all: Record<string, Paint> = {
-    orange: solid({ color: new THREE.Color(0.78, 0.104, 0.002), metalness: 0.06, roughness: 0.5, normalMap: flake, normalScale: v(0.55), clearcoat: 0.78, clearcoatRoughness: 0.025 }),
+    orange: solid({ color: new THREE.Color(0.95, 0.098, 0), metalness: 0, roughness: 0.6, specularIntensity: 0.25, normalMap: flake, normalScale: v(0.55), clearcoat: 0.78, clearcoatRoughness: 0.025 }),
     orangeshade: solid({ color: new THREE.Color(0.17, 0.022, 0), roughness: 0.6 }),
     black: solid({ color: 0x020203, roughness: 0.5, specularIntensity: 0, clearcoat: 0.72, clearcoatRoughness: 0.02 }),
     hoodblack: solid({ color: 0x030304, roughness: 0.5, specularIntensity: 0, clearcoat: 0.72, clearcoatRoughness: 0.04 }),

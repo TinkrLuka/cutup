@@ -34,7 +34,8 @@ const seen = (env: THREE.Texture): N => Fn(() => {
   const x: N = dot(off, side).add((street.at as N).x), z: N = dot(off, street.ahead).add((street.at as N).y);
   const rx: N = dot(r.xz, side), rz: N = dot(r.xz, street.ahead), up: N = r.y;
 
-  const clouds: N = texture(env, equirectUV(r)).level(0).rgb;
+  // lower sky a little bluer and darker than the light it gives, as in the photos
+  const clouds: N = texture(env, equirectUV(r)).level(0).rgb.mul(vec3(0.62, 0.7, 0.8)).mul(smoothstep(-0.1, 0.75, up).mul(0.35).add(0.72));
   // uneven far hills and trees along the horizon
   const hill: N = mx_noise_float(vec2(rx, rz).normalize().mul(9)).mul(0.022).add(0.05);
   const col: N = mix(vec3(0.17, 0.185, 0.19), clouds, smoothstep(hill.sub(0.012), hill.add(0.012), up)).toVar();
@@ -60,14 +61,14 @@ const seen = (env: THREE.Texture): N => Fn(() => {
   const post: N = float(1).sub(smoothstep(0.08, 0.16, abs(mod(wz, POSTS).sub(POSTS / 2)))).mul(smoothstep(WALL, WALL + 0.05, h)).mul(float(1).sub(smoothstep(4.4, 4.5, h)));
   col.assign(mix(col, vec3(0.13), post.mul(near)));
 
-  const glare: N = smoothstep(0.9985, 0.9996, dot(r, street.sun)).mul(26).add(smoothstep(0.96, 1, dot(r, street.sun)).mul(0.5));
+  const glare: N = smoothstep(0.9985, 0.9996, dot(r, street.sun as N)).mul(26).add(smoothstep(0.96, 1, dot(r, street.sun as N)).mul(0.5));
   const edge: N = float(1).sub(dot(n, eye.negate()).clamp(0, 1));
   return vec4(col.mul(street.sky).add(vec3(1, 0.95, 0.86).mul(glare)), edge.pow(5));
 })();
 
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
 export function coat(env: THREE.Texture, under: N, strength: number, alpha: N): N {
-  const s: N = seen(env), hollow: N = smoothstep(0.12, 0.7, attribute('_ao', 'float'));
+  const s: N = seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
   const f: N = s.w.mul(0.96).add(0.043).mul(strength).mul(hollow);
   return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(f)), alpha);
 }
