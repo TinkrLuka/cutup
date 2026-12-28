@@ -1,0 +1,73 @@
+import * as THREE from 'three/webgpu';
+import { Fn, abs, attribute, cameraPosition, dot, equirectUV, float, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { HALF_WIDTH, LANE_WIDTH } from '../sim/road.ts';
+
+// The clear coat of the RX-7. A still picture of a sky cannot show that the car moves, so each glossy pixel
+// follows its mirrored ray by hand: into the clouds, the far hills, the barrier with its posts, or the road
+// with its lane lines, all at the place where the car really is. This replaces the standard clear coat, so
+// it costs about the same.
+
+/** Where the car is on the road, set every frame. */
+export const street = {
+  car: uniform(new THREE.Vector2()),
+  /** which way the road runs here */
+  ahead: uniform(new THREE.Vector2(0, -1)),
+  /** metres from the middle of the road, metres along it */
+  at: uniform(new THREE.Vector2()),
+  sky: uniform(1),
+  sun: uniform(new THREE.Vector3(0.45, 0.82, 0.34).normalize()),
+};
+const POSTS = 30, WALL = 0.9;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/** What a mirror at this spot would show. */
+const seen = (env: THREE.Texture): N => Fn(() => {
+  const nor: N = normalWorldGeometry;
+  const eye: N = positionWorld.sub(cameraPosition).normalize();
+  const n: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor);
+  const r: N = reflect(eye, n).toVar();
+  const p: N = positionWorld;
+  const side: N = vec2((street.ahead as N).y.negate(), (street.ahead as N).x);
+  const off: N = p.xz.sub(street.car);
+  const x: N = dot(off, side).add((street.at as N).x), z: N = dot(off, street.ahead).add((street.at as N).y);
+  const rx: N = dot(r.xz, side), rz: N = dot(r.xz, street.ahead), up: N = r.y;
+
+  const clouds: N = texture(env, equirectUV(r)).level(0).rgb;
+  // uneven far hills and trees along the horizon
+  const hill: N = mx_noise_float(vec2(rx, rz).normalize().mul(9)).mul(0.022).add(0.05);
+  const col: N = mix(vec3(0.17, 0.185, 0.19), clouds, smoothstep(hill.sub(0.012), hill.add(0.012), up)).toVar();
+
+  // road
+  const down: N = p.y.max(0.02).div(up.negate().max(0.002));
+  const gx: N = x.add(rx.mul(down)), gz: N = z.add(rz.mul(down));
+  const lane: N = abs(mod(gx.add(LANE_WIDTH * 40), LANE_WIDTH).sub(LANE_WIDTH / 2));
+  const dash: N = float(1).sub(smoothstep(0.1, 0.2, lane)).mul(float(1).sub(smoothstep(1.7, 2, abs(mod(gz, 12).sub(6)))));
+  const soft: N = float(1).sub(smoothstep(14, 60, down));
+  const tar: N = vec3(0.105, 0.105, 0.11).add(dash.mul(soft).mul(0.55));
+  const floor: N = mix(vec3(0.3, 0.31, 0.32), tar, float(1).sub(smoothstep(HALF_WIDTH - 0.2, HALF_WIDTH, abs(gx))));
+  col.assign(mix(col, mix(floor, vec3(0.36, 0.38, 0.4), smoothstep(40, 260, down)), smoothstep(0.004, -0.004, up)));
+
+  // barrier and its posts, on whichever side the ray leaves
+  const s: N = rx.greaterThan(0).select(float(1), float(-1));
+  const t: N = s.mul(HALF_WIDTH).sub(x).div(s.mul(abs(rx).max(0.02)));
+  const h: N = p.y.add(up.mul(t)), wz: N = z.add(rz.mul(t));
+  const near: N = float(1).sub(smoothstep(60, 170, t));
+  const wall: N = smoothstep(-0.02, 0.02, h).mul(float(1).sub(smoothstep(WALL - 0.03, WALL + 0.03, h)));
+  const joint: N = smoothstep(0.02, 0.09, abs(mod(wz, 6).sub(3))).mul(0.25).add(0.75);
+  col.assign(mix(col, vec3(0.3, 0.31, 0.33).mul(joint).mul(smoothstep(0, WALL, h).mul(0.6).add(0.55)), wall.mul(near)));
+  const post: N = float(1).sub(smoothstep(0.08, 0.16, abs(mod(wz, POSTS).sub(POSTS / 2)))).mul(smoothstep(WALL, WALL + 0.05, h)).mul(float(1).sub(smoothstep(4.4, 4.5, h)));
+  col.assign(mix(col, vec3(0.13), post.mul(near)));
+
+  const glare: N = smoothstep(0.9985, 0.9996, dot(r, street.sun)).mul(26).add(smoothstep(0.96, 1, dot(r, street.sun)).mul(0.5));
+  const edge: N = float(1).sub(dot(n, eye.negate()).clamp(0, 1));
+  return vec4(col.mul(street.sky).add(vec3(1, 0.95, 0.86).mul(glare)), edge.pow(5));
+})();
+
+/** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
+export function coat(env: THREE.Texture, under: N, strength: number, alpha: N): N {
+  const s: N = seen(env), hollow: N = smoothstep(0.12, 0.7, attribute('_ao', 'float'));
+  const f: N = s.w.mul(0.96).add(0.043).mul(strength).mul(hollow);
+  return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(f)), alpha);
+}
