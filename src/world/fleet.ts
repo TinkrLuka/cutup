@@ -275,9 +275,10 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     if (windows === 'open') Discard(mask.g.greaterThan(0.5)); // the frame around it stays
     let base: N = mix(pic, pic.mul(r.tint), mask.r);
     if (windows === 'cracked') {
-      const p: N = attribute('position', 'vec3'), big: N = mx_worley_noise_vec2(p.mul(10)), small: N = mx_worley_noise_vec2(p.mul(27));
-      const line: N = smoothstep(0.045, 0, big.y.sub(big.x)).max(smoothstep(0.07, 0, small.y.sub(small.x)).mul(0.5)), haze: N = mx_noise_float(p.mul(5)).mul(0.5).add(0.5);
-      base = mix(base, vec3(0.62, 0.68, 0.68), line.mul(haze).add(0.05).mul(mask.g)); mask.y.assign(mask.g.mul(float(1).sub(line.mul(haze).mul(0.7))));
+      // long cracks that stay whole lines, finer ones only from close by: far away they would turn into white dots
+      const p: N = attribute('position', 'vec3'), away: N = positionWorld.sub(cameraPosition).length(), big: N = mx_worley_noise_vec2(p.mul(4.5).add(mx_noise_float(p.mul(9)).mul(0.12))), small: N = mx_worley_noise_vec2(p.mul(17));
+      const wide: N = away.mul(0.0035).add(0.02), line: N = smoothstep(wide, 0, big.y.sub(big.x)).mul(smoothstep(45, 12, away).mul(0.6).add(0.15)).max(smoothstep(wide.mul(2), 0, small.y.sub(small.x)).mul(0.22).mul(smoothstep(9, 3, away)));
+      base = mix(base, vec3(0.42, 0.47, 0.47), line.add(0.05).mul(mask.g)); mask.y.assign(mask.g.mul(float(1).sub(line.mul(0.6))));
     }
     if (both) {
       // where the metal is folded the paint flakes off in streaks, and a pushed-in lamp is a dead lamp
