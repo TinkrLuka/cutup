@@ -25,6 +25,8 @@ export const POSTERS = many(16, (i) => [(i % 8) * 512, 2048 + (i >> 3) * 1024, 5
 export const VENDING = many(2, (i) => [1024 + i * 512, 0, 512, 1024], [2048, 1024]).map((c): Cell => ({ ...c, u: c.u + 4 }));
 /** names on gates and landmarks, 4 to 1 */
 export const PLACES = many(6, (i) => i < 2 ? [3584, 1664 + i * 128, 512, 128] : [2048 + (i - 2) * 512, 1920, 512, 128]);
+/** name board of the station by the sea */
+export const STATION = cell(SIGNS, 2440, 2924, 512, 128);
 /** the giant lanterns of Asakusa, and the name plates of its gates: lying and standing */
 export const LANTERNS = many(2, (i) => [i * 1024, 2304, 1024, 768]), PLAQUE = cell(SIGNS, 2048, 2304, 768, 272), UPRIGHT = cell(SIGNS, 2816, 2304, 272, 512);
 /** name plate of the bronze gate below the mountain */

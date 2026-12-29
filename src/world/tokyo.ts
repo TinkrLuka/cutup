@@ -12,7 +12,7 @@ import { rainbow, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { advert, facade } from './city.ts';
 import { baked, lit, movers, paint } from './loop.ts';
-import { blossomMaterial, leafMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
+import { blossomMaterial, leafMaterial, landMaterial, moon, moonAt, moonlit, treeMaterial } from './pass.ts';
 import { lampFace, yard } from './harbour.ts';
 import { streetMaterials } from './street.ts';
 import { shibuyaMaterials } from './shibuya.ts';
@@ -109,7 +109,7 @@ export class Tokyo {
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'trifle' || stuff === 'grove' || stuff === 'shrub' || stuff === 'leaf' || stuff === 'farleaf' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'trifle' || stuff === 'grove' || stuff === 'shrub' || stuff === 'leaf' || stuff === 'farleaf' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-sea' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }
@@ -273,7 +273,8 @@ export class Tokyo {
     if (endless) {
       night.tunnel.value.set(hole![0], hole![1]); const t = endless.tubeNear(view.s); if (t) night.tube.value.set(t[0], t[1], t[2]);
       const low = endless.street(view.s), glow = low[1] > -1e5 && endless.on((low[0] + low[1]) / 2).part.plan.street?.glow; night.street.value.set(low[0], low[1]); if (glow) night.neon.value.fromArray(glow);
-      moonlit.value += ((endless.on(view.s).part.plan.look === 'pass' ? 1 : 0) - moonlit.value) * 0.02;
+      const bay = route instanceof Country && route.inTown && route.town?.map.sea ? route.town : null; moonlit.value += ((bay || (!here.town && endless.on(view.s).part.plan.look === 'pass') ? 1 : 0) - moonlit.value) * 0.02;
+      if (moonlit.value < 0.03) { if (bay) { const a = Math.PI + 0.55 + bay.psi; moonAt.value.set(Math.sin(a), 0.24, -Math.cos(a)).normalize(); } else moonAt.value.set(-0.34, 0.2, -0.92).normalize(); }
       (night.tones.array as THREE.Vector4[]).forEach((t, i) => { const p = endless.near()[i]; if (p) t.set(p.part.plan.lamp[0], p.part.plan.lamp[1], p.part.plan.lamp[2], p.s0); else t.w = 1e9; });
     }
     const turnNow = view.yaw - me.psi, hx = Math.cos(turnNow), hy = Math.sin(turnNow), land = route instanceof Country ? route : null; night.signal.value = traffic.streets.clock;
@@ -319,7 +320,7 @@ export class Tokyo {
     // small things on the pavements are only there while they are near
     this.unseen.length = 0; if (here.town) for (const q of this.townSlots) { const { stuff } = q.room, small = stuff === 'trifle', near = stuff === 'leaf'; if (!small && !near && stuff !== 'metal' && stuff !== 'farleaf') continue;
       const b = q.geo.boundingSphere!, far = this.near.copy(b.center).applyMatrix4(q.root.matrix).distanceTo(camera.position) - b.radius; for (const m of q.meshes) { if (small) m.visible = far < 130; else if (stuff !== 'metal') m.visible = near === far < 60; if (m.visible && stuff !== 'farleaf' && !near && (small || far > 45)) this.unseen.push(m); } }
-    if (this.sky) { this.sky.visible = this.cityAround; this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.y = here.town && ((this.road as Country).town?.map.canal || (this.road as Country).town?.map.ponds?.length) ? -9 : -0.12; this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
+    if (this.sky) { this.sky.visible = this.cityAround; this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.y = here.town && ((this.road as Country).town?.map.canal || (this.road as Country).town?.map.sea || (this.road as Country).town?.map.ponds?.length) ? -9 : -0.12; this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
