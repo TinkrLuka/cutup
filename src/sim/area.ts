@@ -12,7 +12,7 @@ export interface AreaMap {
   /** a crossing painted all over: middle and reach */ scramble?: [number, number, number]; /** share of houses with lit signs */ signs?: number; /** how many of the places for trees have one */ green?: number; /** share of the gardens along the lanes with a tree or a tall bush at the wall */ leafy?: number;
   /** how round the corners are, where it is not ROUND: streets closer than twice this grow together */ round?: number;
   /** what kind of place: neon, fine, canal, bay (city), wood (Kyoto), post (post town), castle, suburb, retro (a small town's shopping street among family houses) */ style?: string; /** width of each water line that is open water between walls; the others lie under the streets */ canal?: number[]; /** where the signs are thickest */ busyAt?: Spot; /** metres east where the canal is brightest */ heart?: number;
-  /** car parks: ground you can drive all over. islands: what stands in them. bays: middle, way the nose points in degrees, 1 for lorries */ lots?: Spot[][]; islands?: Spot[][]; bays?: number[][];
+  /** car parks: ground you can drive all over. islands: what stands in them. bays: middle, way the nose points in degrees, 1 for lorries */ lots?: Spot[][]; /** coin car parks: middle, way the noses point, number of bays, width */ coins?: number[][]; islands?: Spot[][]; bays?: number[][];
   /** roads on stilts above everything: east, north, height of the road */ ramps?: { p: [number, number, number][]; lanes: number }[];
   /** a quarter of old warriors' houses behind earth walls: middle and reach */ quarter?: [number, number, number];
   /** deep winter: heaps of snow along the kerbs, bare trees, falling flakes */ snow?: number; /** rails in the road */ trams?: Spot[][];

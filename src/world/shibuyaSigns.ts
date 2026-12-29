@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BANNERS, BOARDS, CLOSED, CURTAINS, ELECTRIC, FISH, FLAGS, GATE, LAMPSIGNS, LANTERNS, MORE, MOUNTAIN_PLATE, NAMES, NEW, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, STALLS, STATION, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
+import { BANNERS, BOARDS, CLOSED, COIN_BOARD, COIN_SIGN, CURTAINS, ELECTRIC, FISH, FLAGS, GATE, LAMPSIGNS, LANTERNS, MORE, MOUNTAIN_PLATE, NAMES, NEW, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, STALLS, STATION, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -97,6 +97,8 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   Q.forEach(([t, back, ink], i) => a.cell(SMALL[i], (g, w, h) => { fill(g, w, h, back); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 7; g.strokeRect(12, 12, w - 24, h - 24); const [p, q] = t.split(' '); if (q) { line(g, p, w / 2, h * 0.3, w * 0.7, 76); line(g, q, w / 2, h * 0.68, w * 0.78, 104); } else line(g, t, w / 2, h * 0.53, w * 0.76, 170); }));
   const G: [string, string, string, string][] = [['歌舞伎町一番街', '#f4f4ee', '#c8180c', FONT], ['さくら通り', '#a9f0d2', '#6a2a9a', FONT], ['えびす橋', '#8fd9d2', '#16343a', MINCHO], ['かに ゆであがり', '#fff6e0', '#c01408', MINCHO], ['道頓堀', '#12100e', '#ffd27a', MINCHO], ['大黒パーキングエリア', '#0b4aa8', '#ffffff', FONT]];
   G.forEach(([t, back, ink, face], i) => a.cell(PLACES[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; line(g, t, w / 2, h * 0.54, w * 0.92, 92, face); }));
+  a.cell(COIN_SIGN, (g, w, h) => { fill(g, w, h, '#fdfdf8'); g.fillStyle = '#0b4fc0'; g.fillRect(0, 0, w, h * 0.56); g.fillStyle = '#ffffff'; line(g, 'P', w / 2, h * 0.3, w * 0.7, 168); g.fillStyle = '#d01418'; line(g, '100円', w / 2, h * 0.68, w * 0.86, 78); g.fillStyle = '#ffd400'; g.fillRect(0, h * 0.81, w, h * 0.19); g.fillStyle = '#141414'; line(g, 'ひかりパーク', w / 2, h * 0.91, w * 0.9, 42); });
+  a.cell(COIN_BOARD, (g, w, h) => { fill(g, w, h, '#ffd400'); g.fillStyle = '#d01418'; g.fillRect(0, 0, w, h * 0.24); g.fillStyle = '#ffffff'; line(g, 'コインパーキング 24時間', w / 2, h * 0.13, w * 0.92, 50); g.fillStyle = '#141414'; line(g, '昼 8:00-20:00', w * 0.27, h * 0.38, w * 0.46, 36); line(g, '30分 200円', w * 0.74, h * 0.38, w * 0.44, 46); line(g, '夜 20:00-8:00', w * 0.27, h * 0.57, w * 0.46, 36); line(g, '60分 100円', w * 0.74, h * 0.57, w * 0.44, 46); g.fillStyle = '#0b4fc0'; g.fillRect(0, h * 0.7, w, h * 0.3); g.fillStyle = '#ffffff'; line(g, '夜間最大 500円', w / 2, h * 0.86, w * 0.88, 66); });
   a.cell(STATION, (g, w, h) => { fill(g, w, h, '#0c5a48'); g.strokeStyle = '#f4f4ee'; g.lineWidth = 3; g.strokeRect(5, 5, w - 10, h - 10); g.fillStyle = '#ffffff'; line(g, '鎌倉高校前駅', w / 2, h * 0.42, w * 0.86, 74); line(g, 'KAMAKURAKOKOMAE STA.', w / 2, h * 0.83, w * 0.62, 24, FONT, 700); });
   a.cell(CLOSED, (g, w, h) => { fill(g, w, h, '#ffd21a'); g.fillStyle = '#101010'; line(g, '夜間工事 通行止め', w / 2, h * 0.54, w * 0.92, 60); });
   a.cell(GATE, (g, w, h) => { fill(g, w, h, '#0a1050', '#5a10a0'); g.fillStyle = '#fff'; line(g, '渋谷ひかり坂商店街', w / 2, h * 0.54, w * 0.74, 104); for (const x of [80, w - 80]) put(g, 'star', x, h / 2, 0.5); });
