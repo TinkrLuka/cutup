@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, snowed, type N } from './night.ts';
 import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, THATCH, EARTH, TIN } from './homesShape.ts';
-import { fronts, rooms, street, surface, SURFACE } from './photos.ts';
+import { fronts, indoors, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
 
@@ -27,7 +27,7 @@ function frontLook(): THREE.MeshBasicNodeMaterial {
     const wall: N = pic.rgb.mul(tint).mul(old.x.mul(0.4).add(0.75)).mul(run.mul(-0.42).add(1)).mul(lightOn(at, n));
     // a lit room: the curtain or blind of the photo glows, bare glass shows a ceiling lamp and a pale wall
     const q: N = fract(p), lum: N = dot(pic.rgb, vec3(0.3, 0.6, 0.1)), warm: N = mix(mix(vec3(1, 0.74, 0.46), vec3(1, 0.86, 0.68), id2), mix(vec3(0.86, 0.95, 1), vec3(1, 0.92, 0.78), step(0.6, id2)), office);
-    const strip: N = smoothstep(0.035, 0.015, abs(q.y.sub(0.8).sub(up.mul(0.12)))).mul(office), room: N = mix(vec3(0.3, 0.27, 0.23), vec3(0.52, 0.5, 0.46), smoothstep(0.35, 0.75, q.y)).mul(step(0.35, fract(floor(q.x.mul(7).add(id3.mul(9))).mul(0.618).add(id))).mul(0.4).add(0.6)).add(strip.mul(1.6).mul(smoothstep(0.35, 0.1, w)));
+    const strip: N = smoothstep(0.035, 0.015, abs(q.y.sub(0.8).sub(up.mul(0.12)))).mul(office), right: N = normalize(cross(vec3(0, 1, 0), nor)), look: N = vec2(dot(eye, right), eye.y).div(into.max(0.06)), room: N = mix(indoors(vec2(q.x.mul(1.9).add(id3.mul(4.1)), q.y.mul(3)), float(3), look, p.mul(vec2(1.9, 3)), mix(step(0.55, id2).add(2), step(0.7, id2), office)), vec3(0.44, 0.41, 0.36).add(strip.mul(0.6)), smoothstep(0.25, 0.8, w));
     const lit: N = mix(room, pic.rgb.mul(1.5).add(0.06), smoothstep(0.16, 0.42, lum)).mul(warm).mul(id3.mul(0.9).add(0.35)).mul(mix(float(1), exp(vec2(q.x.sub(id2.mul(0.5).add(0.25)), q.y.sub(0.72).mul(1.3)).length().pow(2).mul(-4.5)).mul(1.05).add(0.16), family));
     const sky: N = mix(vec3(0.05, 0.042, 0.042), vec3(0.014, 0.017, 0.026), smoothstep(-0.25, 0.35, eye.y)), mirror: N = float(1).sub(into).pow(4).mul(0.85).add(0.07);
     const dark: N = pic.rgb.mul(mix(float(0.07), float(0.36), family)).mul(lightOn(at, n).add(0.1)).add(sky.mul(mirror).mul(id2.mul(0.5).add(0.75)).mul(1.5));

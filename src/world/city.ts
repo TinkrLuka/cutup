@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
+import { indoors } from './photos.ts';
 import { cover, grime, hash, hash1, hazed, lampLight, map4, night, roadPlace, type N } from './night.ts';
 
 // Buildings around the route. Walls are plain boxes; windows, the rooms behind them, balconies and stains are
@@ -33,7 +34,7 @@ export function facade(): THREE.MeshBasicNodeMaterial {
     const toRoad: N = vec3(0, at.y.greaterThan(0).select(float(-0.96), float(0.96)), 0.28);
     const lamps: N = vec3(0).toVar();
     If(own.x.greaterThan(-5000), () => { lamps.assign(lampLight(at, mix(attribute('lean', 'vec3') as N, normalize(toRoad), 0.12))); });
-    const light: N = vec3(1, 0.72, 0.47).mul(glowUp).add(vec3(0.007, 0.008, 0.013)).add(lamps).toVar();
+    const light: N = vec3(1, 0.72, 0.47).mul(glowUp).add(vec3(0.016, 0.0155, 0.021)).add(lamps).toVar();
 
     const tiles: N = max(cover(abs(mod(uv.x, 0.24).sub(0.12)), 0.006, wu), cover(abs(mod(uv.y, 0.07).sub(0.035)), 0.004, wv)).mul(smoothstep(0.05, 0.01, wv));
     let wall: N = tint.mul(a.x.mul(0.35).add(b.y.mul(0.3)).add(0.55)).mul(float(1).sub(smoothstep(0.45, 1, a.y.mul(0.5).add(b.z.mul(0.6))).mul(fract(seed.mul(17)).mul(0.55))));
@@ -54,7 +55,11 @@ export function facade(): THREE.MeshBasicNodeMaterial {
     const y0: N = kind.lessThan(0.5).select(float(0.05), kind.greaterThan(2.5).select(float(0.5), float(0.95))), y1: N = fh.sub(kind.lessThan(0.5).select(float(0.75), float(0.55)));
     const ox: N = min(x.sub(wx), step1.sub(wx).sub(x)), oy: N = min(y.sub(y0), y1.sub(y));
     const hole: N = clamp(ox.div(wu).add(0.5), 0, 1).mul(clamp(oy.div(wv).add(0.5), 0, 1)).mul(float(1).sub(plain));
-    const frame: N = float(1).sub(smoothstep(0.035, 0.05, min(min(ox, oy), abs(x.sub(step1.mul(0.5))).add(kind.lessThan(2.5).select(float(0), float(9))))));
+    // the glass sits a hand deep in the wall: looked at from the side one sees the cut edge first
+    const across: N = normalize(cross(vec3(0, 1, 0), nor)), rx: N = dot(eye.negate(), across), ry: N = eye.y.negate(), rz: N = max(dot(eye, nor), 0.02), dir: N = vec2(rx, ry).div(rz);
+    const set: N = kind.lessThan(0.5).select(float(0), kind.lessThan(1.5).select(float(0.09), float(0.15))).mul(smoothstep(0.12, 0.05, wu)), xi: N = x.add(dir.x.mul(set)), yi: N = y.add(dir.y.mul(set)), ix: N = min(xi.sub(wx), step1.sub(wx).sub(xi)), iy: N = min(yi.sub(y0), y1.sub(yi));
+    const glass: N = clamp(ix.div(wu).add(0.5), 0, 1).mul(clamp(iy.div(wv).add(0.5), 0, 1)), cutEdge: N = yi.lessThan(y0).select(float(1.15), yi.greaterThan(y1).select(float(0.3), float(0.6)));
+    const frame: N = float(1).sub(smoothstep(0.035, 0.05, min(min(ix, iy), abs(xi.sub(step1.mul(0.5))).add(kind.lessThan(2.5).select(float(0), float(9))))));
 
     // who is home
     const id: N = hash(vec2(col.add(seed.mul(91)), row.add(seed.mul(53)))), id2: N = fract(id.mul(97.3)), id3: N = fract(id.mul(531.7));
@@ -63,32 +68,29 @@ export function facade(): THREE.MeshBasicNodeMaterial {
     const on: N = step(id, much);
 
     // the room behind the glass: follow the view ray to its back wall, side walls, floor or ceiling
-    const across: N = normalize(cross(vec3(0, 1, 0), nor)), rx: N = dot(eye.negate(), across), ry: N = eye.y.negate(), rz: N = max(dot(eye, nor), 0.02);
-    const deep: N = float(4.2);
-    const q: N = vec2(x, y), dir: N = vec2(rx, ry).div(rz);
-    const tx: N = dir.x.greaterThan(0).select(step1.sub(q.x), q.x).div(max(abs(dir.x), 1e-3)), ty: N = dir.y.greaterThan(0).select(fh.sub(0.3).sub(q.y), q.y).div(max(abs(dir.y), 1e-3));
-    const t: N = min(min(tx, ty), deep), hit0: N = q.add(dir.mul(t)), hit: N = vec2(clamp(hit0.x, 0.03, step1.sub(0.03)), hit0.y);
-    const ceil: N = step(ty, min(tx, deep)).mul(step(0, dir.y)), ground: N = step(ty, min(tx, deep)).mul(step(dir.y, 0));
-    const strip: N = smoothstep(0.16, 0.1, abs(mod(t, 1.9).sub(0.95))).mul(ceil).mul(kind.lessThan(0.5).select(float(0), float(1)));
-    const shelf: N = hash(vec2(floor(hit.x.mul(1.3)), 3).add(id.mul(77)));
-    // furniture: darker lumps along the back wall, taller here and shorter there
-    const tall: N = hash1(floor(hit.x.mul(1.3)).add(id.mul(77))).mul(1.5).add(0.5), lump: N = smoothstep(tall.add(0.05), tall.sub(0.05), hit.y).mul(float(1).sub(ceil));
-    let room: N = mix(vec3(0.34, 0.32, 0.28), vec3(0.11, 0.09, 0.07).mul(shelf.mul(0.5).add(0.6)), lump);
-    room = room.mul(float(1).sub(ground.mul(0.6))).mul(float(1).sub(t.div(deep).mul(0.35))).add(strip.mul(14));
+    // rooms as wide as the office floor allows; in a block of flats every window has its own
+    const q: N = vec2(xi, yi), shared: N = kind.greaterThan(0.5).and(kind.lessThan(1.5)).or(kind.greaterThan(2.5)), hall: N = floor(uv.x.div(6)), own1: N = shared.select(hash(vec2(hall.add(seed.mul(91)), row.add(seed.mul(53)))), id), work: N = kind.greaterThan(0.5).and(kind.lessThan(1.5)).or(kind.greaterThan(2.5).and(seed.lessThan(0.5)));
+    const inRoom: N = shared.select(mod(uv.x.add(dir.x.mul(set)), 6), xi.add(id3.mul(float(6).sub(step1).max(0)))), which: N = work.select(step(0.7, own1), step(0.55, fract(own1.mul(13.7))).add(2));
+    const room: N = indoors(vec2(inRoom, yi.sub(0.05).max(0.01)), fh.sub(0.15), dir, uv, which);
     const warm: N = kind.lessThan(0.5).select(mix(vec3(1, 0.7, 0.4), vec3(1, 0.86, 0.68), id2), mix(vec3(0.86, 0.95, 1), vec3(1, 0.9, 0.74), step(0.62, id2)));
     // curtains and blinds
     // offices let blinds down to any height, flats draw their curtains or leave a gap
     const down: N = step(y1.sub(fract(id.mul(977)).mul(1.5).mul(step(0.35, id3)).mul(y1.sub(y0))), y), part: N = step(abs(x.sub(step1.mul(fract(id.mul(613))))), 0.35);
     const drawn: N = kind.greaterThan(0.5).and(kind.lessThan(1.5)).select(down, step(0.35, id3).mul(float(1).sub(part.mul(step(0.7, id2)))));
-    const fold: N = sin(x.mul(id3.mul(30).add(24)).add(sin(x.mul(9).add(id.mul(20))).mul(1.6))).mul(0.07).add(0.8).mul(mix(float(0.55), float(1), smoothstep(0, 2.2, y)));
-    const cloth: N = mix(vec3(0.5, 0.42, 0.33), vec3(0.42, 0.44, 0.4), id2).mul(fold);
+    // cloth hangs in pleats and is lit from behind, brightest near the lamp; blinds are thin slats
+    const office: N = step(0.5, kind).mul(step(kind, 1.5)), close: N = smoothstep(0.05, 0.015, wu), swing: N = xi.mul(id3.mul(16).add(26)).add(sin(xi.mul(5).add(id.mul(20))).mul(1.8)), pleat: N = mix(float(0.7), abs(sin(swing)).pow(0.7).mul(0.55).add(0.38).add(sin(swing.mul(2.7)).mul(0.06)), close);
+    const slats1: N = mix(float(0.72), smoothstep(0.12, 0.4, fract(yi.mul(14))).mul(0.5).add(0.42), smoothstep(0.03, 0.01, wv)), fold: N = mix(pleat, slats1, office);
+    const bulb: N = vec2(step1.mul(id3.mul(0.5).add(0.25)), fh.sub(0.7)), spot: N = exp(q.sub(bulb).length().pow(1.5).mul(-0.42)).mul(1.15).add(0.2);
+    const dyed: N = mix(mix(vec3(0.56, 0.47, 0.35), vec3(0.4, 0.45, 0.4), step(0.45, id2)), mix(vec3(0.5, 0.33, 0.25), vec3(0.34, 0.4, 0.5), step(0.86, id2)), step(0.72, id2)), cloth: N = mix(dyed, vec3(0.55, 0.55, 0.52), office).mul(fold), lace: N = step(0.62, id3).mul(office.oneMinus());
     const far: N = smoothstep(0.35, 1.2, wu); // a window only a pixel or two wide: use its average
-    const inner: N = mix(mix(room, cloth.mul(0.7), drawn), vec3(0.36, 0.34, 0.3), far).mul(warm).mul(fract(id.mul(389)).pow(2.4).mul(2.7).add(0.14)).mul(1.1);
+    const inner: N = mix(mix(room, mix(cloth.mul(spot).mul(1.05), mix(room.mul(0.8), vec3(0.5, 0.5, 0.47).mul(pleat).mul(spot), 0.62), lace).mul(warm), drawn), vec3(0.36, 0.34, 0.3).mul(warm), far).mul(fract(id.mul(389)).pow(2.4).mul(2.7).add(0.14)).mul(1.1);
     // dark glass mirrors the orange city glow
     const rr: N = vec3(eye.negate()).add(nor.mul(rz.mul(2))), az: N = rr.x.atan(rr.z).mul(70), el: N = rr.y.mul(95), cell2: N = hash(vec2(floor(az), floor(el)));
     const others: N = step(0.86, cell2).mul(smoothstep(0.5, 0.3, abs(fract(az).sub(0.5)))).mul(smoothstep(0.5, 0.25, abs(fract(el).sub(0.5)))).mul(smoothstep(0.42, 0.1, rr.y)).mul(smoothstep(0.4, 0.05, wu)).mul(vec3(1, 0.85, 0.62)).mul(cell2.sub(0.86).mul(0.9));
     const refl: N = mix(vec3(0.016, 0.018, 0.026), vec3(0.075, 0.053, 0.04), smoothstep(0.35, -0.2, rr.y)).add(others.mul(0)).mul(float(1).sub(rz).pow(3).mul(1.6).add(0.35)).mul(id2.mul(0.7).add(0.6));
-    const pane: N = mix(refl, inner, on.mul(0.94)).add(refl.mul(0.4)).mul(float(1).sub(frame.mul(0.88)));
+    // nobody home or asleep: the street light still finds the curtains behind the glass
+    const asleep: N = refl.add(cloth.mul(light).mul(drawn).mul(0.34)), bar: N = mix(vec3(0.3, 0.3, 0.29), vec3(0.09, 0.08, 0.07), step(0.5, fract(seed.mul(63)))).mul(light);
+    const pane: N = mix(mix(asleep, inner, on.mul(0.94)).add(refl.mul(0.4)), bar.add(inner.mul(on).mul(0.06)), frame.mul(0.94));
 
     // flats: an open corridor on every floor with a parapet, a lamp per door
     const flat: N = step(kind, 0.5);
@@ -101,7 +103,8 @@ export function facade(): THREE.MeshBasicNodeMaterial {
     const bars: N = fract(seed.mul(41)).greaterThan(0.55).select(mix(cover(abs(mod(x, 0.13).sub(0.065)), 0.016, wu), float(0.3), smoothstep(0.04, 0.12, wu)), float(1));
     const flats: N = mix(deepWall, wall.mul(light).add(wall.mul(tube).mul(0.05)), max(rail.mul(bars), slab));
 
-    const grid: N = mix(wall.mul(light), pane, hole);
+    const sill: N = kind.greaterThan(1.5).select(float(1), float(0)).mul(step(kind, 2.5)).mul(cover(abs(y.sub(y0).add(0.035)), 0.035, wv)).mul(step(wx.sub(0.06), min(x, step1.sub(x)))).mul(smoothstep(0.1, 0.04, wv)), drip: N = kind.greaterThan(1.5).select(float(1), float(0)).mul(step(kind, 2.5)).mul(smoothstep(0.75, 0, y0.sub(0.07).sub(y))).mul(step(y, y0.sub(0.07))).mul(smoothstep(0.1, 0, abs(ox))).mul(b.x.mul(0.6).add(0.25));
+    const grid: N = mix(wall.mul(light).mul(sill.mul(0.45).add(1)).mul(drip.mul(-0.55).add(1)), mix(wall.mul(light).mul(cutEdge), pane, glass), hole);
     let col1: N = mix(mix(grid, flats, flat.mul(float(1).sub(plain))), wall.mul(light), plain);
     // roofs are dark, with the glow of the streets on their edges
     col1 = mix(col1, mix(vec3(0.05, 0.05, 0.052), vec3(0.6, 0.63, 0.68), night.snow).mul(light.add(0.012)).mul(b.y.add(0.4)), roof);

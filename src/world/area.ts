@@ -4,7 +4,7 @@ import { GREEN, RED, ROUNDTRIP, YELLOW as AMBER } from '../sim/area.ts';
 import type { Mirror } from './mirror.ts';
 import { carLight, cover, grime, hash, hash1, hazed, inFront, lampLight, map4, night, roadNormal, roadPlace, snowed, townDeep, townLane, type N } from './night.ts';
 import { roadSignLook } from './roadSigns.ts';
-import { rooms, surface, SURFACE, turf as sward } from './photos.ts';
+import { indoors, surface, SURFACE, turf as sward } from './photos.ts';
 import { susukinoLook } from './susukino.ts';
 import { asphalt, type Ground } from './surface.ts';
 
@@ -127,11 +127,10 @@ function glassLook(): THREE.MeshBasicNodeMaterial {
   m.colorNode = Fn(() => {
     const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), fh: N = k.z, eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, right: N = normalize(cross(vec3(0, 1, 0), nor)), into: N = max(dot(eye, nor).negate(), 0.04), dir: N = vec2(dot(eye, right), eye.y).div(into).toVar(); { const mid: N = positionWorld.add(right.mul(float(3).sub(mod(p.x, 6)))).sub(cameraPosition), slant: N = dot(mid, right).div(dot(mid, nor).negate().max(0.05)); dir.x.divAssign(abs(slant).mul(0.42).add(1)); }
     const row: N = floor(p.y.div(fh)), y: N = p.y.sub(row.mul(fh)), wx: N = fwidth(p.x).max(0.002), wy: N = fwidth(p.y).max(0.002), low: N = step(row, k.y.sub(0.5)), one: N = hash1(row.mul(3.1).add(k.x.mul(91))), bay: N = floor(p.x.div(6)), two: N = hash(vec2(bay, row).add(k.x.mul(37)));
-    const on: N = max(low, step(one.mul(0.55).add(two.mul(0.45)), k.w)), ty: N = dir.y.greaterThan(0).select(fh.sub(0.45).sub(y), y).div(max(abs(dir.y), 1e-3));
-    // the rooms are the same pictures as behind the shop windows, one to every six metres
-    const calm: N = smoothstep(0.5, 2, wx), inBay: N = p.x.sub(bay.mul(6)), high: N = fh.sub(0.45), tx: N = dir.x.greaterThan(0).select(float(6).sub(inBay), inBay).div(max(abs(dir.x), 1e-3)), t: N = min(min(tx, ty), float(5)), near: N = float(6).div(t.add(6)), hit: N = vec2(inBay, y).add(dir.mul(t));
-    const pick: N = floor(two.mul(5)), room0: N = pick.lessThan(1).select(float(5), pick.lessThan(2).select(float(9), pick.lessThan(3).select(float(14), pick.lessThan(4).select(float(6), float(8))))), q: N = vec2(hit.x.div(6).sub(0.5).mul(near).add(0.5), hit.y.div(high).sub(0.5).mul(near).negate().add(0.5)).clamp(0.01, 0.99);
-    const g: N = vec2(p.x.div(6), p.y.div(high)), pic: N = (texture(rooms, vec2(mod(room0, 4), floor(room0.div(4))).add(q).div(4)) as N).grad(g.dFdx().div(4).mul(near), g.dFdy().div(4).mul(near)).rgb;
+    const on: N = max(low, step(one.mul(0.55).add(two.mul(0.45)), k.w));
+    // one room to every six metres
+    const calm: N = smoothstep(0.5, 2, wx), inBay: N = p.x.sub(bay.mul(6)), high: N = fh.sub(0.45);
+    const pic: N = indoors(vec2(inBay, y), high, dir, p, step(0.72, fract(two.mul(7.3))));
     const tone: N = mix(vec3(1, 0.84, 0.64), vec3(0.94, 0.97, 1), step(0.6, two).mul(low.oneMinus())), room: N = mix(pic, vec3(0.5, 0.47, 0.42), calm.mul(0.7)).mul(tone).mul(mix(float(0.42), float(0.9), low)).mul(two.mul(0.5).add(0.7));
     const dark: N = mix(vec3(0.012, 0.015, 0.022), vec3(0.05, 0.05, 0.06), smoothstep(0.5, -0.3, eye.y.negate())), sheen: N = float(1).sub(into).pow(3).mul(0.5).add(0.06), pane: N = mix(dark, room, on).add(vec3(0.16, 0.13, 0.17).mul(sheen));
     const post: N = cover(abs(mod(p.x, 1.5).sub(0.75)).sub(0.75).abs(), 0.035, wx), slab: N = max(cover(abs(y.sub(fh.sub(0.2))), 0.24, wy), cover(abs(y.sub(1.0)), 0.02, wy)), steel: N = vec3(0.17, 0.175, 0.185).mul(lampLight(roadPlace(), roadNormal()).add(vec3(0.05, 0.05, 0.065)).add(exp(positionWorld.y.max(0).mul(-0.05)).mul(0.2)));

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { mix, texture, vec2, vec3 } from 'three/tsl';
+import { abs, float, floor, max, min, mix, mod, step, texture, vec2, vec3 } from 'three/tsl';
 import { FRONTS } from './fronts.ts';
 import type { N } from './night.ts';
 
@@ -16,6 +16,14 @@ const fetched = async (name: string): Promise<Uint8ClampedArray> => { const b = 
 export const leaves = new THREE.Texture(); leaves.colorSpace = THREE.SRGBColorSpace; leaves.flipY = false; leaves.generateMipmaps = true; leaves.minFilter = THREE.LinearMipmapLinearFilter; leaves.anisotropy = 4;
 /** rooms behind shop windows, four by four, drawn for this game. Each shows a room 6 m wide, 3 m high and 5 m deep, seen from 6 m before the glass */
 export const rooms = new THREE.Texture(); rooms.colorSpace = THREE.SRGBColorSpace; rooms.flipY = false; rooms.generateMipmaps = true; rooms.minFilter = THREE.LinearMipmapLinearFilter; rooms.anisotropy = 8;
+/** rooms behind upper windows, two by two, drawn for this game: an office, a meeting room, a living room, a small flat. As big as the shops */
+export const inside = new THREE.Texture(); inside.colorSpace = THREE.SRGBColorSpace; inside.flipY = false; inside.generateMipmaps = true; inside.minFilter = THREE.LinearMipmapLinearFilter; inside.anisotropy = 8;
+/** What one sees of such a room through a window. spot: metres from its left wall (0 to 6) and from its floor, high: to its ceiling, dir: way of the look, metres sideways and up for each metre into the room, flow: the same spot without jumps from room to room, which: 0 to 3 */
+export const indoors = (spot: N, high: N, dir: N, flow: N, which: N): N => {
+  const deep = 5, tx: N = dir.x.greaterThan(0).select(float(6).sub(spot.x), spot.x).div(max(abs(dir.x), 1e-3)), ty: N = dir.y.greaterThan(0).select(high.sub(spot.y), spot.y).div(max(abs(dir.y), 1e-3)), t: N = min(min(tx, ty), deep), hit: N = spot.add(dir.mul(t)), near: N = float(6).div(t.add(6));
+  const q: N = vec2(hit.x.div(6).sub(0.5).mul(near).add(0.5), hit.y.div(high).sub(0.5).mul(near).negate().add(0.5)).clamp(0.005, 0.995), ground: N = step(ty, min(tx, deep)).mul(step(dir.y, 0)), soft: N = near.mul(ground.mul(11).add(1)).div(2), g: N = flow.div(vec2(6, high));
+  return (texture(inside, vec2(mod(which, 2), floor(which.div(2))).add(q).div(2)) as N).grad(g.dFdx().mul(soft), g.dFdy().mul(soft)).rgb;
+};
 /** photographed adverts of made-up shops: sixteen wide ones above, sixteen tall ones below */
 export const ads = new THREE.Texture(); ads.colorSpace = THREE.SRGBColorSpace; ads.flipY = false; ads.generateMipmaps = true; ads.minFilter = THREE.LinearMipmapLinearFilter; ads.anisotropy = 16;
 /** paper windows of old houses, four by two on the left; two drinks machines on the right. Drawn for this game */
@@ -25,6 +33,7 @@ const into = (t: THREE.Texture, name: string): Promise<void> => new THREE.Textur
 let loading: Promise<unknown> | null = null;
 export const loadPhotos = (): Promise<unknown> => loading ??= Promise.all([
   into(rooms, 'rooms'),
+  into(inside, 'inside'),
   into(leaves, 'leaves'),
   into(ads, 'ads'),
   into(street, 'street'),
