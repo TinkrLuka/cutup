@@ -7,6 +7,7 @@ import { greatHall, pagoda, shopLanterns, skyTower, thunderGate, treasureGate } 
 import { arcades, bronzeGate, mountFuji } from './fujiTown.ts';
 import { noticeBoard, waterWheel } from './oldStreet.ts';
 import { bays, depot, glassTower, mast, restHouse, stilts } from './daikoku.ts';
+import { streetSigns } from './roadSignShape.ts';
 import { clockTower, crab, glassBridge, mintGate, redGate } from './landmarks.ts';
 import { shopThings } from './pavement.ts';
 import { ADS, BOARDS, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPRIGHT, VENDING, type Cell } from './shibuyaSheet.ts';
@@ -212,13 +213,14 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   });
   // lids, repairs and writing. One thing after the other along each lane, so that nothing lies on something else
   const stones = style === 'wood' || style === 'post' && quiet;
+  const halts: number[] = [];
   net.lanes.forEach((l, i) => {
     if (l.turn || l.long < 16) return; let q = i * 0.7548; const luck = (): number => { q = (Math.sin(q * 91.7 + 3.1) * 4751.3) % 1; if (q < 0) q += 1; return q; }, p = { x: 0, y: 0, psi: 0 };
     const spot = (s: number, off: number): Spot => { onLane(l, s, p); return [p.x + Math.cos(p.psi) * off, p.y - Math.sin(p.psi) * off]; }, free = (s: number, off: number, r: number): boolean => { const [x, y] = spot(s, off); return !gone(x, y, 0) && !crossing(x, y, r) && f(x, y) > r + 0.25 && !(precinct.length && holy(x, y)) && !(stones && lane(x, y)) && !parking(x, y); };
     const lay = (s: number, off: number, wide: number, long: number, uv: [number, number, number, number], data: number[]): void => { onLane(l, s, p); const c = Math.cos(p.psi), n = Math.sin(p.psi), at = (u: number, v: number): V => [p.x + c * (off + u) + n * v, p.y - n * (off + u) + c * v, 0.0075]; paint.at(p.x, p.y).quad(at(-wide / 2, -long / 2), at(wide / 2, -long / 2), at(wide / 2, long / 2), at(-wide / 2, long / 2), [0, 0, 1], uv, data); };
     const node = net.lanes.filter((m) => !m.turn && m.node === l.node && m !== l), major = node.some((m) => m.big), end = onLane(l, l.long - 1, { x: 0, y: 0, psi: 0 }), halt = l.light < 0 && l.leaves < 0 && !l.big && l.next.length > 1 && (major || Math.abs(Math.cos(end.psi)) < 0.7) && l.long > 22;
     let last = l.long - (l.light >= 0 ? 22 : 4);
-    if (halt && free(l.long - 0.9, 0, 0.4)) { const h = Math.min(1.35, Math.max(0.8, f(...spot(l.long - 0.9, 0)) - 0.4)), a = spot(l.long - 0.9, -h), b = spot(l.long - 0.9, h); paint.strip(a, b, 0.4, 0.008, [PAINT]); if (free(l.long - 5.2, 0, 0.8)) { lay(l.long - 5.2, 0, 1.5, 5, [0, 1, 1, 0], [WORDS, 0]); last = l.long - 9; } }
+    if (halt && free(l.long - 0.9, 0, 0.4)) { halts.push(i); const h = Math.min(1.35, Math.max(0.8, f(...spot(l.long - 0.9, 0)) - 0.4)), a = spot(l.long - 0.9, -h), b = spot(l.long - 0.9, h); paint.strip(a, b, 0.4, 0.008, [PAINT]); if (free(l.long - 5.2, 0, 0.8)) { lay(l.long - 5.2, 0, 1.5, 5, [0, 1, 1, 0], [WORDS, 0]); last = l.long - 9; } }
     const limit = quiet && !l.big ? 1 : l.big ? 3 : 2, say = l.long > 70 && luck() < 0.6 ? 12 + luck() * (l.long * 0.4) : -1;
     if (say > 0 && free(say, 0, 0.9)) lay(say, 0, 1.35, 4.6, [0, 1, 1, 0], [WORDS, limit]);
     for (let s = 3 + luck() * 12; s < last;) {
@@ -272,6 +274,8 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   if (map.marks?.some((m) => m[0] === 'thunder')) shopLanterns(homes, map.streets, (x, y) => !!houseAt(x, y, map.houses[0]));
   /** the street of shops below the mountain */
   const main = retro ? map.streets.filter((s) => s.n?.includes('139') && s.w < 5) : []; if (retro) arcades(homes, main, (x, y) => f(x, y) < -0.9 && !gone(x, y, -6) && !houseAt(x, y, map.houses[0]));
+  /** no shop twice within a few doors */
+  const lately: string[] = [], other = (s: (typeof SHOPS)[number]): (typeof SHOPS)[number] => { let k = SHOPS.indexOf(s); while (lately.includes(SHOPS[k].name.at.join())) k = (k + 7) % SHOPS.length; lately.push(SHOPS[k].name.at.join()); if (lately.length > 5) lately.shift(); return SHOPS[k]; };
   /** the pale corner house under the clock */
   const clock = map.marks?.find((m) => m[0] === 'clock');
   for (const [no, h] of map.houses.entries()) {
@@ -298,7 +302,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       if (style === 'post' || (quiet && lane(X + nx * 2, Y + ny * 2))) { if (style === 'suburb') houseWall(front1, a, b, [nx, ny], 0, first, seed, [8, 12, 10, 9][Math.floor(seed * 37) % 4], i, l > 5); else home.at(a[0], a[1]).quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], first], [a[0], a[1], first], [nx, ny, 0], [0, 0, l, first], [MACHIYA, seed, l, first]); if (style !== 'suburb') { canopy(home, a, b, [nx, ny], 3.05, 0.95, seed); sources.push({ x: X + nx * 1.7, y: Y + ny * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) }); } if (!front || near > front.w) front = { a, b, l, n: [nx, ny], w: near }; return; }
       const n = Math.max(1, Math.round(l / 6.5)), long = l / n, round = l < 2.6 ? SHOPS[Math.floor(seed * 9973) % SHOPS.length] : null, lit = tower ? 0.8 : 1;
       for (let k = 0; k < n; k++) {
-        const A: Spot = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], B: Spot = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n], trade = round ?? SHOPS[Math.floor(rnd.next() * SHOPS.length)], shut = rnd.next() < 0.1 + (1 - lit) * 0.3, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, shut ? -1 : trade.room];
+        const A: Spot = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], B: Spot = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n], trade = round ?? other(SHOPS[Math.floor(rnd.next() * SHOPS.length)]), shut = rnd.next() < 0.1 + (1 - lit) * 0.3, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, shut ? -1 : trade.room];
         shop.at(A[0], A[1]).quad([A[0], A[1], 0], [B[0], B[1], 0], [B[0], B[1], high], [A[0], A[1], high], [nx, ny, 0], [0, 0, long, high], own);
         const c = [3, 4, 5, 7, 14].includes(trade.room) ? [1, 0.8, 0.56] : [0.97, 0.97, 0.95]; if (!shut) sources.push({ x: (A[0] + B[0]) / 2 + nx * 1.6, y: (A[1] + B[1]) / 2 + ny * 1.6, h: 2.2, c, power: 0.2 * lit * Math.min(1.4, long / 5) });
         // name of the shop above its window
@@ -378,6 +382,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     concrete.pipe([x, y, 0], [x, y, 9.6], 0.15, 14, [], 0.11); const A = Math.atan2(ux, uy); metal.box(x, y, 8.7, A, 1.7, 0.09, 0.09, DARK); metal.box(x, y, 7.6, A, 1.2, 0.08, 0.08, DARK); if (rnd.next() < 0.5) metal.pipe([x + ux * 0.38, y + uy * 0.38, 6.3], [x + ux * 0.38, y + uy * 0.38, 7.3], 0.26, 10, [0.36, 0.37, 0.36, 0.2]); if (rnd.next() < 0.6) metal.box(x + ux * 0.2, y + uy * 0.2, 1.4, A, 0.42, 0.22, 1.5, [0.55, 0.55, 0.5, 0]);
     if (last) { for (const k of [-0.75, 0, 0.75]) wire([lastX[0] + uy * k, lastX[1] - ux * k, 8.85], [x + uy * k, y - ux * k, 8.85], 0.5); for (const k of [-0.4, 0.45]) wire([lastX[0] + uy * k, lastX[1] - ux * k, 7.7], [x + uy * k, y - ux * k, 7.7], 0.8); } last = [x, y, 8.85]; lastX = [x, y]; } next -= l; } }
 
+  // ---- road signs
+  const signs = new Pile('road-sign', -3), ends = (st: AreaMap['streets'][number]): { from: Spot; to: Spot; a: number; b: number } => { const p = st.f ? st.p : [...st.p].reverse(), n = p.length; return { from: p[0], to: p[n - 1], a: Math.atan2(p[1][0] - p[0][0], p[1][1] - p[0][1]), b: Math.atan2(p[n - 1][0] - p[n - 2][0], p[n - 1][1] - p[n - 2][1]) }; };
+  if (style !== 'wood') streetSigns(homes, signs, { net, gates: map.gates.map((g) => g.name), depth: f, quiet, mirrors: style === 'suburb' || style === 'post', halts, closed: (x, y) => gone(x, y, -6) || parking(x, y) || (precinct.length > 0 && holy(x, y)) || !!houseAt(x, y, map.houses[0]), oneWay: map.streets.filter((st) => !(st.f && st.r) && Math.hypot(st.p[0][0] - st.p[st.p.length - 1][0], st.p[0][1] - st.p[st.p.length - 1][1]) > 26).map(ends), zebras: map.walks.filter((w) => w.length > 1 && !net.lights.some((l) => Math.hypot(l.x - w[0][0], l.y - w[0][1]) < 30)) });
+
   // ---- hills around the small towns
   if (quiet || style === 'castle') { const n = 72, mx = map.name === 'himeji' ? 0 : 0, tall = style === 'castle' ? 0.5 : style === 'suburb' ? (map.name === 'onomichi' ? 0.6 : retro ? 0.3 : 0) : style === 'post' ? 1.5 : 1, fuji = map.marks?.find((m) => m[0] === 'fuji'), toFuji = fuji ? Math.atan2(fuji[1], fuji[2]) : 0; void mx;
     if (tall) for (const [R, H, k] of [[760, 90, 0.3], [1150, 230, 0.7]]) { let last: V[] = []; for (let i = 0; i <= n; i++) { const t = (i % n) / n * Math.PI * 2, h = H * tall * (fuji ? Math.min(1, Math.max(0.05, (Math.abs(Math.atan2(Math.sin(t - toFuji), Math.cos(t - toFuji))) - 0.75) * 2)) : 1) * (0.55 + 0.25 * Math.sin(t * 3 + k * 9) + 0.16 * Math.sin(t * 7 + k * 31) + 0.09 * Math.sin(t * 17 + k * 5) + 0.05 * Math.sin(t * 41)), x = Math.sin(t) * R, y = Math.cos(t) * R + (map.box[1] + map.box[3]) / 2, open = gates.some((g) => Math.abs(Math.atan2(Math.sin(Math.atan2(g.x, g.y - (map.box[1] + map.box[3]) / 2) - t), Math.cos(Math.atan2(g.x, g.y - (map.box[1] + map.box[3]) / 2) - t))) < 0.16) && k < 0.5 ? 0.12 : 1, now: V[] = [[x * 0.82, (y - (map.box[1] + map.box[3]) / 2) * 0.82 + (map.box[1] + map.box[3]) / 2, -4], [x, y, h * open]]; if (last.length) { home.at(x, y); home.quad(now[0], last[0], last[1], now[1], [-Math.sin(t) * 0.8, -Math.cos(t) * 0.8, 0.5], [i, 0, i - 1, 1], [HILL, k, 1, 1]); } last = now; } } }
@@ -417,7 +425,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const crowds: Raw[] = []; { const bins = new Map<string, number[]>(); trees.forEach((q, i) => { const T = sorts[i] === 'shrub' ? 180 : 100, k = `${sorts[i] ?? 'leaf'},${Math.floor(q[0] / T)},${Math.floor(q[2] / T)}`; bins.set(k, [...(bins.get(k) ?? []), i]); });
     for (const [kind, ids] of bins) { const g = (a: number[][], n: number): { a: Float32Array<ArrayBuffer>; n: number } => ({ a: new Float32Array(a.flat()), n }), l = ids.map((i) => trees[i]), X = l.map((q) => q[0]), Z = l.map((q) => q[2]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z); for (const stuff of kind.startsWith('leaf') ? ['leaf', 'farleaf'] : [kind.split(',')[0]]) crowds.push({ stuff, order: -1, index: new Uint32Array(0), many: l.length, attrs: { spot: g(l.map((q) => q.slice(0, 4)), 4), turn: g(l.map((q) => q.slice(4, 6)), 2), light: g(ids.map((i) => treeLight[i]), 4) }, ball: [(x0 + x1) / 2, 9, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 20] }); } }
   const haloRaw = raw('halo', 3, [0, 1, 2, 0, 2, 3], { position: [[-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3], uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2], spot: [halo.flatMap((h) => [h[0], h[2], -h[1]]), 3], glow: [halo.flatMap((h) => h.slice(3, 6)), 3], wide: [halo.map((h) => h[6]), 1] }); haloRaw.many = halo.length;
-  return { meshes: [...[floor, paint, metal, trifle, stone, glow, shop, sign, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
+  return { meshes: [...[floor, paint, metal, trifle, stone, glow, shop, sign, signs, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
 }
 const gapTo = (a: Lane, b: Lane): number => { const p = onLane(a, a.long / 2, { x: 0, y: 0, psi: 0 }); let d = 9; for (let i = 0; i < b.x.length; i++) d = Math.min(d, Math.hypot(b.x[i] - p.x, b.y[i] - p.y)); const q = onLane(b, b.long / 2, { x: 0, y: 0, psi: 0 }); return Math.min(4.4, Math.max(2.6, Math.min(d, Math.abs((q.x - p.x) * Math.cos(p.psi) - (q.y - p.y) * Math.sin(p.psi))))); };
 const buf = new Float32Array(1), bits = new Uint32Array(buf.buffer);
