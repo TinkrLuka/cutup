@@ -137,9 +137,8 @@ export function bridge(route: Route, a: number, b: number, c: Shape, l: Shape, r
   // glowing road and walls
   road.sweep(a, b, 3.4, (s) => { const e = route.edge(s) - 0.02; return [[-e, 0.006], [0, 0.006], [e, 0.006]]; }, [0]);
   for (const k of [-1, 1]) road.sweep(a, b, 3.4, (s) => { const e = route.edge(s), o: [number, number][] = [[k * (e - 0.012), 0.01], [k * e, 0.22], [k * (e + 0.07), 0.95]]; return k > 0 ? o : o.reverse(); }, [1]);
-  // rainbow arches: a steel lattice frame on concrete feet, seven slim light tubes in clips on each face, their light on the plate behind
-  for (let s = a + 34; s < b - 20; s += 68) {
-    if (towers.some((t) => Math.abs(t - s) < 22)) continue;
+  // a rainbow arch at each end of the bridge: a steel lattice frame on concrete feet, seven slim light tubes in clips on each face, their light on the plate behind
+  for (const s of [a + 34, b - 34]) {
     const wide = w(s) + 0.75, tall = 11.6, N = 44, foot = 0.55;
     const spot = (i: number, inside: number, o: number): [number, number, number] => { const p = (i / N) * Math.PI; return [s + o, -Math.cos(p) * (wide - inside), Math.sin(p) * (tall - inside) + foot]; };
     for (let i = 0; i < N; i++) {
