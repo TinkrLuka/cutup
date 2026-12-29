@@ -66,7 +66,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       // bays between posts: lattice with light behind it, sliding doors, clay walls
       const n1: N = floor(k.z.div(1.9)).max(1), bay: N = k.z.div(n1), b: N = floor(p.x.div(bay)), x: N = p.x.sub(b.mul(bay)), id: N = hash1(b.add(seed.mul(71))), id2: N = fract(id.mul(37.7)), upper: N = step(3.02, p.y), y: N = mix(p.y, p.y.sub(3.02), upper), high: N = mix(float(2.72), k.w.sub(3.02), upper);
       const post: N = cover(min(x, bay.sub(x)), 0.075, wx), beam: N = max(max(cover(abs(p.y.sub(2.86)), 0.15, wy), step(k.w.sub(0.16), p.y)), step(p.y, 0.16)), dark: N = wood.mul(1.5).add(vec3(0.03, 0.017, 0.01));
-      const clay: N = mix(vec3(0.44, 0.33, 0.19), vec3(0.62, 0.58, 0.5), step(0.5, fract(seed.mul(17)))).mul(conc.x.mul(0.35).add(0.7)).mul(conc.y.mul(-0.4).add(1));
+      const clay: N = mix(vec3(0.42, 0.335, 0.225), vec3(0.6, 0.56, 0.48), step(0.5, fract(seed.mul(17)))).mul(conc.x.mul(0.3).add(0.72)).mul(conc.y.mul(-0.1).add(1)).mul(wide2(p, seed).mul(0.3).add(0.84)).mul(smoothstep(0.9, 0, p.y).mul(-0.22).add(1));
       // slats: thin and close; from afar an even tone
       const slats = (gap: number, w: number, v: N, wv: N): N => mix(cover(abs(fract(v.div(gap)).sub(0.5)).mul(gap), w / 2, wv), float(w / gap), smoothstep(gap * 0.3, gap * 0.8, wv));
       const home: N = step(fract(id.mul(131.3)), mix(float(0.52), float(0.36), upper)), tall: N = high.sub(0.6), inY: N = y.sub(0.28).div(tall), which: N = floor(id2.mul(8));
