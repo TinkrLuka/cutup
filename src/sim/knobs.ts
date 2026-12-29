@@ -30,6 +30,12 @@ export const GROUPS = {
     helpFrom: ['Help starts (m/s)', 4, 0, 20], helpFull: ['Help full (m/s)', 12, 1, 40], brakeLoosens: ['Handbrake cuts stability', 0.85, 0, 1],
     aeroFront: ['Downforce on front', 0.45, 0, 1], squash: ['Speed squash', 0.018, 0, 0.08], pitchLook: ['Body pitch', 0.0036, 0, 0.02], rollLook: ['Body lean', 0.0052, 0, 0.025], pitchMax: ['Body pitch limit', 0.09, 0, 0.35], rollMax: ['Body lean limit', 0.14, 0, 0.5],
   },
+  'Corner help': {
+    bendGrip: ['Extra grip in bends', 0.45, 0, 1.5], bendBite: ['Bite when you lift or brake', 0.12, 0, 0.8], bendSlow: ['Too fast for the bend: slows you (m/s2)', 12, 0, 25], bendEdge: ['Share of grip used before it slows you', 0.7, 0.5, 1.5],
+  },
+  'Shift drift': {
+    shiftAngle: ['Drift angle (rad)', 0.55, 0.1, 1.1], shiftOff: ['Angle left off the gas', 0.55, 0, 1], shiftLoose: ['Tail lets go by', 0.3, 0, 0.7], shiftHelp: ['Holds the angle', 1.5, 0, 4], shiftKeep: ['Keeps your speed', 0.42, 0, 1], shiftFrom: ['Works from (m/s)', 9, 0, 30], shiftBack: ['Straightens over (s)', 0.9, 0.1, 3],
+  },
   'Drift detail': {
     slideFrom: ['Slide begins (rad)', 0.1, 0.01, 0.5], slideFull: ['Slide is full (rad)', 0.3, 0.05, 1], driftIdle: ['Drift angle kept off gas', 0.35, 0, 1], driftGain: ['Drift angle hold', 6.5, 0, 20],
     driftDamp: ['Drift calm', 3.4, 0, 15], driftMax: ['Drift help limit', 3.4, 0, 15], driftBrake: ['Handbrake cuts drift help', 0.6, 0, 1], minSide: ['Drive kept while sliding', 0.35, 0, 1],
