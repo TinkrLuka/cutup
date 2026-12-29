@@ -5,7 +5,7 @@ import type { Voice } from './engine.ts';
 import type { SoundEvent } from './dsp.ts';
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
-export type Play = (type: SoundEvent['type'], amount: number, pan?: number) => void;
+export type Play = (type: SoundEvent['type'], amount: number, pan?: number, tone?: number) => void;
 
 /** Turns what the car does into the numbers the sound is made from. Runs once a picture. */
 export class Feed {
@@ -39,10 +39,10 @@ export class Feed {
     if (this.spun <= 0 && spin > 0.5 && car.wheelSlip[2] > 0.6) { play('chirp', 0.7); this.spun = 1.2; } this.spun -= dt;
     if (car.lever > 0.5 !== this.lever > 0.5) play(car.lever > 0.5 ? 'lever' : 'release', 0.8); this.lever = car.lever;
     if (this.dead && !car.dead) play('start', 0.8); this.dead = car.dead;
-    if (car.downshifts !== this.downs) { this.downs = car.downshifts; play('gear', 0.7); if (revs > 0.6) play('pop', 0.4 * revs * bang); }
+    if (car.downshifts !== this.downs) { this.downs = car.downshifts; play('gear', 0.7); if (revs > 0.6) play('pop', 0.4 * revs * bang, 0, 1); }
     if (car.upshifts !== this.ups) {
       this.ups = car.upshifts; play('gear', 0.8);
-      if (car.throttle > 0.5) { play('pop', (0.35 + 0.5 * revs) * bang); if (car.boost > 0.6) play('blow', 0.3 * car.boost); if (car.gear === 2) play('chirp', 0.55); }
+      if (car.throttle > 0.5) { play('pop', (0.35 + 0.5 * revs) * bang, 0, 1); if (car.boost > 0.6) play('blow', 0.3 * car.boost); if (car.gear === 2) play('chirp', 0.55); }
     } else if (shot) {
       if (this.lastLoad > 0.7 && car.throttle <= 0.7 && revs > 0.5) play('pop', 0.95 * revs * bang);
       // lift off with pressure in the pipes: it has to go somewhere

@@ -1,11 +1,11 @@
 // One page with every sound: click to hear it, mark it good or bad, copy the list. macOS only (afconvert).
-// node tools/sound/page.mjs [out.html]
+// node tools/sound/page.mjs [out.html] [pick]
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const out = process.argv[2] ?? 'shots/sounds.html', dir = mkdtempSync(join(tmpdir(), 'cutup-sounds-'));
-execFileSync('node', ['tools/sound/each.ts', dir]); execFileSync('node', ['tools/sound/record.ts', join(dir, '28 Whole test drive.wav')]);
+const pick = process.argv[3] === 'pick', out = process.argv[2] ?? 'shots/sounds.html', dir = mkdtempSync(join(tmpdir(), 'cutup-sounds-'));
+execFileSync('node', ['tools/sound/each.ts', dir, pick ? 'pick' : 'all']); if (!pick) execFileSync('node', ['tools/sound/record.ts', join(dir, '28 Whole test drive.wav')]);
 const sounds = readdirSync(dir).filter((f) => f.endsWith('.wav')).sort().map((f) => {
   const to = join(dir, f.replace('.wav', '.m4a')); execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', '128000', join(dir, f), to]);
   return { n: +f.slice(0, 2), name: f.slice(3, -4), data: readFileSync(to).toString('base64') };
@@ -17,10 +17,10 @@ writeFileSync(out, `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta n
 .p{flex:1;text-align:left;min-width:0;position:relative;overflow:hidden}.p i{position:absolute;left:0;bottom:0;height:3px;width:0;background:#e0752f}.p.on{background:#4a3223}.good.on{background:#1f5b3a;border-color:#3fa26b}.bad.on{background:#6b2525;border-color:#d05a5a}
 .r input{display:none;width:100%;margin-top:8px;font:inherit;color:inherit;background:#1c1f24;border:1px solid #3a3f48;border-radius:8px;padding:9px 12px}.r.no input{display:block}
 #foot{position:fixed;left:0;right:0;bottom:0;background:#1b1e23;border-top:1px solid #33373f}#foot div{max-width:720px;margin:0 auto;padding:12px 16px}textarea{width:100%;height:76px;resize:none;font:14px/1.4 system-ui,sans-serif;color:inherit;background:#14161a;border:1px solid #3a3f48;border-radius:8px;padding:8px 10px}#copy{background:#c75f1e;margin-top:8px}#copy:hover{background:#d86d29}</style>
-<h1>Cutup sounds</h1><p>Click a name to hear it, click again to stop. The ones marked New were rebuilt. Mark what you don't like, then copy the list into the chat.</p><main></main>
+<h1>Cutup sounds</h1><p>Click a name to hear it, click again to stop. ${pick ? 'Three versions of each. Mark the best one Good, then copy the list into the chat.' : "Click a sound to hear it. Mark what you don't like, then copy the list into the chat."}</p><main></main>
 <div id="foot"><div><textarea readonly aria-label="Your list"></textarea><button id="copy">Copy my list</button></div></div>
 <script>
-const NEW=[4,5,7,8,10,14,15,16,17,18,19,20,21,27];const S=${JSON.stringify(sounds)},KEY='cutup.votes.2',$=(e,q)=>e.querySelector(q);let votes={};try{votes=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
+const NEW=[];const S=${JSON.stringify(sounds)},KEY='cutup.votes.${pick ? 'pick1' : '3'}',$=(e,q)=>e.querySelector(q);let votes={};try{votes=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
 let ctx,now=null;const bufs={},box=$(document,'textarea'),main=$(document,'main');
 const stop=()=>{if(!now)return;const n=now;now=null;n.src&&(n.src.onended=null,n.src.stop());n.b.classList.remove('on');$(n.b,'i').style.width=0};
 const play=async(s,b)=>{const again=now&&now.b===b;stop();if(again)return;const me=now={b};b.classList.add('on');ctx??=new AudioContext();ctx.resume();

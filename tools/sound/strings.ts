@@ -1,7 +1,7 @@
 // Does a sound ring like a plucked string? Looks for pitches that stand out and hang on. Reads WAVs from each.ts.
 // node tools/sound/strings.ts folder [other folder] [picture.bmp]   Prints: share of the sound that is hanging pitch, brightness, length.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-const N = 2048, HOP = 512, SR = 48000, [A, B, pic] = process.argv.slice(2), WANT = /^(04|07|10|14|15|16|17|18|19|20|21|27)/;
+const N = 2048, HOP = 512, SR = 48000, [A, B, pic] = process.argv.slice(2), WANT = process.argv[5] ? new RegExp(process.argv[5]) : /^(04|07|10|14|15|16|17|18|19|20|21|27)/;
 const spec = (x: Float32Array): Float32Array[] => {
   const out: Float32Array[] = [], re = new Float64Array(N), im = new Float64Array(N);
   for (let s = 0; s + N < x.length; s += HOP) {
