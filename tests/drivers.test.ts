@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './helpers.ts';
+import { HALF_BODY, HALF_LENGTH, STEP, type Car } from '../src/sim/car.ts';
+import { CrashWorld } from '../src/sim/crash.ts';
+import { K, K_START } from '../src/sim/knobs.ts';
+import { DRIFT, MAX_TRAFFIC, STOMP, Traffic, WAVER } from '../src/sim/traffic.ts';
+import { LANES, Road, laneCentre, useLanes } from '../src/sim/road.ts';
+import { Route } from '../src/sim/route.ts';
+
+const crash = await CrashWorld.create(MAX_TRAFFIC);
+type Map = 'highway' | 'tokyo';
+const MAPS: Map[] = ['highway', 'tokyo'];
+const inside = (t: Traffic): Record<string, Float64Array> => t as unknown as Record<string, Float64Array>;
+
+/** A road, a player car moved by hand, and traffic. */
+function scene(map: Map, seed: number, knobs: Partial<typeof K>): { road: Road; car: Car; t: Traffic } {
+  Object.assign(K, K_START, knobs);
+  if (map === 'tokyo') useLanes(3, 3.4, 1.1); else useLanes(5, 4.4, 2.6);
+  for (let i = 0; i <= MAX_TRAFFIC; i++) crash.release(i);
+  const road = map === 'tokyo' ? new Route() : new Road(seed, true);
+  const car = setup('grip', 90, road, 1);
+  car.pose.s = road instanceof Route ? road.parts.highway[0] : 1500;
+  return { road, car, t: new Traffic(crash, seed) };
+}
+function tick(t: Traffic, road: Road, car: Car): void { crash.begin(); t.step(road, car); crash.step(road, car.pose.s); t.spread(road); }
+/** move the player by hand */
+function move(road: Road, car: Car, v: number, d: number): void {
+  const p = car.pose;
+  car.u = car.speed = v; p.s += v * STEP; p.d = d;
+  road.ensure(p.s + 1500);
+  const at = road.at(p.s, { x: 0, z: 0, psi: 0, k: 0 });
+  p.x = at.x + Math.cos(at.psi) * d; p.z = at.z + Math.sin(at.psi) * d; p.yaw = at.psi;
+  car.vx = Math.sin(at.psi) * v; car.vz = -Math.cos(at.psi) * v;
+}
+function alone(t: Traffic, car: Car, ahead: number, lane: number, speed: number): void {
+  t.density = 0; t.setEnabled(true, car); t.live.fill(0);
+  t.live[0] = 1; t.kind[0] = 0; t.lane[0] = t.goal[0] = lane; t.s[0] = t.ps[0] = car.pose.s + ahead; t.d[0] = t.pd[0] = laneCentre(lane);
+  t.speed[0] = t.cruise[0] = speed; t.halfLen[0] = 2.3; t.halfWid[0] = 0.92; t.height[0] = 1.5; t.rage[0] = t.act[0] = t.dumb[0] = 0; t.timer0();
+}
+
+for (const map of MAPS) test(`${map}: dumb drivers warn long enough, and a simple reaction is always enough`, (o) => {
+  let acts = 0, blocked = 0, least = 99, cross = 99, sum = 0, unsaved = 0; const saves = [0, 0, 0];
+  for (let seed = 1; seed <= 60; seed++) for (const closing of map === 'tokyo' ? [6, 12, 20] : [8, 15, 22, 30]) for (const ahead of [1.2, 2.2, 4]) {
+    const gap = closing * ahead + 5, base = map === 'tokyo' ? 20 : 26;
+    if (seed % 3 === 1 && ahead < 2) continue; // already about to run into them: not a careful player
+    let ok = false, counted = false, note = '';
+    for (const way of [0, 1, 2]) { // brake, move one lane away, keep going
+      const { road, car, t } = scene(map, seed, { dumbness: 1, dumbMany: 0.1, rageMany: 0 });
+      const lane = LANES === 3 ? 1 : 2, mine = lane + (seed % 3 - 1), from = laneCentre(mine);
+      alone(t, car, gap, lane, base);
+      t.dumb[0] = 1; inside(t).urge[0] = 0;
+      let was = 0, hint = -1, block = -1, hit = false, v = base + closing, d = from, side = 0;
+      for (let n = 0; n < 120 * 9 && !hit; n++) {
+        const time = n * STEP;
+        if (hint < 0 && t.act[0]) hint = time;
+        if (hint >= 0 && time > hint + 0.7) { // a careful player needs about 0.7 s to react
+          if (way === 0) v = Math.max(base - 6, v - 7.5 * STEP);
+          if (way === 1) {
+            if (!side) side = mine === lane ? (mine > 0 ? -1 : 1) : mine - lane > 0 ? (mine < LANES - 1 ? 1 : -1) : mine > 0 ? -1 : 1;
+            d += Math.max(-3 * STEP, Math.min(3 * STEP, laneCentre(mine + side) - d));
+          }
+        }
+        move(road, car, v, d);
+        t.step(road, car);
+        for (let i = 1; i < MAX_TRAFFIC; i++) t.live[i] = 0;
+        const ds = t.s[0] - car.pose.s, over = Math.abs(t.d[0] - from) < t.halfWid[0] + HALF_BODY;
+        if (block < 0 && hint >= 0 && ds > 0 && over && (mine !== lane || (t.act[0] === STOMP && inside(t).actT[0] > 0.9))) block = time;
+        if (Math.abs(ds) < t.halfLen[0] + HALF_LENGTH && Math.abs(t.d[0] - d) < t.halfWid[0] + HALF_BODY) hit = true;
+        if (hit) note += ` ${way}: closing ${closing} gap ${gap.toFixed(0)} lanes ${mine}/${lane} act ${was} hint ${hint.toFixed(2)} block ${block.toFixed(2)} hit ${time.toFixed(2)} d ${d.toFixed(1)} ds ${ds.toFixed(1)}`; else if (t.act[0]) was = t.act[0];
+        crash.release(1); crash.release(0); car.wantsCrash = false;
+      }
+      if (hint >= 0) { if (!hit) { ok = true; saves[way]++; } if (!counted) { counted = true; acts++; } } else ok = true;
+      if (way === 2 && block >= 0) { blocked++; if (mine === lane) least = Math.min(least, block - hint); else cross = Math.min(cross, block - hint); sum += block - hint; }
+    }
+    if (!ok) { unsaved++; if (process.env.WHY) console.log(note); }
+  }
+  o.diagnostic(`${acts} dumb moves, ${blocked} blocked your lane: from first hint to blocked at least ${cross.toFixed(2)} s when they come across, ${least.toFixed(2)} s from brake lights to real braking, ${(sum / blocked).toFixed(2)} s on average. Enough: braking ${saves[0]}, changing lane ${saves[1]}, doing nothing ${saves[2]}. No way out: ${unsaved}`);
+  assert.ok(acts > 200 && blocked > 60);
+  assert.ok(least > 0.85 && cross > 1.7);
+  assert.equal(unsaved, 0);
+});
+
+for (const map of MAPS) for (const seed of [3, 8]) test(`${map}, seed ${seed}: very dumb traffic never piles up or closes the road`, (o) => {
+  const { road, car, t } = scene(map, seed, { dumbness: 1, dumbMany: 0.5, rageMany: 0 });
+  t.density = 1; t.setEnabled(true, car);
+  let overlaps = 0, narrow = 99, silent = 0, wall = 99, dumb = 0, all = 0, looks = 0, shut = 0;
+  const acts = new Float64Array(6), was = new Uint8Array(MAX_TRAFFIC), lane = new Int8Array(MAX_TRAFFIC), blink = new Float64Array(MAX_TRAFFIC), born = new Uint32Array(MAX_TRAFFIC);
+  for (let n = 0; n < 120 * 150; n++) {
+    if (map === 'tokyo' && car.pose.s > road.finish - 700) { car.pose.s = 300; t.setEnabled(true, car); was.fill(0); born.fill(0); }
+    car.u = car.speed = 38; car.pose.s += 38 * STEP; car.pose.d = 40; road.ensure(car.pose.s + 1500);
+    tick(t, road, car);
+    for (let i = 0; i < MAX_TRAFFIC; i++) if (t.live[i]) {
+      if (t.act[i] && !was[i]) acts[t.act[i]]++;
+      if (t.born[i] === born[i] && t.lane[i] !== lane[i] && blink[i] < 0.6) silent++;
+      blink[i] = t.signal[i] ? blink[i] + STEP : 0;
+      was[i] = t.act[i]; lane[i] = t.lane[i]; born[i] = t.born[i];
+    }
+    if (n % 30) continue;
+    looks++;
+    for (let i = 0; i < MAX_TRAFFIC; i++) {
+      if (!t.live[i]) continue;
+      all++; if (t.dumb[i]) dumb++;
+      wall = Math.min(wall, road.edge(t.s[i], t.d[i] < 0 ? -1 : 1) - Math.abs(t.d[i]) - t.halfWid[i]);
+      const row: [number, number][] = [];
+      for (let j = 0; j < MAX_TRAFFIC; j++) {
+        if (!t.live[j]) continue;
+        const ds = Math.abs(t.s[i] - t.s[j]);
+        if (j < i && ds < t.halfLen[i] + t.halfLen[j] && Math.abs(t.d[i] - t.d[j]) < t.halfWid[i] + t.halfWid[j]) overlaps++;
+        if (ds < 7 + t.halfLen[j]) row.push([t.d[j] - t.halfWid[j], t.d[j] + t.halfWid[j]]);
+      }
+      row.sort((a, b) => a[0] - b[0]);
+      let edge = -road.edge(t.s[i], -1), best = 0;
+      for (const [l, r] of row) { best = Math.max(best, l - edge); edge = Math.max(edge, r); }
+      best = Math.max(best, road.edge(t.s[i], 1) - edge); narrow = Math.min(narrow, best); if (best < HALF_BODY * 2 + 0.4) shut++;
+    }
+  }
+  o.diagnostic(`${(all / looks).toFixed(0)} cars, ${((dumb / all) * 100).toFixed(0)}% dumb, acts (blind, wrong blinker, drift, change of mind, brake) ${[...acts].slice(1).join(' ')}, ${overlaps} overlaps, narrowest best gap ${narrow.toFixed(2)} m, too tight ${((shut / all) * 100).toFixed(2)}% of looks, nearest to a wall ${wall.toFixed(2)} m, ${t.crashes} crashes`);
+  assert.equal(overlaps, 0);
+  assert.equal(silent, 0);
+  // three narrow lanes bunch up for a moment where everybody brakes for a tight bend, with or without dumb drivers
+  assert.ok(map === 'tokyo' ? shut / all < 0.015 : shut === 0);
+  assert.ok(wall > 0);
+  assert.ok(acts[1] + acts[2] > 0 && acts[DRIFT] + acts[WAVER] > 0);
+});
+
+test('sliders at 0 mean none at all', () => {
+  const { road, car, t } = scene('highway', 5, { dumbness: 0, rageAnger: 0, rageMany: 1, dumbMany: 1 });
+  t.density = 1; t.setEnabled(true, car);
+  for (let n = 0; n < 120 * 40; n++) {
+    move(road, car, 40, laneCentre(1)); tick(t, road, car);
+    for (let i = 0; i < MAX_TRAFFIC; i++) assert.ok(!t.act[i] && !t.dumb[i] && !(t.live[i] && t.rage[i] > 0));
+  }
+});
+
+/** One angry driver on an empty road against a player who drives like `drive` says. */
+function duel(map: Map, seed: number, anger: number, seconds: number, drive: (time: number, t: Traffic, car: Car) => number, top = 60): { t: Traffic; car: Car; modes: Float64Array; ended: number; wall: number; push: number; side: number; warned: number; touched: number; fastest: number } {
+  const { road, car, t } = scene(map, seed, { rageMany: 0.3, rageAnger: anger, dumbMany: 0, rageTop: top });
+  alone(t, car, -25, 1, map === 'tokyo' ? 22 : 34);
+  const out = { t, car, modes: new Float64Array(8), ended: -1, wall: 99, push: 0, side: 0, warned: -1, touched: 0, fastest: 0 };
+  (t as unknown as { enrage(i: number): boolean }).enrage(0);
+  let v = map === 'tokyo' ? 24 : 36, lastV = t.speed[0], lastD = t.d[0], lastSide = 0;
+  for (let n = 0; n < 120 * seconds; n++) {
+    v += Math.max(-8 * STEP, Math.min(5 * STEP, drive(n * STEP, t, car) - v));
+    move(road, car, v, laneCentre(1)); t.step(road, car);
+    for (let i = 1; i < MAX_TRAFFIC; i++) t.live[i] = 0;
+    if (!t.live[0] || t.rage[0] <= 0) { out.ended = n * STEP; break; }
+    out.modes[t.mode[0]] += STEP;
+    if (out.warned < 0 && (t.flash[0] || t.honkCount)) out.warned = n * STEP;
+    if (car.scrape >= 0.5) out.touched++;
+    car.scrape = 0;
+    out.fastest = Math.max(out.fastest, t.speed[0]);
+    out.push = Math.max(out.push, Math.abs(t.speed[0] - lastV) / STEP);
+    const now = (t.d[0] - lastD) / STEP;
+    if (n > 0 && !out.touched) out.side = Math.max(out.side, Math.abs(now - lastSide) / STEP);
+    lastV = t.speed[0]; lastD = t.d[0]; lastSide = now;
+    out.wall = Math.min(out.wall, t.road!.edge(t.s[0], t.d[0] < 0 ? -1 : 1) - Math.abs(t.d[0]) - t.halfWid[0]);
+  }
+  return out;
+}
+
+test('road rage: warns first, does all its tricks, drives like a real car, gives up', (o) => {
+  const total = new Float64Array(8); let push = 0, side = 0, wall = 99, warned = 0, longest = 0;
+  for (const map of MAPS) for (let seed = 1; seed <= 25; seed++) {
+    const r = duel(map, seed, 0.5, 60, () => (map === 'tokyo' ? 24 : 36));
+    r.modes.forEach((x, k) => { total[k] += x; });
+    push = Math.max(push, r.push); side = Math.max(side, r.side); wall = Math.min(wall, r.wall); warned = Math.max(warned, r.warned); longest = Math.max(longest, r.ended);
+    assert.ok(r.ended > 0, 'it gives up');
+    assert.ok(r.warned >= 0 && r.warned < 3);
+  }
+  o.diagnostic(`seconds chasing, tailgating, pulling up, squeezing, passing, cutting in, brake-checking: ${[...total].slice(1).map((x) => x.toFixed(0)).join(' ')}; hardest speed change ${push.toFixed(1)}, sideways ${side.toFixed(1)} m/s2, nearest wall ${wall.toFixed(2)} m, first warning after ${warned.toFixed(1)} s at most, gone after ${longest.toFixed(0)} s at most`);
+  for (let k = 1; k <= 7; k++) assert.ok(total[k] > 1, `trick ${k} happens`);
+  assert.ok(push < K.hardestBrake + 0.1 && side < 6.5 && wall > 0);
+});
+
+test('road rage: braking gets you out of a squeeze, speed shakes it off', (o) => {
+  let squeezes = 0, slow = 0, lost = 0, slowest = 0;
+  for (const map of MAPS) for (let seed = 1; seed <= 20; seed++) {
+    let from = -1, free = -1;
+    const r = duel(map, seed, 0.5, 60, (time, t, car) => {
+      if (from < 0 && t.mode[0] === 4) from = time;
+      if (from >= 0 && free < 0 && t.s[0] - car.pose.s > t.halfLen[0] + HALF_LENGTH) free = time;
+      return from >= 0 && time > from + 0.5 && free < 0 ? 8 : map === 'tokyo' ? 24 : 36;
+    });
+    if (from >= 0) { squeezes++; if (free > 0) { slowest = Math.max(slowest, free - from); if (free - from > 3) slow++; } else if (r.ended < 0) slow++; }
+    const run = duel('highway', seed, 1, 60, () => 85, 60);
+    if (run.ended > 0 && run.ended < 14) lost++;
+  }
+  o.diagnostic(`${squeezes} squeezes, clear at most ${slowest.toFixed(1)} s after they begin when you brake; outrun in ${lost} of 40`);
+  assert.ok(squeezes > 5 && slow === 0);
+  assert.equal(lost, 40);
+});
+
+for (const map of MAPS) test(`${map}: an angry driver in full traffic, starting settings`, (o) => {
+  let episodes = 0, angry = 0, most = 0, time = 0, wrecks = 0, bodies = 0, wall = 99, angryCars = 0, dumbCars = 0, cars = 0;
+  for (let seed = 1; seed <= 3; seed++) {
+    const { road, car, t } = scene(map, seed, {});
+    t.density = 0.9; t.setEnabled(true, car);
+    const pace = map === 'tokyo' ? 20 : 38;
+    for (let n = 0; n < 120 * 150; n++) {
+      if (map === 'tokyo' && car.pose.s > road.finish - 100) { car.pose.s = 300; t.setEnabled(true, car); }
+      // the player glides through on a lane, seen by everybody but never touching anyone
+      car.u = car.speed = pace; car.pose.s += pace * STEP; car.pose.d = laneCentre(1) + Math.sin(n / 900) * 2; road.ensure(car.pose.s + 1500);
+      const were = crash.count;
+      tick(t, road, car);
+      time += STEP; if (t.raged) episodes++; if (t.angry) angry += STEP;
+      most = Math.max(most, t.angry); bodies = Math.max(bodies, crash.count);
+      if (!were && crash.count) wrecks++;
+      if (n % 60) continue;
+      for (let i = 0; i < MAX_TRAFFIC; i++) {
+        if (!t.live[i]) continue;
+        cars++; if (t.dumb[i]) dumbCars++; if (t.rage[i] > 0) angryCars++;
+        if (!crash.active[i + 1] && !t.wreck[i]) wall = Math.min(wall, road.edge(t.s[i], t.d[i] < 0 ? -1 : 1) - Math.abs(t.d[i]) - t.halfWid[i]);
+      }
+    }
+  }
+  o.diagnostic(`${(time / 60).toFixed(1)} min: ${episodes} rages, somebody angry ${((angry / time) * 100).toFixed(0)}% of the time, at most ${most} at once; ${((angryCars / cars) * 100).toFixed(2)}% of cars angry, ${((dumbCars / cars) * 100).toFixed(1)}% dumb; ${wrecks} crashes, at most ${bodies} cars in one; nearest wall ${wall.toFixed(2)} m`);
+  assert.ok(episodes >= 2 && most === 1 && angry / time < 0.5);
+  assert.ok(wall > 0 && bodies <= 5);
+});

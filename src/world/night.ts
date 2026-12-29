@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, positionWorld, renderGroup, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, mod, positionWorld, renderGroup, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 
 // Night light for the Tokyo map. Nothing here uses the renderer's own lamps: every surface works out the light
 // of the four nearest street lamps itself, in road coordinates (metres along, across, up), so a hundred lamps
@@ -18,6 +18,8 @@ export const night = {
   sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))).setGroup(renderGroup) as N,
   count: uniform(1, 'int').setGroup(renderGroup) as N,
   time: uniform(0).setGroup(renderGroup) as N,
+  /** metres the road moves in one picture */
+  travel: uniform(0).setGroup(renderGroup) as N,
   /** 1 while drawing what mirrors see: there lamps have their true strength, far beyond what a screen can show */
   mirrored: uniform(0).setGroup(renderGroup) as N,
   lamps: uniform(1).setGroup(renderGroup) as N,
@@ -26,6 +28,10 @@ export const night = {
   heads: uniform(1).setGroup(renderGroup) as N,
   /** which way the lamps lean: -1 they stand on the left */
   side: uniform(-1).setGroup(renderGroup) as N,
+  /** endless road: metres of the nearest tunnel, and the lamp colour from each joint on (w = metre) */
+  tunnel: uniform(new THREE.Vector2(-1e6, -1e6)).setGroup(renderGroup) as N,
+  tones: uniformArray(Array.from({ length: 5 }, () => new THREE.Vector4(1, 0.8, 0.58, 1e9))).setGroup(renderGroup) as N,
+  byPart: uniform(0).setGroup(renderGroup) as N,
 };
 
 export const loadMap = (name: string): THREE.Texture => {
@@ -43,6 +49,32 @@ export const cover = (dist: N, half: N | number, w: N): N => clamp(float(half).s
 
 /** Colour of lamp number k. They change every five lamps: warm white, old sodium orange, new cold white. */
 export const lampColor = (k: N): N => {
+  const s: N = k.add(0.5).mul(LAMP.gap); let tone: N = night.tones.element(0).xyz;
+  for (let i = 1; i < 5; i++) { const t: N = night.tones.element(i); tone = s.greaterThan(t.w).select(t.xyz, tone); }
+  return mix(oldLamp(k), tone, night.byPart);
+};
+/** 1 inside the tunnel, soft at its mouths */
+export const inTunnel = (s: N): N => smoothstep(-5, 5, s.sub(night.tunnel.x)).mul(smoothstep(-5, 5, night.tunnel.y.sub(s)));
+export const TUBE = { high: 5.0, out: 5.65, gap: 3.4, long: 2.1, color: [1, 0.5, 0.12] };
+/** the eye adds up about three pictures: things in a row that pass faster than that melt together instead of hopping */
+const HELD = 3;
+/** 1 while a row with this spacing passes slowly enough to see its single pieces, 0 when they melt */
+export const single = (gap: number): N => smoothstep(0.75, 0.2, night.travel.mul(HELD / 2 / gap));
+/** Row of lamps, each `long` of every `gap` metres, middle of one at 0: how lit the row is at s, averaged over the way it moves and over the pixel. */
+export const lampRow = (s: N, gap: number, long: number, pixel: N): N => {
+  const x: N = s.div(gap).add(long / gap / 2), half: N = max(night.travel.mul(HELD), pixel).div(gap).max(0.004).div(2), sum = (v: N): N => floor(v).mul(long / gap).add(min(fract(v), long / gap));
+  return mix(float(long / gap), sum(x.add(half)).sub(sum(x.sub(half))).div(half.mul(2)), smoothstep(1, 0.6, half.mul(2))); // more than a whole step: one even line
+};
+/** Two rows of sodium lamps so close together that they light like two long lines, with a ripple right beside them. */
+const tubeLight = (at: N, n: N): N => {
+  let sum: N = float(0.16);
+  for (const k of [-1, 1]) {
+    const v: N = vec2(float(k * TUBE.out).sub(at.y), float(TUBE.high).sub(at.z)), r: N = length(v).max(0.18), e: N = clamp(dot(n.yz, v.div(r)).mul(0.86).add(0.14), 0, 1).div(r);
+    sum = sum.add(e.mul(cos(at.x.mul(Math.PI * 2 / TUBE.gap)).mul(0.45).mul(single(TUBE.gap)).mul(exp(r.mul(-1.1))).add(1)).mul(1.5));
+  }
+  return vec3(...(TUBE.color as [number, number, number])).mul(sum);
+};
+const oldLamp = (k: N): N => {
   const g: N = fract(floor(k.div(5)).mul(0.618).add(0.31)), warm: N = vec3(1, 0.8, 0.58), sodium: N = vec3(1, 0.53, 0.19), cool: N = vec3(0.84, 1, 0.94);
   return mix(mix(warm, sodium, step(g, 0.34)), cool, step(0.74, g));
 };
@@ -60,7 +92,8 @@ export const lampLight = (at: N, n: N, shadow?: (toLamp: N) => N): N => Fn(() =>
     const e: N = clamp(dot(n, w), 0, 1).mul(beam).mul(LAMP.high * LAMP.high).div(r.mul(r));
     sum.addAssign(lampColor(k).mul(shadow ? e.mul(shadow(v)) : e));
   }
-  return sum.mul(night.lamps).mul(1.9);
+  const t: N = inTunnel(at.x);
+  return mix(sum.mul(night.lamps).mul(1.9), tubeLight(at, n), t);
 })();
 
 const inCar = (at: N, c: N): N => { // place seen from the car: across, ahead
@@ -104,13 +137,15 @@ export const carLight = (at: N, n: N): N => Fn(() => {
 
 /** Damp air between you and things: far lights glow into it. */
 /** old and new lamps, some dead */
-export const dotPower = (i: N): N => { const g: N = fract(i.mul(0.618)); return g.lessThan(0.11).select(float(0), g.mul(0.9).add(0.35)); };
+/** gap between the small wall lamps, eight to a street lamp. Wide enough that they pass as lamps at full speed; at 2 m they flickered. */
+export const DOT = 4.25;
+export const dotPower = (i: N): N => fract(i.mul(0.618)).mul(0.4).add(0.75);
 /** The row of small cold lamps on the right wall lights the wall below them and the edge of the road. */
 export const dotLight = (at: N, n: N): N => {
-  const w: N = at.y.sub(night.half), along: N = fract(at.x.sub(night.first).div(2)).sub(0.5).mul(2), up: N = at.z.sub(0.85);
+  const w: N = at.y.sub(night.half), along: N = fract(at.x.sub(night.first).div(DOT)).sub(0.5).mul(DOT), up: N = at.z.sub(0.85);
   const v: N = vec3(along, w.negate().add(0.1), up.negate()), r2: N = dot(v, v).add(0.012);
   const near: N = clamp(dot(n, v).div(r2.sqrt()).mul(0.7).add(0.3), 0, 1).div(r2).mul(0.05).mul(smoothstep(0.05, -0.12, up));
-  return vec3(0.6, 0.8, 1).mul(near).mul(dotPower(floor(at.x.sub(night.first).div(2)))).mul(night.dots);
+  return vec3(0.6, 0.8, 1).mul(near).mul(dotPower(mod(floor(at.x.sub(night.first).div(DOT)), 8))).mul(night.dots).mul(float(1).sub(inTunnel(at.x)));
 };
 export const HAZE = vec3(0.021, 0.0195, 0.025) as N;
 export const hazed = (col: N): N => {
@@ -120,7 +155,9 @@ export const hazed = (col: N): N => {
 };
 
 /** Place on the road of each corner: along, across, height above the road surface. */
-export const roadPlace = (): N => attribute('place', 'vec3');
+export const roadPlace = (): N => (attribute('place', 'vec3') as N).add(vec3(partStart, 0, 0));
+/** Parts of the endless road only know their own metres; this is where the part starts. */
+export const partStart = uniform(0).onObjectUpdate(({ object }) => (object?.userData.s0 as number | undefined) ?? 0) as N;
 export const roadNormal = (): N => attribute('lean', 'vec3');
 
 export const grime = { asphalt: null as unknown as THREE.Texture, wear: null as unknown as THREE.Texture, concrete: null as unknown as THREE.Texture };

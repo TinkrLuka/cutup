@@ -1,6 +1,7 @@
 import { BEND } from './damage/damage.ts';
 import { GROUPS, K } from './sim/knobs.ts';
-import { CAMERA_SLIDERS, DEFAULT_CAMERA, DEFAULT_TUNE, SPECS, TUNE_SLIDERS, type CameraTune, type CarSpec, type PresetId, type Tune } from './sim/params.ts';
+import { CAMERA_SLIDERS, DEFAULT_CAMERA, SPECS, TUNE_SLIDERS, type CameraTune, type CarSpec, type PresetId, type Tune } from './sim/params.ts';
+import { STOCK } from './garage/stock.ts';
 import { STYLES, type Style } from './sim/traffic.ts';
 
 /** One slider. `car` sliders exist once per car, the rest are shared. */
@@ -21,13 +22,14 @@ const SPEC: [group: string, key: Num<CarSpec>, label: string, min: number, max: 
   ['Tires', 'alphaFront', 'Front slip at best grip (rad)', 0.04, 0.35], ['Tires', 'alphaRear', 'Rear slip at best grip (rad)', 0.04, 0.35], ['Tires', 'slipPeak', 'Wheelspin at best grip', 0.03, 0.4], ['Tires', 'loadSensitivity', 'Grip lost under load', 0, 0.35], ['Tires', 'wheelRadius', 'Wheel radius for gearing (m)', 0.2, 0.6], ['Tires', 'wheelInertia', 'Wheel heaviness', 0.3, 6],
   ['Engine and drive', 'engineInertia', 'Engine heaviness', 0.02, 0.8], ['Engine and drive', 'redline', 'Redline (rpm)', 3000, 12000], ['Engine and drive', 'idle', 'Idle (rpm)', 400, 2000], ['Engine and drive', 'launchRpm', 'Launch revs', 800, 8000],
   ['Engine and drive', 'frontDrive', 'Power to front wheels', 0, 1], ['Engine and drive', 'diffLock', 'Left-right lock', 0, 1], ['Engine and drive', 'centreLock', 'Front-rear lock', 0, 1], ['Engine and drive', 'shiftTime', 'Shift time (s)', 0.01, 1],
+  ['Engine and drive', 'boostHelp', 'Power that waits for the turbos', 0, 0.8],
   ['Engine and drive', 'tractionStraight', 'Wheelspin allowed, straight', 0.2, 10], ['Engine and drive', 'tractionSlide', 'Wheelspin allowed, sliding', 0.2, 10],
   ['Brakes and slides', 'brakeDecel', 'Brake power (m/s2)', 3, 35], ['Brakes and slides', 'brakeFront', 'Brakes on front', 0.1, 0.9], ['Brakes and slides', 'slideAngle', 'Drift angle at full steer (rad)', 0.1, 1.2],
 ];
 
 const BENDS: Record<keyof typeof BEND, [string, number, number]> = {
-  dent: ['Dent depth', 0, 0.1], dentHard: ['Dent depth, big hits', 0, 0.005], dentMax: ['Deepest dent (m)', 0, 1.5], size: ['Dent size (m)', 0.1, 2], sizeHard: ['Dent size, big hits', 0, 0.1], sizeSpread: ['Dent follows contact width', 0, 1.5], sizeMax: ['Biggest dent (m)', 0.2, 4], buckle: ['Metal wrinkles', 0, 2], waves: ['Wrinkle count', 1, 50],
-  glassCrack: ['Glass cracks at', 0.5, 40], glassBreak: ['Glass breaks at', 1, 80], glassFar: ['All glass breaks from', 1, 60], partHold: ['Parts hold on', 0.1, 8], sagAt: ['Bumpers sag at', 0, 0.99], wheelBend: ['Wheels bend', 0, 0.2], wheelBendAt: ['Wheels bend from', 0, 40], wheelBendMax: ['Most a wheel bends (rad)', 0, 1.2], wheelOff: ['Wheels fall off at', 2, 150],
+  dent: ['Dent depth', 0, 0.1], dentHard: ['Dent depth, big hits', 0, 0.005], dentMax: ['Deepest dent (m)', 0, 1.5], size: ['Dent size (m)', 0.1, 2], sizeHard: ['Dent size, big hits', 0, 0.1], sizeSpread: ['Dent follows contact width', 0, 1.5], sizeMax: ['Biggest dent (m)', 0.2, 4], buckle: ['Metal wrinkles', 0, 2],
+  glassCrack: ['Glass cracks at', 0.5, 40], glassBreak: ['Glass breaks at', 1, 80], glassFar: ['All glass breaks from', 1, 60], partHold: ['Parts hold on', 0.1, 8], hangAt: ['Bumpers hang from', 0, 0.99], popAt: ['Hood jumps open from', 0, 0.99], offAt: ['One hit tears it right off at (x its strength)', 1, 4], wheelBend: ['Wheels bend', 0, 0.2], wheelBendAt: ['Wheels bend from', 0, 40], wheelBendMax: ['Most a wheel bends (rad)', 0, 1.2], wheelOff: ['Wheels fall off at', 2, 150],
 };
 
 const TYPES = ['Commuters', 'Trucks', 'Speeders', 'Nervous drivers', 'Distracted drivers'];
@@ -47,7 +49,7 @@ export function allSliders(tunes: Record<PresetId, Tune>, camera: CameraTune, sh
   plain('density', 'Main', 'Traffic density', 0.05, 1, share, 'density', 0.9);
   plain('damage', 'Main', 'Crash damage', 0, 3, share, 'damage', 1);
   plain('forgive', 'Main', 'Forgiving crashes', 0, 1, share, 'forgive', 1);
-  for (const d of TUNE_SLIDERS) list.push({ id: `tune.${d.key}`, group: d.group, label: d.label, min: d.min, max: d.max, car: true, get: (p) => tunes[p][d.key], set: (p, v) => { tunes[p][d.key] = v; }, start: (p) => DEFAULT_TUNE[p][d.key] });
+  for (const d of TUNE_SLIDERS) list.push({ id: `tune.${d.key}`, group: d.group, label: d.label, min: d.min, max: d.max, car: true, get: (p) => tunes[p][d.key], set: (p, v) => { tunes[p][d.key] = v; }, start: (p) => STOCK[p][d.key] });
   for (const [group, key, label, min, max] of SPEC) {
     const was = both((p) => SPECS[p][key]);
     list.push({ id: `car.${key}`, group, label, min, max, car: true, get: (p) => SPECS[p][key], set: (p, v) => { SPECS[p][key] = v; }, start: (p) => was[p] });

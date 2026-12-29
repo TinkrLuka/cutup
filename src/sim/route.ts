@@ -4,14 +4,15 @@ import { Road, type RoadPoint } from './road.ts';
 // turns, a raised highway with long bends, a 180 degree turn down, and city streets.
 
 /** A piece of road: length, how far it turns (degrees, right is positive), and the height at its end. */
-interface Piece { part: Part; len: number; turn: number; to: number; half: number }
+export interface Piece { part: Part; len: number; turn: number; to: number; half: number }
 export type Part = 'back' | 'gate' | 'spiral' | 'highway' | 'turn' | 'city';
 
-const bend = (radius: number, turn: number, ease = 0.24): number => (Math.abs(turn) * Math.PI / 180 * radius) / (1 - ease);
+export const bend = (radius: number, turn: number, ease = 0.24): number => (Math.abs(turn) * Math.PI / 180 * radius) / (1 - ease);
 const EASE = 0.24;
 const WIDE = 6.2, STREET = 3;
-const p = (part: Part, len: number, turn: number, to: number, half: number): Piece => ({ part, len, turn, to, half });
+export const piece = (part: Part, len: number, turn: number, to: number, half: number): Piece => ({ part, len, turn, to, half });
 
+const p = piece;
 const PIECES: Piece[] = [
   p('back', 85, 0, 0, STREET), p('back', bend(10, 90), 90, 0, STREET), p('back', 48, 0, 0, STREET), p('back', bend(10, 90), 90, 0, STREET),
   p('back', 78, 0, 0, STREET), p('back', bend(11, 90), -90, 0, STREET), p('back', 40, 0, 0, STREET),
@@ -36,15 +37,19 @@ export class Route extends Road {
   private rx: Float64Array; private rz: Float64Array; private rp: Float64Array; private rk: Float64Array;
   private ry: Float64Array; private rs: Float64Array; private rb: Float64Array; private rw: Float64Array;
 
-  constructor() {
+  /** heading at the end against the start */
+  readonly turned: number;
+
+  /** `raised`: the whole piece stands on legs, as the parts of the endless road do */
+  constructor(pieces: Piece[] = PIECES, raised = false) {
     super(1, true);
-    this.length = PIECES.reduce((a, q) => a + q.len, 0);
+    this.length = pieces.reduce((a, q) => a + q.len, 0);
     const n = (this.n = Math.floor(this.length / DS) + 1);
     const make = (): Float64Array => new Float64Array(n);
     this.rx = make(); this.rz = make(); this.rp = make(); this.rk = make(); this.ry = make(); this.rs = make(); this.rb = make(); this.rw = make();
-    let at = 0, from = 0, i = 0;
+    let at = 0, from = raised ? pieces[0].to : 0, i = 0;
     const raw = make();
-    for (const q of PIECES) {
+    for (const q of pieces) {
       const e = q.part === 'spiral' ? 0.05 : EASE, k = (q.turn * Math.PI / 180) / (q.len * (1 - e));
       const span = this.parts[q.part] ?? (this.parts[q.part] = [at, at]);
       span[1] = at + q.len;
@@ -73,12 +78,13 @@ export class Route extends Road {
     this.rw = smooth(this.rw, 24);
     for (i = 0; i < n; i++) {
       this.rs[i] = (this.ry[Math.min(n - 1, i + 1)] - this.ry[Math.max(0, i - 1)]) / (2 * DS);
-      const s = i * DS, raised = s > this.parts.gate[0] + 60 && s < this.parts.city[0] - 30;
-      this.rb[i] = raised ? -Math.max(-0.055, Math.min(0.055, this.rk[i] * 7)) : 0;
+      const s = i * DS, up = raised || (s > this.parts.gate[0] + 60 && s < this.parts.city[0] - 30);
+      this.rb[i] = up ? -Math.max(-0.055, Math.min(0.055, this.rk[i] * 7)) : 0;
     }
     this.rb = smooth(this.rb, 30);
     this.finish = this.length - 30;
-    this.busy = [this.parts.gate[0] + 90, this.length - 4];
+    this.turned = this.rp[n - 1];
+    this.busy = [raised ? 0 : this.parts.gate[0] + 90, this.length - 4];
   }
 
   /** Which part a place belongs to. */

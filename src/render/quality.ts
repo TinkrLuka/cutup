@@ -32,6 +32,10 @@ export class Quality {
   private patience = PHONE ? 15 : 8;
   private triedUp = 99;
   private refresh = 1 / 60;
+  /** ms our own script took for the last picture */
+  private script = 0;
+  /** ms from handing a picture over until it was finished; about 17 when the chip keeps up */
+  private chip = 0; private handed = 0;
   private steady = 0; private mean = 1 / 60; private drops = 0;
   /** the device itself only allows 30 pictures a second, as an iPhone does in Low Power Mode */
   capped = false;
@@ -56,7 +60,8 @@ export class Quality {
 
   private done = (): void => {
     this.pending = false;
-    const ms = performance.now() - this.started;
+    const ms = performance.now() - this.started, chip = performance.now() - this.handed;
+    this.chip = this.chip ? this.chip + (chip - this.chip) * 0.3 : chip;
     this.onSample?.(ms);
     // One late reply from the browser is not a slow frame: limit how far a sample can pull.
     this.busy = this.busy ? this.busy + (Math.min(ms, this.busy + 5) - this.busy) * 0.1 : Math.min(ms, 9);
@@ -84,7 +89,8 @@ export class Quality {
     if (this.wait > 0) { this.wait -= dt; return; }
     this.triedUp += dt;
     const limit = this.most > 11 ? this.most : Math.min(11, this.refresh * 1000 * 0.8);
-    this.missed = Math.max(0, this.missed - dt * 0.8) + (dt > this.refresh * 1.6 && dt < 0.1 ? 1 : 0);
+    // a picture that was late only because the script took long would be just as late with fewer pixels
+    this.missed = Math.max(0, this.missed - dt * 0.8) + (dt > this.refresh * 1.6 && dt < 0.1 && (this.script < 11 || !this.queue || this.chip > 20) ? 1 : 0);
     this.over = this.busy > limit ? this.over + dt : Math.max(0, this.over - dt * 2);
     // some browsers never say how busy the graphics chip is: then a long run of on-time frames counts as calm
     this.calm = (this.queue ? this.busy > 0 && this.busy < limit * (this.most > 11 ? 0.9 : 0.55) : true) && this.missed < 0.5 ? this.calm + dt : 0;
@@ -103,9 +109,10 @@ export class Quality {
 
   /** After drawing. */
   end(frameStart: number): void {
+    this.script = performance.now() - frameStart;
     if (!this.queue || this.pending || ++this.skip % 3) return;
     this.pending = true;
-    this.started = frameStart;
+    this.started = frameStart; this.handed = performance.now();
     this.queue.onSubmittedWorkDone().then(this.done, this.done);
   }
 }

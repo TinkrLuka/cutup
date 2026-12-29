@@ -8,16 +8,22 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 | --- | --- |
 | W A S D or arrows | Drive (hold brake when stopped to reverse) |
 | Space | Handbrake |
+| Shift | Drift: hold while steering, gas sets the angle |
+| E | Nitro: hold with the gas; the bottle lasts 5 s and fills by itself, faster while drifting |
+| Two fingers on the trackpad | Look around the car; let go and the view glides back behind it |
 | Q | Grip or Drift handling |
 | T, [ and ] | Traffic on/off, less, more |
 | R | Reset |
-| P | Tuning panel |
+| G | Garage |
+| Esc | Pause menu |
 | M | Sound |
 | H | Hide or show the key list |
 
 Traffic is on from the start (up to 130 cars). Driver types: commuter, truck, speeder, nervous, distracted. Their numbers are the `STYLES` table in `src/sim/traffic.ts`.
 
 Controller: left stick, triggers, A or RB handbrake, X car, B reset, D-pad up traffic, Start panel.
+
+Looking around is `Rig.look` in `src/render/rig.ts`. It notices when only the Mac's own roll-on is left of a swipe and starts the way back. "Trackpad look speed" and "Trackpad glides back" are sliders in the tuning panel. `tests/camera.test.ts` checks it.
 
 ## The RX-7
 
@@ -62,7 +68,7 @@ Name parts so it can find them: bumper, hood, trunk, door, mirror, spoiler, whee
 
 The hardest off-centre hits throw a car over, once or several times; `flip()` and the trip code in `src/sim/crash.ts` do it and pay for it with the car's speed. If your car can still drive it hops back onto its wheels. `node tools/fliplab.ts` shows how often each kind of crash flips.
 
-P opens the panel: every number the game uses is a slider, in sections, with search. Click a value to put it back. Shared numbers live in `src/sim/knobs.ts` (`K`), car numbers in `src/sim/params.ts`, bending in `BEND` in `src/damage/damage.ts`, driver types in `STYLES` in `src/sim/traffic.ts`. A new entry in `knobs.ts` becomes a slider by itself. "Copy changes" copies only what was moved.
+With `?tune` in the address, P opens the panel: every number the game uses is a slider, in sections, with search. Click a value to put it back. Shared numbers live in `src/sim/knobs.ts` (`K`), car numbers in `src/sim/params.ts`, bending in `BEND` in `src/damage/damage.ts`, driver types in `STYLES` in `src/sim/traffic.ts`. A new entry in `knobs.ts` becomes a slider by itself. "Copy changes" copies only what was moved.
 
 `node tools/panel.mjs` checks the panel, flips and a drift in a hidden Chrome.
 
@@ -76,7 +82,7 @@ P opens the panel: every number the game uses is a slider, in sections, with sea
 
 ## Tokyo night map
 
-Press N in the game, or open `?map=tokyo`. A fixed 2.7 km road (`src/sim/route.ts`): back streets, gate and ramp, a spiral of two turns, raised highway, a 180 degree turn down, city streets. Driving and crashes are still worked out flat; `Tokyo.frame` tilts everything that drives onto the slope for drawing.
+Press N in the game, or open `?map=tokyo`. An endless road (`src/sim/endless.ts`) made of finished parts that all start and end the same way (straight, level, 12 m up, lengths in whole lamp gaps), so any part fits any other. Places (`yellow tunnel`, `rainbow bridge`) take turns with short joiners of plain highway. Every part is built once while loading and only moved while driving. A new part needs a line in `PLANS` and, if it looks different, a builder such as `src/world/tunnel.ts` or `bridge.ts`. `?part=rainbow%20bridge` starts on one. `?map=loop` opens the older fixed 2.7 km road (`src/sim/route.ts`). Driving and crashes are still worked out flat; `Tokyo.frame` tilts everything that drives onto the slope for drawing.
 
 - `src/world/night.ts`: light of street lamps, headlamps and tail lamps, worked out per pixel in road coordinates.
 - `src/world/surface.ts`: wet asphalt, concrete, metal. `mirror.ts`: the upside-down picture the road reflects.
@@ -84,3 +90,18 @@ Press N in the game, or open `?map=tokyo`. A fixed 2.7 km road (`src/sim/route.t
 - `src/world/fleet.ts`: everyday cars, shape and drawn doors, lamps, plates.
 - `tools/tokyo/maps.py` makes the surface pictures. Nothing is downloaded or taken from photos.
 - `node tools/tokyo.mjs shot|cost|drive|crash` takes pictures and measures. Only the highway part has final looks so far.
+
+## Money and garage
+
+Driving fast, near misses, overtakes and drifts pay; near misses and drifts in a row raise a multiplier up to x4. A crash ends the combo. Repairs cost at most $60 and never more than 8% of what you have. All rates are in `PAY` in `src/garage/earn.ts`; `node tools/earn.ts 3` lets a simple driver play and prints dollars a minute.
+
+- `src/garage/stock.ts`: the car before upgrades, the real RX-7 FD from `params.ts`, 1270 kg and 276 hp, with slightly weaker brakes.
+- `src/garage/parts.ts`: every part, its price, weight and what it changes. A new entry shows up in the shop by itself.
+- `src/garage/build.ts`: puts parts on top of the stock car. Nothing is written back, so taking a part off is exact. `measure` works out the bars.
+- `src/garage/bank.ts`: money and what you own, saved as `cutup.garage.v1`. `looks.ts`: paint, finish, wheel colour, brake colour, tint.
+- `src/garage/garage.ts`: pause menu and garage screen. `studio.ts`: the dark room on the highway map.
+- `src/garage/BODY-KITS.md`: the 3D parts the locked body kits still need.
+
+The slider panel is no longer part of the game. Open the game with `?tune` and press P to get it back for testing; those changes are saved apart and never reach the normal game. Slider changes from before the garage are kept in `cutup.settings.backup`; "Load old sliders" in that panel brings them back.
+
+`node tools/garage.mjs shop|paint|drive [tokyo]` takes pictures and checks it in a hidden Chrome. `tests/garage.test.ts` checks earning, buying, saving and stacking.

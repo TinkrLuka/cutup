@@ -1,6 +1,7 @@
 import { PHONE } from '../device.ts';
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, int, min, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, renderGroup, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { paint } from './rx7Paint.ts';
 import { HALF_WIDTH, LANE_WIDTH } from '../sim/road.ts';
 
 // The clear coat of the RX-7. A still picture of a sky cannot show that the car moves, so each glossy pixel
@@ -31,14 +32,26 @@ export const live: { cube: THREE.CubeTexture | null } = { cube: null };
 export const caught = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector3())).setGroup(renderGroup) as N;
 export const streetSize = uniform(new THREE.Vector2(6.2, 9.2)).setGroup(renderGroup) as N;
 
-/** Light coming back along ray `r` from the picture around the car. The picture is a few frames old, so the ray is
- *  followed to the wall, road or lamp row it hits, and that spot is looked up: lights slide past instead of turning with the car. */
-export const around = (r: N): N => Fn(() => {
+/** the same for the softer copies, which are only made once per round: they are older than the sharp picture */
+export const caughtSoft = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector3())).setGroup(renderGroup) as N;
+
+/** The spot ray `r` hits, seen from where that side of the picture was drawn. The picture is a few frames old, so the ray
+ *  is followed to the wall, road or lamp row: lights slide past instead of turning with the car. */
+const hitBy = (r: N): N => {
   const across: N = vec2(street.ahead.y.negate(), street.ahead.x), side: N = r.x.mul(across.x).add(r.z.mul(across.y)), d: N = street.at.x.add(dot(positionWorld.xz.sub(street.car), across)), h: N = positionWorld.y.sub(street.floor);
   const toWall: N = streetSize.x.sub(d.mul(side.sign())).max(0.3).div(side.abs().max(0.002)), toTop: N = r.y.greaterThan(0).select(streetSize.y.sub(h), h.max(0.1)).div(r.y.abs().max(0.002));
-  const hit: N = positionWorld.add(r.mul(min(min(toWall, toTop), 140)));
-  const a: N = r.abs(), k: N = a.x.greaterThan(a.y).and(a.x.greaterThan(a.z)).select(r.x.greaterThan(0).select(0, 1), a.y.greaterThan(a.z).select(r.y.greaterThan(0).select(2, 3), r.z.greaterThan(0).select(4, 5)));
-  return hit.sub(caught.element(int(k)));
+  return positionWorld.add(r.mul(min(min(toWall, toTop), 140)));
+};
+/** guess the side from the ray, then once more from where that side was drawn */
+const from = (hit: N, r: N, spots: N): N => {
+  const at = (v: N): N => { const a: N = v.abs(); return spots.element(int(a.x.greaterThan(a.y).and(a.x.greaterThan(a.z)).select(v.x.greaterThan(0).select(0, 1), a.y.greaterThan(a.z).select(v.y.greaterThan(0).select(2, 3), v.z.greaterThan(0).select(4, 5))))); };
+  return hit.sub(at(hit.sub(at(r))));
+};
+/** Light coming back along ray `r`: `level` 0 is sharp, each step twice as soft. */
+export const mirrored = (r: N, level: N | number): N => Fn(() => {
+  const hit: N = hitBy(r).toVar(), l: N = float(level).toVar();
+  const sharp: N = (cubeTexture(live.cube!, from(hit, r, caught)) as N).level(float(0)).rgb, soft: N = (cubeTexture(live.cube!, from(hit, r, caughtSoft)) as N).level(l.max(1)).rgb;
+  return mix(sharp, soft, l.clamp(0, 1));
 })();
 /** how bright things that are only painted bright are: smoke, broken glass. 1 by day */
 export const daylight = uniform(1);
@@ -51,8 +64,8 @@ const seenAtNight = (): N => Fn(() => {
   const p: N = attribute('position', 'vec3').mul(38), id: N = p.floor(), jit: N = (k: number) => sin(dot(id, vec3(12.99 + k, 78.23 - k, 37.72 + k * 2))).mul(43758.5).fract();
   const q: N = p.fract().sub(0.5).sub(vec3(jit(0), jit(1), jit(2)).sub(0.5).mul(0.5)), big: N = jit(3).mul(0.2).add(0.06);
   const drop: N = smoothstep(big, big.mul(0.6), q.length()).mul(smoothstep(0.42, 0.5, jit(4))).mul(smoothstep(16, 6, positionWorld.sub(cameraPosition).length()));
-  const n0: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), n: N = n0.add(q.mul(drop).mul(3.4)).normalize(), r: N = reflect(eye, n), way: N = around(r).toVar();
-  const sharp: N = (cubeTexture(live.cube!, way) as N).level(float(0.4)).rgb.min(40), wide: N = (cubeTexture(live.cube!, way) as N).level(float(3.6)).rgb.min(12);
+  const n0: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), n: N = n0.add(q.mul(drop).mul(3.4)).normalize(), r: N = reflect(eye, n).toVar();
+  const sharp: N = mirrored(r, 0.4).min(40), wide: N = mirrored(r, 3.6).min(12);
   const c: N = sharp.mul(0.8).add(wide.mul(0.45));
   return vec4(c, float(1).sub(dot(n, eye.negate()).clamp(0, 1)).pow(5));
 })();
@@ -104,8 +117,8 @@ const seen = (env: THREE.Texture): N => Fn(() => {
 })();
 
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
-export function coat(env: THREE.Texture, under: N, strength: number, alpha: N, warm = false): N {
+export function coat(env: THREE.Texture, under: N, strength: N, alpha: N, warm = false, worn: N = float(0)): N {
   const s: N = live.cube ? seenAtNight() : seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
-  const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow);
-  return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? vec3(1.05, 0.9, 0.7) : vec3(1)).mul(f)), alpha);
+  const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow).mul(float(1).sub(worn.mul(0.8)));
+  return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? paint.mirror : vec3(1)).mul(f)), alpha);
 }

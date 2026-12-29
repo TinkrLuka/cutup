@@ -31,6 +31,10 @@ export interface CarSpec {
   /** overall ratios, final drive included */
   gears: number[];
   shiftTime: number;
+  /** share of the torque that waits for the turbos, 0 = no lag */
+  boostHelp: number;
+  /** nitro against the free bottle every car has: how long it lasts, how hard it pushes, how long it takes to fill */
+  bottleTime: number; bottlePower: number; bottleFill: number;
   brakeDecel: number;
   brakeFront: number;
   dragArea: number;
@@ -79,51 +83,54 @@ export interface CameraTune {
 
 export type PresetId = 'grip' | 'drift';
 
-export const SPECS: Record<PresetId, CarSpec> = {
+/** Every number of one car, in one flat object. Change any of them while the game runs, then call car.use(numbers). */
+export interface CarNumbers extends CarSpec, Tune {}
+
+// The real car: a Mazda RX-7 FD as it left the factory. Upgrades change these numbers; nothing here is raised for fun.
+// Where they come from:
+//   1,270 kg, 280 PS (276 hp), wheelbase 2,425 mm: Japanese spec sheets for the Type A (j-garage.com, carfromjapan.com).
+//     The US car is listed at 2,789 lb (1,265 kg) by kbb.com.
+//   0-60 mph in 5.0 to 5.5 s and 0.94 to 0.97 g: magazine tests of 1992 and 1993 as listed by owners on rx7club.com.
+//   top speed 155 to 157 mph: automobile-catalog.com. Air drag is set so the car runs out of push there.
+//   gears 3.483, 2.015, 1.391, 1.000, 0.719 times the 4.100 final drive, 8,000 rpm, tires 225/50 R16 (radius 0.316 m).
+// Not found in a source, so chosen: half the weight on each axle, height of the weight, and how hard the body is to turn.
+// Holding the steer key adds grip on top of this, see STEER_HELP in car.ts. That is help, not part of the car.
+const FD = {
+  mass: 1270, power: 276, a: 1.21, b: 1.215, track: 1.46, cgHeight: 0.46, yawRadius: 1.3,
+  wheelRadius: 0.316, wheelInertia: 1.2, engineInertia: 0.09,
+  frontDrive: 0, centreLock: 0, redline: 8000, idle: 800, launchRpm: 4600, shiftTime: 0.2, boostHelp: 0.25, bottleTime: 1, bottlePower: 1, bottleFill: 1,
+  brakeDecel: 14, brakeFront: 0.6, dragArea: 0.82, liftArea: 0.1, drag: 1, brakes: 1,
+};
+const FD_GEARS = (): number[] => [14.28, 8.26, 5.7, 4.1, 2.95];
+const FD_TORQUE = (): number[] => [0.3, 0.42, 0.62, 0.86, 0.95, 0.98, 1, 1, 0.96, 0.87, 0.75];
+
+/** The two setups of the same car: same weight, engine and gearbox, different tires, springs and driving help. */
+export const CARS: Record<PresetId, CarNumbers> = {
   grip: {
-    name: 'Grip',
-    a: 1.36, b: 1.5, track: 1.66, cgHeight: 0.5,
-    wheelRadius: 0.35, wheelInertia: 1.7, engineInertia: 0.16, yawRadius: 1.36,
-    alphaFront: 0.125, alphaRear: 0.095, slipPeak: 0.1, loadSensitivity: 0.12,
-    frontDrive: 0.4, diffLock: 0.35, centreLock: 0.12,
-    redline: 6800, idle: 750, launchRpm: 2900,
-    torque: [0.3, 0.45, 0.7, 0.95, 1, 1, 1, 0.98, 0.93, 0.86, 0.74],
-    gears: [13.6, 9.2, 6.8, 5.3, 4.3, 3.6, 3.05, 2.62],
-    shiftTime: 0.1,
-    brakeDecel: 14, brakeFront: 0.6,
-    dragArea: 0.84, liftArea: 1.15,
+    ...FD, name: 'Grip', gears: FD_GEARS(), torque: FD_TORQUE(),
+    alphaFront: 0.125, alphaRear: 0.095, slipPeak: 0.1, loadSensitivity: 0.12, diffLock: 0.35,
     rollFront: 0.56, pitchHz: 1.75, rollHz: 1.9, damping: 0.42,
-    maxLock: 0.58, tractionStraight: 1.0, tractionSlide: 1.05, slideAngle: 0.46,
+    maxLock: 0.58, tractionStraight: 1.1, tractionSlide: 1.09, slideAngle: 0.46,
+    grip: 1, rearGrip: 1.05, steerAmount: 1, steerSpeed: 1, straighten: 0.6, stability: 1,
+    softness: 1, slideGrip: 0.84, driftHelp: 0.8, counterSteer: 0.8, handbrake: 0.9,
   },
   drift: {
-    name: 'Drift',
-    a: 1.4, b: 1.4, track: 1.6, cgHeight: 0.46,
-    wheelRadius: 0.33, wheelInertia: 1.2, engineInertia: 0.09, yawRadius: 1.16,
-    alphaFront: 0.125, alphaRear: 0.112, slipPeak: 0.13, loadSensitivity: 0.08,
-    frontDrive: 0, diffLock: 0.8, centreLock: 0,
-    redline: 8200, idle: 950, launchRpm: 4300,
-    torque: [0.25, 0.35, 0.5, 0.68, 0.84, 0.95, 1, 1, 0.98, 0.92, 0.8],
-    gears: [13.2, 8.4, 6.05, 4.8, 3.95, 3.3],
-    shiftTime: 0.17,
-    brakeDecel: 13, brakeFront: 0.6,
-    dragArea: 0.72, liftArea: 0.55,
+    ...FD, name: 'Drift', gears: FD_GEARS(), torque: FD_TORQUE(), launchRpm: 4300, brakeDecel: 13,
+    alphaFront: 0.125, alphaRear: 0.112, slipPeak: 0.13, loadSensitivity: 0.08, diffLock: 0.8,
     rollFront: 0.5, pitchHz: 1.95, rollHz: 1.75, damping: 0.36,
     maxLock: 0.78, tractionStraight: 1.12, tractionSlide: 9, slideAngle: 0.45,
+    grip: 0.95, rearGrip: 1.03, steerAmount: 1, steerSpeed: 1.45, straighten: 0.7, stability: 0.6,
+    softness: 1.25, slideGrip: 0.9, driftHelp: 1.3, counterSteer: 0.85, handbrake: 1,
   },
 };
 
-export const DEFAULT_TUNE: Record<PresetId, Tune> = {
-  grip: {
-    grip: 1.38, rearGrip: 1.05, steerAmount: 1, steerSpeed: 1, straighten: 0.6, stability: 1,
-    mass: 2050, softness: 1, slideGrip: 0.84, driftHelp: 0.6, counterSteer: 0.6, handbrake: 1,
-    power: 620, drag: 1, brakes: 1,
-  },
-  drift: {
-    grip: 1.2, rearGrip: 1.03, steerAmount: 1.06, steerSpeed: 1.45, straighten: 0.55, stability: 0.6,
-    mass: 1290, softness: 1.25, slideGrip: 0.9, driftHelp: 1.3, counterSteer: 0.85, handbrake: 1,
-    power: 440, drag: 1, brakes: 1,
-  },
-};
+/** the same objects, for code that only needs the parts that come from the factory */
+export const SPECS: Record<PresetId, CarSpec> = CARS;
+
+const tuneOf = ({ grip, rearGrip, steerAmount, steerSpeed, straighten, stability, mass, softness, slideGrip, driftHelp, counterSteer, handbrake, power, drag, brakes }: Tune): Tune =>
+  ({ grip, rearGrip, steerAmount, steerSpeed, straighten, stability, mass, softness, slideGrip, driftHelp, counterSteer, handbrake, power, drag, brakes });
+/** starting values of the driving feel, a copy */
+export const DEFAULT_TUNE: Record<PresetId, Tune> = { grip: tuneOf(CARS.grip), drift: tuneOf(CARS.drift) };
 
 export const DEFAULT_CAMERA: CameraTune = {
   distance: 5.5, height: 2.45, fov: 58, speedFov: 24, motion: 1, swing: 0.55, shake: 0.5, volume: 0.7,

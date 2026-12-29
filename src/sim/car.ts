@@ -1,5 +1,5 @@
 import { K } from './knobs.ts';
-import type { CarSpec, Tune } from './params.ts';
+import type { CarNumbers, CarSpec, Tune } from './params.ts';
 import { type Road, type RoadPoint, type RoadPos } from './road.ts';
 
 export const STEP = 1 / 120;
@@ -20,6 +20,10 @@ export interface Controls {
   throttle: number;
   brake: number;
   handbrake: number;
+  /** Shift: swing the tail out and hold it there */
+  drift?: number;
+  /** E: open the nitrous bottle */
+  nitro?: number;
   /** true when steering comes from a stick, which needs no key shaping */
   analog: boolean;
 }
@@ -44,6 +48,11 @@ function copyPose(from: Pose, to: Pose): void {
   to.spin.set(from.spin);
 }
 
+/** Extra tire grip while you hold the steer key: this share at any speed, and that much more when fast. The car's own numbers stay real. */
+const STEER_HELP = 0.38, STEER_HELP_FAST = 0.22;
+/** share of front braking given up for turning */
+const BRAKE_TURN = 0.2;
+
 export class Car {
   readonly pose = newPose();
   readonly prev = newPose();
@@ -63,7 +72,19 @@ export class Car {
   limiter = 0;
   /** counts up on each upshift / downshift so sound and camera can notice */
   upshifts = 0;
+  /** Shift drift, 0..1, and seconds of help left to straighten out after it */
+  drift = 0; private back = 0;
+  /** how much this bend asks of the tires while you steer into it, 0..1, and how far over the limit you are */
+  private hold = 0; private bend = 0; private over = 0; private ease = 0;
+  /** turbo pressure, 1 = full (10 psi). Two turbos take turns: the first builds early, the second joins near 4,500 rpm */
+  boost = 0;
   downshifts = 0;
+  /** nitrous flowing, 0..1; the sound, the flames and the camera follow it */
+  nitro = 0;
+  /** what is left in the bottle, 0..1. Fills up by itself, faster in a held drift. */
+  bottle = 1; private spent = false;
+  /** handbrake as pulled right now, 0..1 */
+  lever = 0;
 
   steerInput = 0;
   throttle = 0;
@@ -123,6 +144,9 @@ export class Car {
     this.setSpec(spec, tune);
   }
 
+  /** Drive on these numbers from now on. Call it again after changing any of them. */
+  use(numbers: CarNumbers): void { this.setSpec(numbers, numbers); }
+
   setSpec(spec: CarSpec, tune: Tune): void {
     this.spec = spec;
     this.tune = tune;
@@ -155,6 +179,7 @@ export class Car {
 
   /** Put the car on the road, rolling at the given speed. */
   place(road: Road | null, s: number, d: number, speed = 0): void {
+    this.nitro = 0; this.bottle = 1; this.spent = false;
     const p = this.pose;
     if (road) {
       road.at(s, this.pt);
@@ -194,7 +219,7 @@ export class Car {
     const speedU = Math.max(Math.abs(this.u), 1);
     const forward = this.u > 3;
     const beta = forward ? Math.atan2(this.v, this.u) : 0;
-    this.beta = beta;
+    this.beta = beta; this.lever = input.handbrake;
     const slide = forward ? smooth(Math.abs(beta), K.slideFrom, K.slideFull) : 0;
     const awake = this.dazed > 0 ? 0.12 : 1;
 
@@ -202,8 +227,15 @@ export class Car {
     const reverse = this.gear < 0;
     const wantGo = this.dead ? 0 : reverse ? input.brake : input.throttle;
     const wantStop = reverse ? input.throttle : input.brake;
+    this.nitrous(input.nitro ?? 0, wantGo, dt);
     this.throttle += clamp(wantGo - this.throttle, -K.gasOff * dt, K.gasOn * dt);
     this.brake += clamp(wantStop - this.brake, -K.brakeOff * dt, K.brakeOn * dt);
+
+    // ---- Shift drift: only while steering, comes in quickly, leaves gently
+    const wantDrift = input.drift && forward && this.speed > K.shiftFrom && awake === 1 && (Math.abs(this.steerInput) > 0.15 || slide > 0.3) ? 1 : 0;
+    if (wantDrift) this.back = K.shiftBack; else if (this.back > 0) this.back -= dt;
+    this.drift += clamp(wantDrift - this.drift, -4 * dt, 6 * dt);
+    const drift = this.drift, home = wantDrift ? 0 : clamp(this.back / K.shiftBack, 0, 1);
 
     // ---- steering
     const fast = smooth(speedU, K.fastFrom, K.fastTo);
@@ -219,8 +251,23 @@ export class Car {
     const shaped = si * (K.smallSteer + (1 - K.smallSteer) * Math.abs(si)); // small inputs stay small
 
     const press = 0.5 * K.airDensity * spec.liftArea * speedU * speedU; // downforce, N
-    const agile = 1 + K.fastGrip * fast; // a little extra bite at speed, so lane changes stay quick
-    const cap = tune.grip * agile * (K.gravity + press / mass); // rough cornering limit, m/s^2
+    // Bends: the tires bite harder the more the road turns, and more still when you lift or brake. Straights stay as they are.
+    let bendK = 0;
+    if (road && forward) {
+      road.at(pose.s, this.pt); bendK = this.pt.k; road.at(pose.s + this.speed * 0.45, this.pt); if (Math.abs(this.pt.k) > Math.abs(bendK)) bendK = this.pt.k;
+    }
+    const need = speedU * speedU * Math.abs(bendK), into = clamp(this.steerInput * Math.sign(bendK) * 2.5, 0, 1) * (1 - slide);
+    this.bend += (smooth(need / K.gravity, 0.15, 0.7) * into - this.bend) * (1 - Math.exp(-(into > this.bend ? 14 : 4) * dt));
+    // Holding the steer key always turns the car: the tires get help for as long as you hold it, more at speed.
+    const held = Math.abs(this.steerInput); this.hold += (held - this.hold) * (1 - Math.exp(-(held > this.hold ? 25 : 5) * dt));
+    const aid = STEER_HELP + STEER_HELP_FAST * smooth(speedU, 20, 75), helped = 1 + aid * this.hold, bite = K.bendGrip + K.bendBite * Math.max(this.brake, 1 - this.throttle);
+    const agile = helped * (1 + K.fastGrip * fast + this.bend * bite); // a little extra bite at speed, so lane changes stay quick
+    const cap = ((tune.grip * agile) / helped) * (1 + aid) * (K.gravity + press / mass); // rough cornering limit, m/s^2
+    // faster than the bend allows: the car eases off by itself instead of ploughing into the wall
+    const most = tune.grip * (1 + aid) * (1 + K.fastGrip * fast + K.bendGrip) * (K.gravity + press / mass) * K.bendEdge;
+    const past = bendK && !this.drift && !input.handbrake && slide < 0.5 ? clamp((need / most - 1) * 4 + 0.7, 0, 1) : 0; // the gas goes first, on its own
+    this.ease += (past - this.ease) * (1 - Math.exp(-10 * dt));
+    this.over = this.ease * Math.min(1, this.bend * 2.5); // real slowing only while you steer into it
     const under = (spec.alphaFront - spec.alphaRear) / cap; // extra steer per m/s^2
     const perAccel = L / (speedU * speedU) + under;
     const normalRange = Math.min(cap * perAccel * (K.lockUse + K.lockUseFast * fast) + 0.004, spec.maxLock) * tune.steerAmount;
@@ -253,7 +300,7 @@ export class Car {
     // ---- help moments. Limited on purpose: they can be overpowered.
     let help = 0;
     if (forward) {
-      const calm = (1 - slide) * (1 - K.brakeLoosens * input.handbrake);
+      const calm = (1 - slide) * (1 - drift) * (1 - K.brakeLoosens * input.handbrake);
       help += clamp((yawRef - this.yawRate) * K.yawGain, -K.yawMax, K.yawMax) * (tune.stability + K.fastSteady * smooth(speedU, K.fastSteadyFrom, K.fastSteadyTo) * Math.min(1, tune.stability * 2)) * calm;
       if (slide > 0) {
         // In a slide, steering picks the drift angle and throttle keeps it alive.
@@ -261,7 +308,13 @@ export class Car {
         const want = -shaped * spec.slideAngle * hold;
         const pathRate = this.ay / Math.max(this.speed, 6);
         const pull = (beta - want) * K.driftGain - (this.yawRate - pathRate) * K.driftDamp;
-        help += clamp(pull, -K.driftMax, K.driftMax) * tune.driftHelp * slide * (1 - K.driftBrake * input.handbrake);
+        help += clamp(pull, -K.driftMax, K.driftMax) * tune.driftHelp * slide * (1 - drift) * (1 - home) * (1 - K.driftBrake * input.handbrake);
+      }
+      if (drift > 0 || home > 0) {
+        // Shift held: steering picks the angle, gas deepens it. Let go: the angle melts away along the way you travel.
+        const want = -clamp(this.steerInput, -1, 1) * K.shiftAngle * (K.shiftOff + (1 - K.shiftOff) * this.throttle) * drift, pathRate = this.ay / Math.max(this.speed, 6);
+        const pull = (beta - want) * K.driftGain * 1.6 - (this.yawRate - pathRate) * K.driftDamp * 1.5;
+        help += clamp(pull, -K.driftMax * 1.6, K.driftMax * 1.6) * K.shiftHelp * Math.max(drift, home * smooth(Math.abs(beta), 0.01, 0.08));
       }
       if (this.steady > 0) {
         // Just been hit: like a road car's stability control, pull the nose back to where the car is going.
@@ -293,14 +346,15 @@ export class Car {
     const nominal = total / 4;
     const ratio = this.gear < 0 ? -spec.gears[0] * 0.95 : spec.gears[this.gear - 1];
     const clutch = this.shifting > 0 || input.handbrake > 0.5 ? 0 : 1;
-    const engineT = clutch ? this.engineTorque() * ratio * K.driveLoss : 0;
+    const engineT = clutch ? this.engineTorque() * ratio * K.driveLoss * (1 - this.ease) : 0;
     const engineI = clutch * spec.engineInertia * ratio * ratio;
     const brakeForce = this.brake * mass * spec.brakeDecel * K.brakeForce * tune.brakes;
     const cs = Math.cos(pose.steer);
     const sn = Math.sin(pose.steer);
     const half = spec.track / 2;
     if (this.loose > 0) this.loose = Math.max(0, this.loose - dt);
-    const tail = this.loose > 0 ? 1 - 0.3 * K.afterSlide * Math.min(1, this.loose * 2) : 1; // tail still loose after a crash
+    const tail = (this.loose > 0 ? 1 - 0.3 * K.afterSlide * Math.min(1, this.loose * 2) : 1) * (1 - K.shiftLoose * drift); // tail still loose after a crash, or let go on purpose
+    const loosen = 1 - (1 - 1 / helped) * input.handbrake; // the handbrake is for sliding: no steering help for the rear then
     let sumX = 0;
     let sumY = 0;
 
@@ -323,7 +377,7 @@ export class Car {
         const wt = front ? -cl * sn + ct * cs : ct;
         const Fz = load[i];
         const vref = Math.max(Math.abs(wl), 3);
-        const mu = tune.grip * agile * (front ? 1 : tune.rearGrip * tail)
+        const mu = tune.grip * agile * (front ? 1 : tune.rearGrip * tail * loosen)
           * (1 - spec.loadSensitivity * clamp(Fz / nominal - 1, -1, 1.5));
         const peak = mu * Fz;
         const ap = front ? spec.alphaFront : spec.alphaRear;
@@ -339,13 +393,14 @@ export class Car {
         const spare = Math.max(K.minSide, Math.sqrt(1 - latUse * latUse));
         let drive = engineT * share * 0.5;
         if (drive * ratio > 0) {
-          const tc = spec.tractionStraight + (spec.tractionSlide - spec.tractionStraight) * slide;
+          const plain = spec.tractionStraight + (spec.tractionSlide - spec.tractionStraight) * slide;
+          const tc = plain - Math.max(0, plain - 0.99) * this.nitro * (1 - slide); // nitro is let in only as fast as the tires can take it
           const lim = peak * R * tc * (tc > 1.1 ? 1 : spare);
           drive = clamp(drive, -lim, lim);
         }
         const I = spec.wheelInertia + (share > 0 ? engineI * share * 0.5 : 0);
         let stop = brakeForce * (front ? spec.brakeFront : 1 - spec.brakeFront) * 0.5 * R;
-        stop = Math.min(stop, peak * R * K.abs * spare); // ABS
+        stop = Math.min(stop, peak * R * K.abs * spare * (front ? 1 - BRAKE_TURN * this.hold : 1)); // ABS, and it leaves the front tires room to steer
         if (!front) stop += input.handbrake * tune.handbrake * mass * K.handbrakeForce * R;
 
         // Solve wheel speed implicitly so stiff tires can never blow up.
@@ -380,6 +435,9 @@ export class Car {
 
       const drag = 0.5 * K.airDensity * spec.dragArea * tune.drag * this.speed;
       const roll = K.rollingDrag * total / Math.max(this.speed, 2);
+      // eased off by itself in a bend, or pushed along by the gas in a held drift: along the way it travels, not the nose
+      const along = (mass * (-K.bendSlow * this.over + 9 * K.shiftKeep * drift * this.throttle * Math.min(1, Math.abs(beta) * 2.5))) / Math.max(this.speed, 4);
+      fx += along * u; fy += along * v;
       fx -= (drag + roll) * u;
       fy -= (drag * K.sideDrag + roll) * v;
       const axb = fx / mass;
@@ -455,13 +513,31 @@ export class Car {
     w[j] += half;
   }
 
+  /** An empty bottle has to fill to a fifth and the key be let go before it flows again: no stutter at the bottom. */
+  private nitrous(key: number, gas: number, dt: number): void {
+    if (this.bottle <= 0) this.spent = true;
+    if (!key && this.bottle > 0.2) this.spent = false;
+    const flows = key > 0 && gas > 0.3 && this.gear > 0 && !this.dead && !this.spent;
+    this.nitro += ((flows ? 1 : 0) - this.nitro) * (1 - Math.exp(-(flows ? 9 : 14) * dt)); if (!flows && this.nitro < 0.01) this.nitro = 0;
+    this.bottle = clamp(this.bottle + (flows ? -1 / (K.nosTime * this.spec.bottleTime) : (1 + (K.nosDrift - 1) * this.drift) / (K.nosFill * this.spec.bottleFill)) * dt, 0, 1);
+  }
+
   private engineTorque(): number {
     const { spec, tune } = this;
     if (this.limitCut > 0) return 0;
-    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 - K.hurtPower * Math.min(1, this.hurt));
+    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 + K.nosPower * spec.bottlePower * this.nitro) * (1 - K.hurtPower * Math.min(1, this.hurt));
     const drag = K.engineBrake * this.torquePeak * tune.power * (this.rpm / spec.redline);
     if (this.rpm <= spec.idle * 1.05 && this.throttle < 0.02) return 0;
-    return full * this.throttle - drag * (1 - this.throttle);
+    return full * (1 - spec.boostHelp * (1 - this.boost)) * this.throttle - drag * (1 - this.throttle);
+  }
+
+  /** The FD's two turbos: pressure up from 1,800 rpm, a dip while the second one is let in, then full again. */
+  private turbos(dt: number): void {
+    const r = (this.rpm / this.spec.redline) * 8000, first = clamp((r - 1400) / 1400, 0, 1), dip = 0.2 * Math.max(0, 1 - Math.abs(r - 4500) / 380);
+    const want = this.dead ? 0 : first * (1 - dip) * clamp(this.throttle * 1.15 - 0.1, 0, 1);
+    // builds in about a quarter second, blown off much faster. A shift only loses a little.
+    const speed = want > this.boost ? 6.5 : this.shifting > 0 ? 1.5 : 14;
+    this.boost += (want - this.boost) * (1 - Math.exp(-speed * dt));
   }
 
   private drivetrain(input: Controls, slide: number, dt: number): void {
@@ -500,6 +576,7 @@ export class Car {
     }
     const cut = this.shifting > 0 || this.limitCut > 0;
     this.load = cut ? 0 : this.throttle;
+    this.turbos(dt);
 
     if (this.gear > 0 && this.shifting <= 0 && this.gearHold <= 0 && !open) {
       const groundRpm = ground * ratio;
@@ -563,7 +640,7 @@ export class Car {
     pose.steer *= 0.97;
     pose.pitch = pose.roll = pose.heave = 0;
     this.sx = this.sxv = this.sy = this.syv = 0;
-    this.throttle = this.load = this.steerInput = 0;
+    this.throttle = this.load = this.steerInput = this.boost = 0;
     this.rpm += ((this.dead ? 0 : this.spec.idle) - this.rpm) * 0.02;
     for (let i = 0; i < 4; i++) { this.wheelW[i] = this.u / this.spec.wheelRadius; pose.spin[i] += this.wheelW[i] * STEP; }
     this.wheelSlip.fill(Math.min(3, Math.abs(this.v) * 0.4));

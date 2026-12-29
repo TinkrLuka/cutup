@@ -23,6 +23,14 @@ export interface DamageOptions {
   carve?: boolean;
   /** part of every blow, in m/s, that loosens no panel and breaks no window, so nudges do not add up. `hold`: how much longer panels last */
   shrug?: number; hold?: number;
+  /** how much deeper this car dents than the plain numbers say, and whether hits also leave small sharp dents */
+  soft?: number; dings?: boolean;
+  /** `hurt` counts sharp folds only, not every place that moved */
+  creases?: boolean;
+  /** windows drawn on a painted band: how that band looks with cracked glass, and with the glass gone but the frame still there */
+  panes?: [cracked: THREE.Material, open: THREE.Material];
+  /** height of the line where the front and the rear bumper of a one-piece body end, metres */
+  seams?: [front: number, rear: number];
   /** upper limit of vertices to add detail to; denser models are used as they are */
   maxVertices?: number;
 }
@@ -44,6 +52,10 @@ export interface Skin {
   box: THREE.Box3;
   bent: boolean;
   glass: boolean;
+  /** how sharply each spot was folded, 0..1. Only when paint should break along the folds */
+  crease: Float32Array | null;
+  /** the dark lining behind the panels: it gives way further than they do, so it never shows through */
+  lining: boolean;
 }
 
 /** Draws a pane that breaks its own way. Without one a pane cracks and vanishes. */
@@ -53,7 +65,9 @@ export interface PaneLook {
   repair(): void;
 }
 export interface Pane { look?: PaneLook; skins: Skin[]; box: THREE.Box3; stress: number; state: 0 | 1 | 2; centre: THREE.Vector3; clear: (THREE.Material | THREE.Material[])[] }
-interface Part { object: THREE.Object3D; stress: number; limit: number; centre: THREE.Vector3; gone: boolean; home: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3; size: number }
+interface Part { object: THREE.Object3D; stress: number; limit: number; centre: THREE.Vector3; gone: boolean; home: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3; size: number;
+  /** 0 = fixed, 1 = one side or its latch gave way and it hangs on the rest, 2 = off */
+  state: 0 | 1 | 2; box: THREE.Box3; hinge: 'end' | 'back' | 'front' | null; side: number; /** all its lower clips gave way: it hangs from its top edge */ droops: boolean; angle: number; speed: number; most: number; left: number; base: THREE.Matrix4 }
 interface Wheel { object: THREE.Object3D; stress: number; centre: THREE.Vector3; gone: boolean; pos: THREE.Vector3; quat: THREE.Quaternion; home: THREE.Object3D }
 interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 | 2; only?: Pane }
 
@@ -61,14 +75,12 @@ const GLASS = /glass|window|windshield|windscreen/i;
 const LOOSE: [RegExp, number][] = [[/bumper/i, 9], [/hood|bonnet/i, 15], [/trunk|boot|tailgate/i, 17], [/mirror/i, 5], [/spoiler|wing/i, 13], [/door/i, 24], [/fender/i, 20], [/light/i, 12]];
 
 const smooth = (t: number): number => { const v = t < 0 ? 0 : t > 1 ? 1 : t; return v * v * (3 - 2 * v); };
-/** cheap repeatable bumps, -1..1 */
 /** How metal, glass and parts give way. Change these to make every car softer or tougher. */
 export const BEND = {
-  dent: 0.02, dentHard: 0.0007, dentMax: 0.62, size: 0.42, sizeHard: 0.022, sizeSpread: 0.35, sizeMax: 1.5, buckle: 0.42, waves: 16,
-  glassCrack: 2, glassBreak: 6, glassFar: 9, partHold: 1, sagAt: 0.45, wheelBend: 0.02, wheelBendAt: 4, wheelBendMax: 0.32, wheelOff: 21,
+  dent: 0.02, dentHard: 0.0007, dentMax: 0.62, size: 0.42, sizeHard: 0.022, sizeSpread: 0.35, sizeMax: 1.5, buckle: 0.42,
+  hangAt: 0.55, popAt: 0.5, offAt: 1.75, glassCrack: 2, glassBreak: 6, glassFar: 9, partHold: 1, wheelBend: 0.02, wheelBendAt: 4, wheelBendMax: 0.32, wheelOff: 21,
 };
 
-const bump = (x: number, y: number, z: number): number => Math.sin(x * 7.1 + 1.3 * Math.sin(y * 5.3 + z * 3.1)) * Math.sin(z * 6.3 + 1.7 * Math.sin(x * 4.7 + y * 2.9)) + 0.4 * Math.sin(x * 17 + y * 13 + z * 19);
 
 let crackedGlass: THREE.Material | null = null;
 /** shared look for cracked glass, set by the renderer */
@@ -80,21 +92,26 @@ export class DamageModel {
   onShatter: (centre: THREE.Vector3, area: number, pane: Pane) => void = () => {};
   /** a part or wheel came off. The object is still where it was; move it into the scene. */
   onDetach: (object: THREE.Object3D, push: THREE.Vector3) => void = () => {};
+  /** the loose end of a hanging part scrapes over the road; its place in car space */
+  onDrag: (at: THREE.Vector3) => void = () => {};
   /** first hit since new, or back to new */
   onTouched: (hurt: boolean) => void = () => {};
+  /** back to new, dents or not */
+  onRepair: () => void = () => {};
   /** this mesh has a new shape */
   onShape: (mesh: THREE.Mesh) => void = () => {};
   /** this object hangs crooked now, or (gone) is about to be drawn or to move on its own */
   onMoved: (object: THREE.Object3D, gone: boolean) => void = () => {};
   private touched = false;
-  private shrug = 0;
+  private shrug = 0; private soft = 1; private dings = false; private creases = false; private fold = 0.29; private count = 0; private drawn: DamageOptions['panes']; private seams: [number, number] = [0, 0];
+  private hanging = 0; private clock = 0; private inv = new THREE.Matrix4(); private h1 = new THREE.Matrix4(); private h2 = new THREE.Matrix4(); private turnTo = new THREE.Euler();
   /** worst bend so far at each end, 0..1 */
   front = 0; rear = 0;
   vertices = 0;
   readonly panes: Pane[] = [];
   readonly parts: Part[] = [];
   readonly wheels: Wheel[] = [];
-  private skins: Skin[] = [];
+  readonly skins: Skin[] = [];
   private jobs: Job[] = [];
   private bounds = new THREE.Box3();
   private p = new THREE.Vector3();
@@ -102,8 +119,9 @@ export class DamageModel {
 
   constructor(root: THREE.Object3D, options: DamageOptions = {}) {
     this.root = root;
-    const { maxEdge = 0.15, carve = true, maxVertices = 60000, shrug = 0, hold = 1 } = options;
-    this.shrug = shrug;
+    const { maxEdge = 0.15, carve = true, maxVertices = 60000, shrug = 0, hold = 1, soft = 1, dings = false } = options;
+    this.shrug = shrug; this.soft = soft; this.dings = dings; this.drawn = options.panes; this.creases = options.creases ?? false;
+    this.fold = Math.max(0.29, maxEdge * 3.4); // metres from one fold to the next: a coarse mesh cannot show fine ones
     const wheelRoots = new Set<THREE.Object3D>(options.wheels ?? []);
     if (!options.wheels) root.traverse((o) => { if (/wheel/i.test(o.name) && ![...wheelRoots].some((w) => isInside(o, w))) wheelRoots.add(o); });
 
@@ -116,6 +134,8 @@ export class DamageModel {
     for (const m of meshes) this.bounds.expandByObject(m);
     this.bounds.applyMatrix4(toCar);
 
+    const low = this.bounds.min, high = this.bounds.max, long = high.z - low.z, line = low.y + (high.y - low.y) * 0.42;
+    this.seams = options.seams ?? [line, line];
     if (carve) {
       const named = meshes.some((m) => LOOSE[0][0].test(m.name));
       const extra: THREE.Mesh[] = [];
@@ -125,7 +145,13 @@ export class DamageModel {
         if (Array.isArray(m.material)) continue;
         if (maxEdge > 0 && total < maxVertices) refine(m, maxEdge);
         if (isGlass(m)) extra.push(...split(m, toCar, paneOf));
-        else if (m === biggest && !named) extra.push(...split(m, toCar, this.partOf));
+        else if (m === biggest && !named) {
+          // cut along straight lines first, so no panel ends in saw teeth
+          const wide = (high.x - low.x) * 0.41, cuts: [0 | 1 | 2, number][] = [[2, low.z + long * 0.05], [2, low.z + long * 0.075], [2, low.z + long * 0.29], [2, low.z + long * 0.93], [1, this.seams[0]], [0, -wide], [0, wide]];
+          if (this.seams[1] !== this.seams[0]) cuts.push([1, this.seams[1]]);
+          for (const [axis, at] of cuts) slice(m, toCar, axis, at);
+          extra.push(...split(m, toCar, this.partOf));
+        }
       }
       meshes = meshes.concat(extra).filter((m) => m.geometry.getAttribute('position').count > 0);
     }
@@ -159,7 +185,8 @@ export class DamageModel {
       const box = new THREE.Box3();
       o.traverse((c) => { const s = skinOf.get(c as THREE.Mesh); if (s) box.union(s.box); });
       if (box.isEmpty() || skinOf.get(o as THREE.Mesh)?.glass) return;
-      this.parts.push({ object: o, stress: 0, limit: rule[1] * hold, centre: box.getCenter(new THREE.Vector3()), gone: false, home: o.parent!, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone(), size: box.getSize(new THREE.Vector3()).length() });
+      const hinge = /bumper/i.test(o.name) ? 'end' : /hood|bonnet/i.test(o.name) ? 'back' : /trunk|boot|tailgate/i.test(o.name) ? 'front' : null;
+      this.parts.push({ state: 0, box, hinge, side: 1, droops: false, angle: 0, speed: 0, most: 0, left: 0, base: toCar.clone().multiply(o.matrixWorld), object: o, stress: 0, limit: rule[1] * hold, centre: box.getCenter(new THREE.Vector3()), gone: false, home: o.parent!, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone(), size: box.getSize(new THREE.Vector3()).length() });
     });
     for (const w of wheelRoots) {
       this.wheels.push({ object: w, stress: 0, centre: w.getWorldPosition(new THREE.Vector3()).applyMatrix4(toCar), gone: false, pos: w.position.clone(), quat: w.quaternion.clone(), home: w.parent! });
@@ -169,10 +196,9 @@ export class DamageModel {
   /** which panel of a one-piece body a small face belongs to */
   private partOf = (c: THREE.Vector3, n: THREE.Vector3): string => {
     const b = this.bounds;
-    const len = b.max.z - b.min.z, tall = b.max.y - b.min.y;
-    const f = (c.z - b.min.z) / len, h = (c.y - b.min.y) / tall;
-    if (f < 0.075 && h < 0.42) return 'bumper front';
-    if (f > 0.93 && h < 0.42) return 'bumper rear';
+    const f = (c.z - b.min.z) / (b.max.z - b.min.z);
+    if (f < 0.075 && c.y < this.seams[0]) return 'bumper front';
+    if (f > 0.93 && c.y < this.seams[1]) return 'bumper rear';
     if (f > 0.05 && f < 0.29 && n.y > 0.75 && Math.abs(c.x) < (b.max.x - b.min.x) * 0.41) return 'hood';
     return '';
   };
@@ -212,7 +238,7 @@ export class DamageModel {
     return {
       mesh, count, rest, push: new Float32Array(count * 3), normal0, group, groups: keys.size, sum: new Float32Array(keys.size * 3),
       index: g.index ? new Uint32Array(g.index.array) : null, inverse: local.clone().invert(), normalInverse: new THREE.Matrix3().getNormalMatrix(local.clone().invert()),
-      box, bent: false, glass: isGlass(mesh),
+      box, bent: false, glass: isGlass(mesh), lining: !!mesh.userData.lining, crease: this.creases ? new Float32Array(count) : null,
     };
   }
 
@@ -228,9 +254,14 @@ export class DamageModel {
     x = Math.max(b.min.x, Math.min(b.max.x, x));
     y = Math.max(b.min.y + 0.1, Math.min(b.max.y, y));
     z = Math.max(b.min.z, Math.min(b.max.z, z));
-    const depth = Math.min(BEND.dentMax, BEND.dent * strength + BEND.dentHard * strength * strength);
+    const deep = strength * this.soft, depth = Math.min(BEND.dentMax, BEND.dent * deep + BEND.dentHard * deep * deep);
     const radius = Math.min(BEND.sizeMax, BEND.size + strength * BEND.sizeHard + spread * BEND.sizeSpread);
     if (this.jobs.length < 24) this.jobs.push({ x, y, z, dx, dy, dz, depth, radius, skin: 0, at: 0, phase: 0 });
+    // sharp small dents around the big soft one: these are what the light catches
+    if (this.dings && strength > 1.2) for (let k = Math.min(4, 1 + Math.floor(strength / 3)); k > 0 && this.jobs.length < 20; k--) {
+      const r = (n: number): number => { const v = Math.sin(++this.count * 12.9898 + n) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; }, wide = 0.25 + Math.min(1.4, spread) * 0.45;
+      this.jobs.push({ x: x + r(1) * wide * (1 - Math.abs(dx)), y: Math.max(b.min.y + 0.15, y + r(2) * 0.24 * (1 - Math.abs(dy))), z: z + r(3) * wide * (1 - Math.abs(dz)), dx, dy, dz, depth: Math.min(0.06, 0.012 + strength * 0.0045 * (1 + r(4) * 0.4)), radius: 0.17 + (r(5) + 1) * 0.08, skin: 0, at: 0, phase: 0 });
+    }
     const mid = (b.min.z + b.max.z) / 2;
     if (z < mid) this.front = Math.min(1, this.front + depth); else this.rear = Math.min(1, this.rear + depth);
 
@@ -242,7 +273,7 @@ export class DamageModel {
     for (const g of this.panes) {
       if (g.state === 2 && !g.look) continue;
       // very hard hits break glass everywhere
-      const more = real * Math.max(reach(g.centre, 0.8), Math.max(0, strength - BEND.glassFar) * 0.035);
+      const more = (g.look ? strength : real) * Math.max(reach(g.centre, 0.8), Math.max(0, strength - BEND.glassFar) * 0.035);
       g.stress += more;
       if (g.look) {
         if (more < 0.3) continue;
@@ -253,12 +284,13 @@ export class DamageModel {
       }
       if (g.stress > BEND.glassBreak) {
         g.state = 2;
-        for (const s of g.skins) s.mesh.visible = false;
+        for (const s of g.skins) if (this.drawn) s.mesh.material = this.drawn[1]; else s.mesh.visible = false;
         const s = g.box.getSize(this.q);
         this.onShatter(g.centre, Math.min(2.5, Math.max(s.x * s.y, s.z * s.y, s.x * s.z) * 0.8), g);
       } else if (g.stress > BEND.glassCrack && g.state === 0) {
         g.state = 1;
-        if (crackedGlass) for (const s of g.skins) if (s.glass) s.mesh.material = crackedGlass;
+        const look = this.drawn?.[0] ?? crackedGlass;
+        if (look) for (const s of g.skins) if (s.glass) s.mesh.material = look;
       }
     }
     const push = this.q.set(dx, dy, dz);
@@ -266,14 +298,17 @@ export class DamageModel {
       if (part.gone) continue;
       part.stress += real * reach(part.centre, part.size);
       const sag = Math.min(1, part.stress / (part.limit * BEND.partHold));
-      if (sag >= 1) { part.gone = true; this.onMoved(part.object, true); this.onDetach(part.object, push); }
-      else if (sag > BEND.sagAt && /bumper/i.test(part.object.name)) { part.object.rotation.z = (part.centre.x + x > 0 ? 1 : -1) * (sag - BEND.sagAt) * 0.16; this.onMoved(part.object, false); }
+      // clips tear one after the other: a bumper hangs first and only a wreck, or the next blows, take it right off
+      if (sag >= 1 && part.hinge === 'end' && part.state === 0 && real < part.limit * BEND.partHold * BEND.offAt) { part.stress = part.limit * BEND.partHold * 0.86; this.loosen(part, 0.86, x); continue; }
+      if (sag >= 1) { this.off(part, push); continue; }
+      const from = part.hinge === 'end' ? BEND.hangAt : part.hinge ? BEND.popAt : 2;
+      if (sag > from) this.loosen(part, sag, x);
     }
     for (const w of this.wheels) {
       if (w.gone) continue;
       const near = reach(w.centre, 0.7);
       if (near < 0.45) continue;
-      w.stress += strength * near;
+      w.stress += real * near;
       if (w.stress > BEND.wheelOff) { w.gone = true; this.onDetach(w.object, push); continue; }
       const bend = Math.min(BEND.wheelBendMax, Math.max(0, w.stress - BEND.wheelBendAt) * BEND.wheelBend);
       w.object.position.set(w.pos.x + dx * bend * 0.35, w.pos.y, w.pos.z + dz * bend * 0.5);
@@ -282,6 +317,77 @@ export class DamageModel {
     }
   }
 
+  /** The rest of its clips give way: it is on its own now. */
+  private off(part: Part, push: THREE.Vector3): void {
+    if (part.state === 1) this.hanging--;
+    part.state = 2; part.gone = true;
+    this.onMoved(part.object, true); this.onDetach(part.object, push);
+  }
+
+  /** A bumper lets go on the side that was hit; a hood or trunk lid jumps out of its latch. */
+  private loosen(part: Part, sag: number, x: number): void {
+    const { box } = part, long = Math.max(0.3, box.max.x - box.min.x);
+    if (part.state === 0) {
+      part.state = 1; this.hanging++; part.angle = part.speed = 0;
+      part.side = x >= part.centre.x ? 1 : -1;
+      part.droops = part.hinge === 'end' && Math.abs(x - part.centre.x) < long * 0.2;
+      part.left = 2 + ((Math.sin(++this.count * 7.3) + 1) / 2) * 5;
+      this.onMoved(part.object, true);
+    }
+    if (part.droops) part.most = Math.min(0.5, Math.max(0.05, box.min.y - 0.012 + sag * 0.02) / Math.max(0.3, box.max.z - box.min.z)) * (0.55 + sag * 0.45);
+    else part.most = part.hinge === 'end' ? Math.asin(Math.min(0.5, Math.max(0.02, box.min.y - 0.012 + sag * 0.02) / long)) + 0.004 : 0.04 + (sag - BEND.popAt) * 0.24;
+  }
+
+  /** Move what hangs. `speed` of the car in m/s, `up`: 1 when it stands on its wheels. Call every frame. */
+  swing(dt: number, speed: number, up = 1): void {
+    if (!this.hanging || dt <= 0) return;
+    for (const p of this.parts) {
+      if (p.state !== 1) continue;
+      const at = (this.clock += dt), rough = (Math.sin(at * 21) * 0.6 + Math.sin(at * 34 + 1) * 0.4) * Math.min(1, speed / 25);
+      if (p.hinge === 'end') {
+        const long = p.box.max.x - p.box.min.x;
+        p.speed += ((1.5 * 9.81) / long + rough * 9) * dt;
+        p.speed *= Math.exp(-1.2 * dt);
+        p.angle += p.speed * dt;
+        let drags = false;
+        if (p.angle > p.most) { drags = true; p.angle = p.most; p.speed = p.speed > 0.25 ? p.speed * -0.32 : 0; }
+        if (p.angle < 0) { p.angle = 0; p.speed = Math.abs(p.speed) * 0.2; }
+        if (drags && speed > 5) this.onDrag(this.q.set(p.side > 0 ? p.box.max.x : p.box.min.x, 0.02, p.centre.z));
+        // dragging and shaking wears out what still holds it
+        if (speed > 6) p.left -= dt * (0.5 + speed / 40);
+        if (up < 0.6) p.left -= dt * 4;
+        if (p.left <= 0) { this.off(p, this.q.set(p.side * 0.4, 0, p.centre.z < 0 ? 0.2 : 0.4)); continue; }
+      } else {
+        // the lid stands a little open and flutters in the wind
+        p.speed += ((p.most * (1 + rough * 0.35) - p.angle) * 260 - p.speed * 11) * dt;
+        p.angle = Math.max(0, p.angle + p.speed * dt);
+      }
+      this.placeHung(p);
+    }
+  }
+
+  private placeHung(p: Part): void {
+    const b = p.box, end = p.hinge === 'end', front = p.centre.z < 0;
+    if (p.droops) {
+      this.turnTo.set(front ? -p.angle : p.angle, 0, p.side * p.angle * 0.12);
+      this.settle(p, p.centre.x, b.max.y, front ? b.max.z : b.min.z);
+      return;
+    }
+    const px = end ? (p.side > 0 ? b.min.x : b.max.x) * 0.92 : 0, py = end ? p.centre.y : b.max.y - 0.03, pz = end ? p.centre.z : p.hinge === 'back' ? b.max.z : b.min.z;
+    if (end) this.turnTo.set((front ? -0.5 : 0.7) * p.angle, p.side * p.angle * (front ? 0.35 : -1.1), -p.side * p.angle);
+    else this.turnTo.set(p.hinge === 'back' ? p.angle : -p.angle, 0, 0);
+    this.settle(p, px, py, pz);
+  }
+  private settle(p: Part, px: number, py: number, pz: number): void {
+    // turned around its hinge in car space, then back into the space of whatever it hangs on
+    this.h1.makeRotationFromEuler(this.turnTo).setPosition(px, py, pz).multiply(this.h2.makeTranslation(-px, -py, -pz)).multiply(p.base);
+    this.inv.copy(p.base).multiply(this.inv2.compose(p.pos, p.quat, p.scale).invert()).invert(); // car space to parent space
+    this.h1.premultiply(this.inv).decompose(p.object.position, p.object.quaternion, p.object.scale);
+  }
+  private inv2 = new THREE.Matrix4();
+
+  /** something hangs from the car and wants `swing` */
+  get hangs(): boolean { return this.hanging > 0; }
   get busy(): boolean { return this.jobs.length > 0; }
 
   /** Do pending bending work for about `budget` ms. Big models spread over several frames. */
@@ -339,36 +445,44 @@ export class DamageModel {
     return j.x > s.box.min.x - j.radius && j.x < s.box.max.x + j.radius && j.y > s.box.min.y - j.radius && j.y < s.box.max.y + j.radius && j.z > s.box.min.z - j.radius && j.z < s.box.max.z + j.radius;
   }
 
+  /**
+   * One smooth crush that every layer of the car goes through together. It squeezes the metal behind the blow but
+   * never turns it inside out: neighbours stay neighbours, so no part can come out through another. On top of it
+   * lie straight-sided folds with sharp creases, the way sheet metal buckles, gentle enough to keep that promise.
+   */
   private bend(s: Skin, j: Job, from: number, to: number): void {
-    const { rest, push } = s;
+    const { rest, push, crease } = s;
     const b = this.bounds;
     const len = b.max.z - b.min.z, tall = b.max.y - b.min.y;
     const { x, y, z, dx, dy, dz, depth, radius } = j;
-    const zoneZ = (b.min.z + b.max.z) / 2 + len * 0.03;
+    const zoneZ = (b.min.z + b.max.z) / 2 + len * 0.03, deep = radius * 1.6, wave = 1 / this.fold, most = this.fold * 0.115 * (BEND.buckle / 0.42);
+    // two directions across the blow: a sideways and an upright one
+    let ax = -dz, az = dx; const al = Math.hypot(ax, az);
+    if (al > 0.2) { ax /= al; az /= al; } else { ax = 1; az = 0; }
+    const ux = -az * dy, uy = az * dx - ax * dz, uz = ax * dy, up = uy < 0 ? -1 : 1;
     for (let i = from; i < to; i++) {
       const k = i * 3;
-      const rx = rest[k], ry = rest[k + 1], rz = rest[k + 2];
-      const ex = rx + push[k] - x, ey = ry + push[k + 1] - y, ez = rz + push[k + 2] - z;
+      const ex = rest[k] + push[k] - x, ey = rest[k + 1] + push[k + 1] - y, ez = rest[k + 2] + push[k + 2] - z;
       const into = ex * dx + ey * dy + ez * dz; // how far behind the struck surface
       const lx = ex - dx * into, ly = ey - dy * into, lz = ez - dz * into;
       const side = Math.sqrt(lx * lx + ly * ly + lz * lz);
-      if (side >= radius || into > radius * 1.6) continue;
-      const w = smooth(1 - side / radius) * smooth(1 - Math.max(0, into) / (radius * 1.6));
+      if (side >= radius || into > deep) continue;
+      const w = smooth((1 - side / radius) * 1.1) * smooth(1 - Math.max(0, into) / deep);
       // the passenger cell is much stiffer than the ends
-      const cell = 1 - 0.62 * smooth(1.35 - Math.abs(rz - zoneZ) / (len * 0.2)) * (0.6 + 0.4 * smooth((ry - b.min.y) / (tall * 0.6)));
-      const n = bump(rx, ry, rz);
-      let move = depth * w * cell * (0.8 + 0.3 * n);
-      // surfaces that stick out are reached first and pushed furthest
-      move = Math.max(0, move - Math.max(0, into) * 0.18);
-      if (move < 0.0008) continue;
-      const fold = move * BEND.buckle; // metal buckles sideways in waves
-      const px = push[k] + dx * move + fold * bump(rz + 3, rx, ry) * 0.55 * (1 - Math.abs(dx));
-      const py = push[k + 1] + dy * move + fold * (0.35 + Math.sin(into * BEND.waves + rx * 3)) * 0.6 * (1 - Math.abs(dy));
-      const pz = push[k + 2] + dz * move + fold * bump(ry, rz + 5, rx) * 0.45 * (1 - Math.abs(dz));
-      const limit = 0.12 + 0.6 * cell;
-      const size = Math.sqrt(px * px + py * py + pz * pz);
-      const f = size > limit ? limit / size : 1;
-      push[k] = px * f; push[k + 1] = Math.max(py * f, 0.06 - ry); push[k + 2] = pz * f;
+      const cell = 1 - 0.62 * smooth(1.35 - Math.abs(rest[k + 2] - zoneZ) / (len * 0.2)) * (0.6 + 0.4 * smooth((rest[k + 1] - b.min.y) / (tall * 0.6)));
+      const a = lx * ax + lz * az, c = (lx * ux + ly * uy + lz * uz) * up; // sideways and up from the middle of the blow
+      // the more it is crushed already, the less there is left to crush
+      const room = Math.max(0.001, 0.12 + 0.6 * cell - Math.sqrt(push[k] ** 2 + push[k + 1] ** 2 + push[k + 2] ** 2));
+      const want = depth * w * cell * (1 + 0.1 * Math.sin(a * 3.1 + z * 5) + 0.08 * Math.sin(c * 4.3 + x * 7));
+      if (want < 0.0008) continue;
+      const move = room * (1 - Math.exp(-want / room));
+      const t1 = into * wave + 0.45 * Math.sin(a * 2.3 + x * 3) + 0.2 * Math.sin(c * 3.7), t2 = a * wave * 0.8 + 0.4 * Math.sin(c * 2.9 + z) + 0.25 * Math.sin(into * 3.3);
+      const f1 = 1 - 4 * Math.abs(t1 - Math.floor(t1) - 0.5), f2 = 1 - 4 * Math.abs(t2 - Math.floor(t2) - 0.5);
+      const amp = Math.min(most, move * 0.2), lift = amp * (f1 * 0.8 + 0.35), dent = s.lining ? move * 1.15 + amp + Math.min(0.14, move) : move + amp * 0.75 * (f2 - 0.4);
+      push[k] += dx * dent + ux * up * lift;
+      push[k + 1] = Math.max(push[k + 1] + dy * dent + uy * up * lift, 0.06 - rest[k + 1]);
+      push[k + 2] += dz * dent + uz * up * lift;
+      if (crease) crease[i] = Math.min(1, crease[i] + (amp / most) * (Math.max(0, Math.abs(f1) - 0.62) * 1.6 + Math.max(0, Math.abs(f2) - 0.62) * 1.6));
       s.bent = true;
     }
   }
@@ -395,6 +509,7 @@ export class DamageModel {
     const { rest, push, sum, group } = s;
     const P = s.mesh.geometry.getAttribute('position').array as Float32Array;
     const N = s.mesh.geometry.getAttribute('normal').array as Float32Array;
+    const H = s.mesh.geometry.getAttribute('hurt')?.array as Float32Array | undefined;
     const m = s.inverse.elements, t = s.normalInverse.elements;
     for (let i = from; i < to; i++) {
       const k = i * 3, o = group[i] * 3;
@@ -404,6 +519,7 @@ export class DamageModel {
       P[k + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
       let nx = s.normal0[k], ny = s.normal0[k + 1], nz = s.normal0[k + 2];
       const moved = Math.abs(push[k]) + Math.abs(push[k + 1]) + Math.abs(push[k + 2]);
+      if (H) H[i] = s.crease ? s.crease[i] : Math.min(1, moved * 3);
       if (moved > 0.0015) {
         const l = Math.hypot(sum[o], sum[o + 1], sum[o + 2]);
         if (l > 1e-12) {
@@ -421,23 +537,27 @@ export class DamageModel {
   private upload(s: Skin): void {
     s.mesh.geometry.getAttribute('position').needsUpdate = true;
     s.mesh.geometry.getAttribute('normal').needsUpdate = true;
+    const hurt = s.mesh.geometry.getAttribute('hurt'); if (hurt) hurt.needsUpdate = true;
     this.onShape(s.mesh);
   }
+
+  /** Show every window in one state, whatever happened to it: used once while loading, so no look is new to the graphics chip later. */
+  preview(state: 0 | 1 | 2): void { if (this.drawn) for (const p of this.panes) p.skins.forEach((s, i) => { s.mesh.material = state ? this.drawn![state - 1] : p.clear[i]; }); }
 
   /** Back to new. */
   repair(): void {
     this.jobs.length = 0;
-    this.front = this.rear = 0;
+    this.front = this.rear = this.hanging = 0;
     for (const s of this.skins) {
       if (!s.push.some((v) => v !== 0)) continue;
-      s.push.fill(0);
+      s.push.fill(0); s.crease?.fill(0);
       this.write(s, 0, s.count); // nothing is pushed, so this restores the original shape
       this.upload(s);
       s.bent = false;
     }
     for (const p of this.panes) { p.stress = 0; p.state = 0; p.look?.repair(); p.skins.forEach((s, i) => { s.mesh.visible = true; s.mesh.material = p.clear[i]; }); }
     for (const p of this.parts) {
-      p.stress = 0; p.gone = false;
+      p.stress = 0; p.gone = false; p.state = 0; p.angle = p.speed = 0;
       if (p.object.parent !== p.home) p.home.add(p.object);
       p.object.position.copy(p.pos); p.object.quaternion.copy(p.quat); p.object.scale.copy(p.scale);
       p.object.visible = true;
@@ -448,6 +568,7 @@ export class DamageModel {
       w.object.position.copy(w.pos); w.object.quaternion.copy(w.quat);
       w.object.visible = true;
     }
+    this.onRepair();
     if (this.touched) { this.touched = false; this.onTouched(false); }
   }
 
@@ -481,6 +602,38 @@ function refine(m: THREE.Mesh, maxEdge: number): void {
 /** windows of a one-piece cabin, by the way each face looks */
 const paneOf = (c: THREE.Vector3, n: THREE.Vector3): string =>
   n.y > 0.9 || n.y < -0.5 ? 'cabin top' : Math.abs(n.x) > 0.75 ? (n.x > 0 ? 'glass right' : 'glass left') + (c.z < 0.2 ? ' a' : ' b') : n.z < 0 ? 'windshield' : 'glass rear';
+
+/** Cut every face that crosses a plane of car space in two, so a panel can end there in a straight line. */
+function slice(mesh: THREE.Mesh, toCar: THREE.Matrix4, axis: 0 | 1 | 2, at: number): void {
+  const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry, pos = g.getAttribute('position');
+  mesh.updateMatrixWorld(true);
+  const m = toCar.clone().multiply(mesh.matrixWorld), p = new THREE.Vector3(), side = new Float32Array(pos.count);
+  // corners closer than a centimetre count as on the line: no needle-thin faces
+  for (let i = 0; i < pos.count; i++) { const d = p.fromBufferAttribute(pos, i).applyMatrix4(m).getComponent(axis) - at; side[i] = Math.abs(d) < 0.01 ? 0 : d; }
+  // a corner is an old one, or a mix of two old ones, always from the low side to the high side so neighbours agree
+  type Corner = [low: number, high: number, t: number];
+  const out: Corner[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const own = [i, i + 1, i + 2];
+    if (!own.some((v) => side[v] < 0) || !own.some((v) => side[v] > 0)) { for (const v of own) out.push([v, v, 0]); continue; }
+    for (const sign of [-1, 1]) {
+      const ring: Corner[] = [];
+      for (let k = 0; k < 3; k++) {
+        const a = own[k], b = own[(k + 1) % 3];
+        if (side[a] * sign >= 0) ring.push([a, a, 0]);
+        if (side[a] * side[b] < 0) { const [l, h] = side[a] < 0 ? [a, b] : [b, a]; ring.push([l, h, side[l] / (side[l] - side[h])]); }
+      }
+      for (let k = 1; k + 1 < ring.length; k++) out.push(ring[0], ring[k], ring[k + 1]);
+    }
+  }
+  const made = new THREE.BufferGeometry();
+  for (const key of Object.keys(g.attributes)) {
+    const src = g.getAttribute(key), w = src.itemSize, arr = new Float32Array(out.length * w);
+    out.forEach(([l, h, t], n) => { for (let k = 0; k < w; k++) { const v = src.getComponent(l, k); arr[n * w + k] = v + (src.getComponent(h, k) - v) * t; } });
+    made.setAttribute(key, new THREE.BufferAttribute(arr, w));
+  }
+  mesh.geometry = made;
+}
 
 /** Move the faces of a mesh into new meshes by name. Faces named '' stay. Returns the new meshes. */
 function split(mesh: THREE.Mesh, toCar: THREE.Matrix4, nameOf: (centre: THREE.Vector3, normal: THREE.Vector3) => string): THREE.Mesh[] {

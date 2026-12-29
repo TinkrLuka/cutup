@@ -1,10 +1,10 @@
 import workletUrl from './worklet.ts?worker&url';
 import { PARAMS, type SoundEvent } from './dsp.ts';
+import { PLAIN, type Voice } from './engine.ts';
+import { Feed, voiceNow } from './feed.ts';
 import { K } from '../sim/knobs.ts';
 import type { Car } from '../sim/car.ts';
-import type { PresetId } from '../sim/params.ts';
-
-const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+import type { Sim } from '../sim/sim.ts';
 
 export class Sound {
   muted = false;
@@ -12,9 +12,8 @@ export class Sound {
   private node: AudioWorkletNode | null = null;
   private params: AudioParam[] = [];
   private msg: SoundEvent = { type: 'pop', amount: 0, pan: 0, tone: 0, length: 0 };
-  private squeal = 0;
-  private lastLoad = 0;
-  private ups = 0;
+  private feed = new Feed(); private values = new Float32Array(PARAMS.length); private voice: Voice = { ...PLAIN };
+  private shot = (type: SoundEvent['type'], amount: number, pan = 0, tone = 0): void => this.play(type, amount, pan, tone);
 
   /** Slow part, done while loading: about a tenth of a second that would otherwise freeze the first key press. */
   async prepare(): Promise<void> {
@@ -31,7 +30,11 @@ export class Sound {
   }
 
   /** Must be called from a key press or click. */
-  async start(): Promise<void> { await this.ctx?.resume().catch(() => {}); }
+  async start(): Promise<void> {
+    await this.ctx?.resume().catch(() => {});
+    if (!this.started) { this.started = true; this.play('start', 0.8); }
+  }
+  private started = false;
 
   get state(): string { return this.ctx?.state ?? 'none'; }
 
@@ -42,31 +45,20 @@ export class Sound {
 
   play(type: SoundEvent['type'], amount: number, pan = 0, tone = 0, length = 0): void {
     if (!this.node) return;
-    amount *= type === 'hit' ? K.volHit : type === 'glass' ? K.volGlass : type === 'horn' ? K.volHorn : type === 'whoosh' ? K.volWhoosh : type === 'pop' ? K.volPop : 1;
+    amount *= type === 'hit' ? K.volHit : type === 'glass' ? K.volGlass : type === 'horn' ? K.volHorn : type === 'whoosh' ? K.volWhoosh : type === 'part' ? K.sndPart : type === 'land' ? K.sndLand : type === 'gear' || type === 'lever' || type === 'release' || type === 'start' ? K.sndMoves : 1;
     if (amount <= 0) return;
     this.msg.type = type; this.msg.amount = amount; this.msg.pan = pan; this.msg.tone = tone; this.msg.length = length;
     this.node.port.postMessage(this.msg);
   }
 
-  update(car: Car, preset: PresetId, volume: number, dt: number): void {
+  /** Everything around the car: other cars sliding, metal on the road, coming down after a flight. Every step of the world. */
+  world(sim: Sim): void { this.feed.world(sim, this.shot); }
+
+  /** `wet`: 1 on a rainy road */
+  update(car: Car, volume: number, dt: number, wet = 0): void {
     if (!this.node) return;
-    const p = this.params;
-    let slip = 0;
-    for (let i = 0; i < 4; i++) slip = Math.max(slip, (car.wheelSlip[i] - K.squealFrom) * Math.min(1, car.wheelLoad[i] / 2500));
-    const want = clamp01(slip * 0.75) * clamp01(car.speed / 7 + slip * 0.2);
-    this.squeal += (want - this.squeal) * (1 - Math.exp(-(want > this.squeal ? 16 : 9) * dt));
-    p[0].value = car.rpm;
-    p[1].value = car.limiter > 0.5 ? car.load * 0.3 : car.load;
-    p[2].value = car.speed;
-    p[3].value = clamp01(this.squeal * K.volSqueal);
-    p[4].value = car.scrape;
-    p[5].value = preset === 'drift' ? 1 : 0;
-    p[6].value = this.muted ? 0 : volume;
-    const revs = car.rpm / car.spec.redline;
-    if (car.upshifts !== this.ups) {
-      this.ups = car.upshifts;
-      if (car.throttle > 0.5) this.play('pop', 0.45 + 0.4 * revs);
-    } else if (this.lastLoad > 0.7 && car.throttle < 0.3 && revs > 0.55 && car.shifting <= 0) this.play('pop', 0.35 * revs);
-    if (car.shifting <= 0) this.lastLoad = car.throttle;
+    this.feed.step(car, this.muted ? 0 : volume, dt, wet, this.values, this.shot);
+    for (let i = 0; i < this.params.length; i++) this.params[i].value = this.values[i];
+    if (voiceNow(this.voice)) this.node.port.postMessage({ voice: this.voice });
   }
 }
