@@ -108,6 +108,6 @@ test('look: works at speed and in a crash, reset and the hood view behave', () =
 });
 
 test('look: stays under the tunnel ceiling', () => {
-  const endless = new Endless(3), t = setup(400, 0, 40, endless), [a, b] = endless.tunnel(400);
+  const endless = new Endless(3, 'yellow tunnel'), t = setup(400, 0, 40, endless), [a, b] = endless.tunnel(400);
   for (let i = 0; i < 300; i++) { t.rig.look(i % 90 < 45 ? -20 : 0, -30, t.state.ms); t.step(); assert.ok(t.state.s > a && t.state.s < b); if (i > 60) assert.ok(t.cam.position.y < 4.3, `${t.cam.position.y}`); }
 });

@@ -1,0 +1,61 @@
+import * as THREE from 'three/webgpu';
+import type { Raw } from './raw.ts';
+import { need, pick, type Room } from './room.ts';
+
+// Meshes that are used again and again. New road is poured into meshes that already exist, because making a new
+// mesh costs the graphics chip a pause and pouring numbers into an old one does not.
+
+export interface Slot {
+  /** stands where the part stands; the meshes hang in it */
+  root: THREE.Group; meshes: THREE.Object3D[]; geo: THREE.BufferGeometry; room: Room; busy: boolean;
+  /** never drawn yet: its memory on the graphics chip is as big as the numbers it holds now */
+  fresh: boolean;
+}
+/** a small square, for glows */
+const SQUARE = { position: [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], uv: [0, 0, 1, 0, 1, 1, 0, 1], index: [0, 1, 2, 0, 2, 3] };
+
+export class Pool {
+  readonly slots: Slot[] = [];
+  /** how often a mesh had to be made while driving */
+  late = 0;
+  private make: (stuff: string, geo: THREE.BufferGeometry) => THREE.Object3D[]; private into: THREE.Group;
+  constructor(into: THREE.Group, make: (stuff: string, geo: THREE.BufferGeometry) => THREE.Object3D[]) { this.into = into; this.make = make; }
+
+  /** An empty mesh with so much room. */
+  add(room: Room): Slot {
+    const geo = room.many ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry();
+    for (const k in room.attrs) {
+      const n = room.attrs[k], still = room.many && (k === 'position' || k === 'uv');
+      geo.setAttribute(k, still ? new THREE.BufferAttribute(new Float32Array(SQUARE[k as 'uv']), n) : room.many ? new THREE.InstancedBufferAttribute(new Float32Array(room.corners * n), n) : new THREE.BufferAttribute(new Float32Array(room.corners * n), n));
+    }
+    geo.setIndex(new THREE.BufferAttribute(room.many ? new Uint32Array(SQUARE.index) : new Uint32Array(room.faces), 1));
+    geo.boundingSphere = new THREE.Sphere();
+    if (room.many) (geo as THREE.InstancedBufferGeometry).instanceCount = 1; else geo.setDrawRange(0, 3); // empty until something is poured in
+    const root = new THREE.Group(); root.matrixAutoUpdate = false; root.visible = false;
+    const meshes = this.make(room.stuff, geo);
+    for (const m of meshes) { m.renderOrder = room.order; m.matrixAutoUpdate = false; if (room.many) m.frustumCulled = false; root.add(m); }
+    this.into.add(root);
+    const slot: Slot = { root, meshes, geo, room, busy: false, fresh: true };
+    this.slots.push(slot); return slot;
+  }
+
+  /** Take the smallest free mesh this fits in and pour it in. */
+  pour(r: Raw): Slot {
+    const n = need(r); let slot = pick(this.slots, n);
+    if (!slot) { slot = this.add({ ...n, corners: Math.ceil(n.corners * 1.2), faces: n.many ? n.faces : Math.ceil(n.faces * 1.2) }); this.late++; }
+    const { geo } = slot, { fresh } = slot; slot.busy = true;
+    const put = (at: THREE.BufferAttribute, a: Float32Array | Uint32Array): void => {
+      if (fresh) (at.array as Float32Array).set(a); else { at.array = a; (at as { count: number }).count = a.length / at.itemSize; }
+      at.needsUpdate = true;
+    };
+    for (const k in r.attrs) if (!r.many || (k !== 'position' && k !== 'uv')) put(geo.getAttribute(k) as THREE.BufferAttribute, r.attrs[k].a);
+    if (r.many) (geo as THREE.InstancedBufferGeometry).instanceCount = r.many;
+    else { put(geo.index!, r.index); geo.setDrawRange(0, r.index.length); geo.boundingSphere!.set(new THREE.Vector3(r.ball[0], r.ball[1], r.ball[2]), r.ball[3]); }
+    return slot;
+  }
+  free(s: Slot): void { s.busy = false; s.root.visible = false; }
+  /** While loading everything is shown once. After that every mesh has its memory on the graphics chip. */
+  warm(on: boolean): void {
+    for (const s of this.slots) { if (!s.busy) s.root.visible = on; if (!on) s.fresh = false; }
+  }
+}
