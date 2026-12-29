@@ -62,14 +62,14 @@ class Kit extends Shape {
     }
   }
   /** a round limb through spots. All of it may change on the way from 0 to 1. */
-  limb(p: V[], radius: (t: number) => number, ink: (t: number, i: number) => number[], move: (t: number) => number = () => 0, shine = 0, sides = 9): void {
+  limb(p: V[], radius: (t: number) => number, ink: (t: number, i: number, up: number) => number[], move: (t: number) => number = () => 0, shine = 0, sides = 9): void {
     const vec = p.map((q) => new THREE.Vector3(...q)), tan = new THREE.Vector3(), e = new THREE.Vector3(0, 0, 1), f = new THREE.Vector3(); let last: number[] = [];
     vec.forEach((q, i) => {
       tan.copy(vec[Math.min(vec.length - 1, i + 1)]).sub(vec[Math.max(0, i - 1)]).normalize();
       if (!i && Math.abs(tan.z) > 0.9) e.set(1, 0, 0);
       e.addScaledVector(tan, -e.dot(tan)).normalize(); f.crossVectors(tan, e);
-      const t = i / (vec.length - 1), r = radius(t), row: number[] = [], data = [...ink(t, i), move(t)];
-      for (let j = 0; j <= sides; j++) { const a = (j / sides) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), n: V = [e.x * c + f.x * s, e.y * c + f.y * s, e.z * c + f.z * s]; row.push(this.corner(q.x + n[0] * r, q.y + n[1] * r, q.z + n[2] * r, n, shine, -1, data)); }
+      const t = i / (vec.length - 1), r = radius(t), row: number[] = [];
+      for (let j = 0; j <= sides; j++) { const a = (j / sides) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), n: V = [e.x * c + f.x * s, e.y * c + f.y * s, e.z * c + f.z * s]; row.push(this.corner(q.x + n[0] * r, q.y + n[1] * r, q.z + n[2] * r, n, shine, -1, [...ink(t, i, n[2]), move(t)])); }
       if (i) for (let j = 0; j < sides; j++) this.face(last[j], last[j + 1], row[j + 1], row[j]);
       last = row;
     });
@@ -104,7 +104,7 @@ function painted(): THREE.MeshBasicNodeMaterial {
     const at: N = roadPlace(), n: N = roadNormal(), g: N = attribute('uv', 'vec2'), eye: N = normalize(cameraPosition.sub(positionWorld)), wn0: N = normalize(normalWorldGeometry), wn: N = wn0.mul(dot(wn0, eye).greaterThanEqual(0).select(float(1), float(-1))), face: N = dot(wn, eye).clamp(0, 1);
     const inward: N = at.y.greaterThan(0).select(float(-1), float(1)), key: N = n.x.mul(-0.6).add(n.y.mul(inward).mul(0.5)).add(n.z.mul(-0.22)).add(0.42).max(0), top: N = n.z.max(0).mul(0.16);
     const bounce: N = eye.negate().add(wn.mul(face.mul(2))), gloss: N = max(dot(bounce, normalize(vec3(0.35, 0.75, 0.4))), 0).pow(28).add(max(dot(bounce, normalize(vec3(-0.6, 0.25, -0.5))), 0).pow(40)).mul(0.55), rim: N = float(1).sub(face).pow(3).mul(0.3);
-    const paint: N = k.xyz.mul(vec3(1, 0.88, 0.72).mul(key.mul(1.25).add(0.1)).add(vec3(0.5, 0.6, 0.9).mul(top))).add(vec3(1, 0.82, 0.6).mul(gloss)).add(k.xyz.add(0.05).mul(vec3(1, 0.5, 0.25)).mul(rim));
+    const paint: N = k.xyz.mul(vec3(1, 0.88, 0.72).mul(key.mul(0.85).add(0.06)).add(vec3(0.5, 0.6, 0.9).mul(top))).add(vec3(1, 0.82, 0.6).mul(gloss)).add(k.xyz.add(0.05).mul(vec3(1, 0.5, 0.25)).mul(rim));
     // lantern: hoops under paper, dark caps, brightest where you look straight at it
     const row: N = g.y.mul(9), hoop: N = mix(smoothstep(0.02, 0.2, min(fract(row), fract(row).oneMinus())).mul(0.4).add(0.6), float(0.9), smoothstep(0.15, 0.5, fwidth(row))), cap: N = smoothstep(0.1, 0.16, g.y).mul(smoothstep(0.9, 0.84, g.y)), paper: N = mix(float(1), hoop.mul(cap.mul(0.96).add(0.04)), step(0, g.y));
     const lit: N = k.xyz.add(vec3(0.05, 0.035, 0.008).mul(face.pow(4))).mul(face.mul(0.95).add(0.3)).mul(paper).mul(night.mirrored.mul(2.5).add(1));
@@ -179,11 +179,12 @@ function octopus(f: Kit, s: number, d: number, h: number): void {
   for (const [a, b] of [[-2.5, 0.55], [-1.2, 2.25]]) look(f, [s + a, d + b, h + 0.5], 0.72, [-0.8, 0.55, 0.05], 0.1);
   f.limb([[s - 1.9, d + 1.5, h - 0.9], [s - 2.6, d + 2.1, h - 1], [s - 3.1, d + 2.5, h - 0.9]], (t) => 0.42 + t * 0.14, () => [1, 0.22, 0.08], () => 0.1);
   for (let i = 0; i < 8; i++) {
-    const u = i / 7 * 2 - 1, up = i % 3 === 0 ? 1 : 0, reach = 5.2 + (i % 2) * 1.6, line = through([[s + u * 1.4, d + 0.3, h - 1.6], [s + u * 3.2, d + 1.6, h - 3.3 - (i % 2) * 0.8], [s + u * reach, d + 2 + (i % 2) * 0.5, h - 2.6 + up * 2], [s + u * (reach + 1.3), d + 1.6, h - 0.6 + up * 2.6], [s + u * (reach + 0.4), d + 1.3, h + 0.6 + up * 2.6], [s + u * (reach - 0.5), d + 1.4, h - 0.2 + up * 2.6]], 26);
+    const u = i / 7 * 2 - 1, up = u > 0.4 && i % 2 ? 1 : u < 0 ? -0.55 : 0, reach = 5.2 + (i % 2) * 1.6, line = through([[s + u * 1.4, d + 0.3, h - 1.6], [s + u * 3.2, d + 1.6, h - 3.3 - (i % 2) * 0.8], [s + u * reach, d + 2 + (i % 2) * 0.5, h - 2.6 + up * 2], [s + u * (reach + 1.3), d + 1.6, h - 0.6 + up * 2.6], [s + u * (reach + 0.4), d + 1.3, h + 0.6 + up * 2.6], [s + u * (reach - 0.5), d + 1.4, h - 0.2 + up * 2.6]], 26);
     f.limb(line, (t) => 0.72 * (1 - t) ** 0.8 + 0.1, () => RED, (t) => 0.1 + t * 0.5);
     for (let j = 5; j < 25; j += 3) { const t = j / 26, r = 0.72 * (1 - t) ** 0.8 + 0.1; f.ball([line[j][0], line[j][1] + r * 0.72, line[j][2] - r * 0.4], [r * 0.42, r * 0.42, r * 0.42], [1, 0.5, 0.34], 0, 0.1 + t * 0.5, false, 6); }
   }
-  const x = s - 6.9, y = d + 1.9; f.limb([[x, y, h - 1.4], [x, y, h + 6]], () => 0.09, () => CREAM, () => 0.4);
+  const x = s - 1.8, y = d + 4.6; { const arm = through([[s - 0.4, d + 1.8, h - 1.4], [s - 0.8, d + 3.6, h - 2.4], [s - 1.4, d + 5.1, h - 1], [s - 2.3, d + 5, h + 0.1], [s - 2.3, d + 4.1, h + 0.5]], 18); f.limb(arm, (t) => 0.62 - t * 0.4, () => RED, (t) => 0.1 + t * 0.3); }
+   f.limb([[x, y, h - 1.4], [x, y, h + 6]], () => 0.09, () => CREAM, () => 0.4);
   for (let i = 0; i < 3; i++) { f.ball([x, y, h + 1.6 + i * 1.75], [0.95, 0.95, 0.9], [0.78, 0.33, 0.07], 0, 0.4, false, 12); f.ball([x, y, h + 1.95 + i * 1.75], [0.85, 0.85, 0.66], [0.24, 0.05, 0.02], 0, 0.4, false, 12); }
 }
 
@@ -210,10 +211,10 @@ function puffer(f: Kit, s: number, d: number, h: number, r: number): void {
 
 /** A dragon wound around a bridge arch, its head out over the road. */
 function dragon(f: Kit, arch: (u: number) => V): void {
-  const coil: V[] = [[OSAKA.cross[0] - 4, -5.6, 8.4], [OSAKA.cross[0] - 1.6, -6.2, 9.2], [OSAKA.cross[0] + 1.2, -7.4, 8.8]], turns = 10;
-  for (let i = 0; i <= 160; i++) { const u = 0.09 + (i / 160) * 0.84, c = arch(u), a = u * turns * Math.PI * 2; coil.push([c[0] + Math.sin(a) * 0.5, c[1] + Math.cos(a) * 1.05, c[2] + Math.sin(a) * 1.05]); }
+  const coil: V[] = [[OSAKA.cross[0] - 4, -5.6, 8.4], [OSAKA.cross[0] - 1.6, -6.2, 9.2], [OSAKA.cross[0] + 2.4, -7.2, 9.8], [OSAKA.cross[0] + 6, -8.4, 9.6]], turns = 10;
+  for (let i = 0; i <= 160; i++) { const u = 0.24 + (i / 160) * 0.69, c = arch(u), a = u * turns * Math.PI * 2; coil.push([c[0] + Math.sin(a) * 0.5, c[1] + Math.cos(a) * 1.05, c[2] + Math.sin(a) * 1.05]); }
   const line = through(coil, 380), thick = (t: number): number => 0.72 * (1 - t) ** 0.6 + 0.08;
-  f.limb(line, thick, (_, i) => i % 8 < 5 ? JADE : [0.62, 0.3, 0.03], () => 0.08, 0, 12);
+  f.limb(line, thick, (_, i, up) => up < -0.35 ? (i % 2 ? [0.7, 0.36, 0.06] : [0.4, 0.17, 0.02]) : i % 3 === 0 ? [0.03, 0.34, 0.16] : i % 3 === 1 ? JADE : [0.002, 0.05, 0.028], () => 0.08, 0, 14);
   for (let i = 8; i < 366; i += 5) { const t = i / 380, q = line[i], r = thick(t); f.limb([[q[0], q[1], q[2] + r * 0.8], [q[0] + 0.35, q[1], q[2] + r * 1.9]], (v) => r * 0.34 * (1 - v) + 0.01, () => GOLD, () => 0.08, 0.15, 5); }
   const [s, d, h] = coil[0];
   f.ball([s - 0.5, d, h], [1.25, 0.95, 0.9], JADE, 0, 0.1, false, 16); f.ball([s - 1.8, d, h - 0.05], [1.25, 0.68, 0.45], JADE, 0, 0.1, false, 14); f.ball([s - 1.6, d, h - 0.75], [1.15, 0.55, 0.22], [0.75, 0.05, 0.03], 0, 0.14, false, 12); f.ball([s - 2.8, d, h + 0.18], [0.35, 0.5, 0.32], GOLD, 0, 0.1);
@@ -228,12 +229,12 @@ function dragon(f: Kit, arch: (u: number) => V): void {
 
 /** A hand reaching out of a house front with fried skewers. */
 function hand(f: Kit, s: number, d: number, h: number, k: number): void {
-  const skin = [0.95, 0.52, 0.34], m = (): number => 0.14, at = (a: number, b: number, c: number): V => [s + a, d + k * b, h + c];
-  f.limb(through([at(3, 6, 1.5), at(1.6, 2.6, 0.6), at(0.4, 0.4, 0.1)], 8), () => 1.05, (t) => t < 0.55 ? [0.08, 0.16, 0.5] : skin, m, 0, 14); f.ball(at(0, 0, 0), [1.2, 1.35, 1.5], skin, 0, 0.14, false, 14);
-  for (let i = 0; i < 4; i++) { const z = 1.1 - i * 0.72; f.limb(through([at(0.2, -0.5, z), at(-0.9, -1.7, z + 0.1), at(-2, -1.3, z), at(-1.9, -0.3, z - 0.1)], 12), (t) => 0.44 - t * 0.1, () => skin, m, 0, 10); }
+  const skin = [0.72, 0.29, 0.16], m = (): number => 0.14, at = (a: number, b: number, c: number): V => [s + a, d + k * b, h + c];
+  f.limb(through([at(3, 6, 1.5), at(1.6, 2.6, 0.6), at(0.4, 0.4, 0.1)], 8), () => 1.05, (t) => t < 0.55 ? [0.08, 0.16, 0.5] : skin, m, 0, 14); f.ball(at(0, 0, 0), [0.95, 1.25, 1.6], [0.6, 0.22, 0.12], 0, 0.14, false, 14);
+  for (let i = 0; i < 4; i++) { const z = 1.35 - i * 0.92; f.limb(through([at(0.2, -0.5, z), at(-0.9, -1.7, z + 0.1), at(-2, -1.3, z), at(-1.9, -0.3, z - 0.1)], 12), (t) => 0.41 - t * 0.09, (t) => t > 0.86 ? [0.95, 0.62, 0.5] : skin, m, 0, 10); }
   f.limb(through([at(0, 0.6, 0.9), at(-1.2, 0.5, 1.5), at(-2, -0.4, 1.4)], 8), (t) => 0.48 - t * 0.1, () => skin, m, 0, 10);
   f.limb([at(-1.25, -0.8, -3), at(-1.25, -0.8, 8.4)], () => 0.13, () => CREAM, m);
-  for (let i = 0; i < 3; i++) { f.ball(at(-1.25, -0.8, 3.1 + i * 2), [1.15, 1.05, 1.08], [0.85, 0.4, 0.07], 0, 0.14, false, 14); for (let j = 0; j < 16; j++) { const a = j * 2.4, z = 0.8 - j * 0.1, q = Math.sqrt(1 - z * z); f.ball(at(-1.25 + q * Math.cos(a) * 1.1, -0.8 + q * Math.sin(a), 3.1 + i * 2 + z), [0.17, 0.17, 0.17], [1, 0.58, 0.16], 0, 0.14, false, 5); } }
+  for (let i = 0; i < 3; i++) { f.ball(at(-1.25, -0.8, 3.1 + i * 2), [1.15, 1.05, 1.08], [0.6, 0.22, 0.03], 0, 0.14, false, 14); for (let j = 0; j < 16; j++) { const a = j * 2.4, z = 0.8 - j * 0.1, q = Math.sqrt(1 - z * z); f.ball(at(-1.25 + q * Math.cos(a) * 1.1, -0.8 + q * Math.sin(a), 3.1 + i * 2 + z), [0.17, 0.17, 0.17], [0.85, 0.42, 0.1], 0, 0.14, false, 5); } }
 }
 
 /** A lucky cat on the arcade gate, one paw going up and down. */
@@ -299,8 +300,19 @@ export function osaka(route: Route, lots: Lot[], mirror: Mirror, c: Shape, m: Sh
   }
 
   // ---- house fronts
+  const before: Record<number, number> = { [-1]: 0, 1: 0 };
   for (const b of lots) {
-    const k = Math.sign(b.d), face = Math.abs(b.d) - b.w / 2, high = b.h - route.height(b.s); if (!firstRow.has(b) || (b.s > g0 - 1 && b.s < g1 + 1)) continue;
+    const k = Math.sign(b.d), face = Math.abs(b.d) - b.w / 2, high = b.h - route.height(b.s);
+    // a house that stands closer to the road than the one before it shows its end wall to the drivers
+    if (firstRow.has(b)) {
+      const bare = Math.min(b.w, (before[k] || face) - face), s = b.s - b.l / 2 - 0.2; before[k] = face;
+      if (bare > 3) {
+        const mid = k * (face + bare / 2), n1 = Math.max(1, Math.round(bare / 7.2)); for (let i = 0; i < n1; i++) n.picture([s, k * face + k * (i + 0.5) * bare / n1, 0.14], [0, 1], bare / n1 - 0.1, 3.9, pick(sheet.shops), [1]);
+        for (let y = 5; y < high - bare / 2; y += bare / 2 + 0.7) board([s, mid, y], [0, 1], bare - 0.7, nextBoard(), r.range(1, 1.4));
+        for (let x = 1; x < bare; x += 2.4) lantern(s - 0.9, k * (face + x), 4.4, 0.42);
+      }
+    }
+    if (!firstRow.has(b) || (b.s > g0 - 1 && b.s < g1 + 1)) continue;
     const right: [number, number] = [k < 0 ? 1 : -1, 0], from = b.s - b.l / 2, tiles = Math.max(1, Math.round(b.l / 7.2)), long = b.l / tiles, near = face < 14, x = k * (face - 0.1);
     for (let i = 0; i < tiles; i++) n.picture([from + (i + 0.5) * long, x, 0.14], right, long - 0.1, 3.9, pick(sheet.shops), [1.0]);
     { const p = k * (face - 0.1), q = k * (face - 3.6), hh = 0.165, o = [a.corner(from, p, hh, [0, 0, 1], 0, 0, [0.5, 0.24, 0.085, 0]), a.corner(from + b.l, p, hh, [0, 0, 1], 1, 0, [0.5, 0.24, 0.085, 0]), a.corner(from + b.l, q, hh, [0, 0, 1], 1, 1, [0.5, 0.24, 0.085, 0]), a.corner(from, q, hh, [0, 0, 1], 0, 1, [0.5, 0.24, 0.085, 0])]; a.face(o[0], o[1], o[2], o[3]); }
