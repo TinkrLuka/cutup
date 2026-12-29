@@ -129,10 +129,10 @@ export const moodBy = (style?: string): Partial<PartPlan> => ['post', 'suburb', 
 /** From the street of a town up to the highway. The first 70 m run straight and level. */
 export function rampUp(rng: Rng): PartPlan {
   const side = rng.next() < 0.5 ? -1 : 1, pieces = [go(74, 0), turn(150, side * 34, 0.5), go(20, 1.2), turn(210, -side * 20, 5), go(120, 9), turn(260, side * 14, DECK), go(50)];
-  return { name: 'ramp up', joiner: true, look: 'highway', pieces, lamp: one(rng, [WARM, COOL, WHITE]), signs: [metres(pieces) - 60], screens: 0.3, mood: RAMP, bare: [104, 0], seed: seed(rng) };
+  return { name: 'ramp up', joiner: true, look: 'highway', pieces, lamp: one(rng, [WARM, COOL, WHITE]), signs: [metres(pieces) - 60], screens: 0.3, mood: RAMP, bare: [26, 0], seed: seed(rng) };
 }
 /** And down again: the last 90 m run straight and level into the town. */
 export function rampDown(rng: Rng): PartPlan {
   const side = rng.next() < 0.5 ? -1 : 1, pieces = [go(50), turn(260, side * 14, 9.5), go(120, 5.5), turn(210, -side * 20, 1.4), go(20, 0.5), turn(150, side * 34, 0), go(92, 0)];
-  return { name: 'ramp down', joiner: true, look: 'highway', pieces, lamp: one(rng, [WARM, COOL, WHITE]), signs: [40], screens: 0.3, mood: RAMP, bare: [0, 104], seed: seed(rng) };
+  return { name: 'ramp down', joiner: true, look: 'highway', pieces, lamp: one(rng, [WARM, COOL, WHITE]), signs: [40], screens: 0.3, mood: RAMP, bare: [0, 26], seed: seed(rng) };
 }

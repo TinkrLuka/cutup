@@ -2,13 +2,16 @@
 // Run it after adding or changing a place: node tools/room.mjs [samples of each place]
 import { writeFileSync } from 'node:fs';
 import { Part, THEMES } from '../src/sim/endless.ts';
+import { moodBy, rampUp } from '../src/sim/places.ts';
 import { Rng } from '../src/sim/rng.ts';
 import { buildPart } from '../src/world/build.ts';
 import { need } from '../src/world/room.ts';
 import { paperSheet } from '../src/world/measures.ts';
 const tries = Number(process.argv[2]) || 9, rng = new Rng(77), key = (n) => `${n.stuff} ${n.order}`, shape = new Map();
 /** the biggest a kind of place gets: for every material its sizes, largest first */
-const most = THEMES.map((t) => {
+// the ramps of the towns, in a city and in the country
+const ramps = [undefined, 'post'].map((style) => ({ joiner: true, make: (r) => ({ ...rampUp(r), ...moodBy(style) }) }));
+const most = [...THEMES, ...ramps].map((t) => {
   const parts = Array.from({ length: 150 }, () => new Part(t.make(rng, 0))).sort((a, b) => b.length - a.length), some = [...parts.slice(0, tries - 3), ...parts.slice(-3)], by = {};
   for (const p of some) {
     const mine = {}; for (const n of buildPart(p, paperSheet()).map(need)) { shape.set(key(n), n); (mine[key(n)] ??= []).push(n); }
