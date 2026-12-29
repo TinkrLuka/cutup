@@ -4,7 +4,7 @@ import sys,json,numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation as R
 F=sys.argv[1]; D=json.load(open(F)); S=json.load(open(F.replace('.marks','.size'))) 
-P=D['photos']; pn=list(P); names=sorted({k.lstrip('-') for p in P.values() for k in p['m']}-set(S.get('skip',[])))
+MID=S.get('mid',2.35); P=D['photos']; pn=list(P); names=sorted({k.lstrip('-') for p in P.values() for k in p['m']}-set(S.get('skip',[])))
 G=S['guess']; X0=np.array([G[n] for n in names],float); nc=len(pn)
 def proj(c,X):
     f,r,t=c[0]*1000,c[1:4],c[4:7]; Y=R.from_rotvec(r).apply(X)+t; return np.c_[f*Y[:,0]/Y[:,2],f*Y[:,1]/Y[:,2]]
@@ -17,7 +17,7 @@ for i,k in enumerate(pn):
 ci=np.array([o[0] for o in obs]); pi=np.array([o[1] for o in obs]); sg=np.array([o[2] for o in obs]); uv=np.array([o[3:5] for o in obs]); wt=np.array([o[5] for o in obs])
 def look(az,d,f,cy=.8):
     # camera at angle az (0 = in front, 90 = car's right side)
-    a=np.radians(az); C=np.array([np.sin(a)*d,1.5,2.35-np.cos(a)*d]); z=np.array([0,cy,2.35])-C; z/=np.linalg.norm(z); x=np.cross(z,[0,1,0]); x/=np.linalg.norm(x); y=np.cross(z,x); M=np.array([x,y,z]); return np.r_[f/1000,R.from_matrix(M).as_rotvec(),-M@C]
+    a=np.radians(az); C=np.array([np.sin(a)*d,1.5,MID-np.cos(a)*d]); z=np.array([0,cy,MID])-C; z/=np.linalg.norm(z); x=np.cross(z,[0,1,0]); x/=np.linalg.norm(x); y=np.cross(z,x); M=np.array([x,y,z]); return np.r_[f/1000,R.from_matrix(M).as_rotvec(),-M@C]
 F0=np.array([S['cams'][k][2] for k in pn],float)
 c0=np.array([look(*S['cams'][k]) for k in pn])
 def res(q,full=True):

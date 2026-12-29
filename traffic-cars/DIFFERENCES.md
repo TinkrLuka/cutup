@@ -18,3 +18,28 @@ Guessed or different
 - Glass is a little darker than most real ones, by eye.
 - One door or front wing on some cars is a slightly different shade, as if resprayed. Not copied from a real car.
 - At very close range tyres and arches show flat edges, and the front lamp has a tiny notch at its outer top corner.
+
+# Honda N-Box: what is measured, guessed or different
+
+Version: normal (not Custom) Honda N-Box DBA-JF3, 2017 to 2020, front wheel drive. 3395 x 1475 x 1790 mm, wheelbase 2520 mm, tyres 155/65R14, from Honda's own specification sheet (https://www.honda.co.jp/auto-archive/nbox/2017/common/pdf/nbox_spec_list.pdf).
+
+Measured: windows, pillars, lamps, bumpers, doors, grille, mirrors and handles from points marked in photos and solved into cameras. Compared by laying the model over five photos from the front, side and rear. Sources and licences are in `cars/n-box.photos.tsv`.
+
+Guessed or different
+- Colour names are Honda's. The shades and how common each colour is are by eye. No paint codes were found.
+- Roof and bonnet curves between marked points are estimates.
+- Underside, inner arches, seats, dash and steering wheel are simple dark shapes. No driver.
+- Headlight insides, grille bars, wheel spokes, door gaps and window trim are drawn, not modelled. The headlights look flatter than the real ones up close.
+- Clear rain visors over the doors, on many of the photographed cars, are left out. So are fuel-economy stickers on the rear glass.
+- Small stickers (learner, child in car, paw) are invented, simple versions of ordinary ones. How often they appear is a guess.
+- Every plate is yellow with black numbers. Some real ones since 2017 are white. Numbers are invented.
+- Two-colour cars get white steel wheels with a small dark cap. All others get the silver ten-spoke cover.
+- Wear is a guess: lighter than the taxis.
+- Lettering in the pictures here was drawn with this computer's fonts and will differ a little on the Mac.
+- At very close range the arches and tyres show flat edges, and a dark car has a fine light line at the foot of the windscreen pillar.
+- Far version: painted side windows, no cabin, simple mirrors, ten-sided wheels, no brand badges.
+- Not tested: speed on a real graphics chip, and the game itself.
+
+Choices made while building
+- The aerial sits in the part named `taxi`, because the checks ask for that name.
+- The Custom was used only to check body shape.
