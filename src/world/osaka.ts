@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cameraPosition, cos, dot, exp, float, floor, fract, fwidth, max, min, mix, normalLocal, normalWorldGeometry, normalize, positionLocal, positionWorld, sin, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import type { Mirror } from './mirror.ts';
-import { grime, hash1, hazed, map4, night, roadNormal, roadPlace, type N } from './night.ts';
+import { grime, hash1, hazed, inFront, map4, night, roadNormal, roadPlace, type N } from './night.ts';
 import { osakaSigns } from './osakaSigns.ts';
 import { CANAL_HALF, DEEP, type OsakaStuff } from './osakaShape.ts';
 
@@ -94,4 +94,4 @@ function black(mirror: Mirror): THREE.MeshBasicNodeMaterial {
 }
 
 /** Made once; the sign sheet is drawn once with them. */
-export const osakaMaterials = (mirror: Mirror): Record<OsakaStuff, THREE.Material> => ({ 'osaka-neon': neon(osakaSigns()), 'osaka-painted': painted(), 'osaka-air': air(), 'osaka-wheel': turning(), 'osaka-water': black(mirror) });
+export const osakaMaterials = (mirror: Mirror): Record<OsakaStuff, THREE.Material> => ({ 'osaka-neon': inFront(neon(osakaSigns())), 'osaka-painted': painted(), 'osaka-air': air(), 'osaka-wheel': turning(), 'osaka-water': black(mirror) });

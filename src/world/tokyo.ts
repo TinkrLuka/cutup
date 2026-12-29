@@ -24,7 +24,7 @@ import { Pool, type Slot } from './pool.ts';
 import type { Raw } from './raw.ts';
 import type { Room } from './room.ts';
 import rooms from './rooms.json' with { type: 'json' };
-import { HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
+import { HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, inFront, loadMaps, map4, mapsReady, night, type N } from './night.ts';
 import { Mirror } from './mirror.ts';
 import { Shape } from './shape.ts';
 import { asphalt, concrete, glow, metal } from './surface.ts';
@@ -77,7 +77,7 @@ export class Tokyo {
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
-      wall: facade(), advert: advert(this.sheet.texture), board: board(this.sheet.texture), halo: halo(), yard: yard(), lampFace: lampFace(),
+      wall: facade(), advert: inFront(advert(this.sheet.texture)), board: inFront(board(this.sheet.texture)), halo: halo(), yard: yard(), lampFace: lampFace(),
       baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror) };
     this.stuff.bush = this.stuff.tree;
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
@@ -353,7 +353,7 @@ export class Tokyo {
 }
 
 /** Signs over the road. */
-function board(sheet: THREE.Texture): THREE.Material {
+function board(sheet: THREE.Texture): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), c: N = (texture(sheet, uv()) as N).rgb, low: N = attribute('uv', 'vec2');
   m.colorNode = hazed(c.mul(sin(low.x.mul(100)).mul(0.08).add(0.85))) as N;
   return m;

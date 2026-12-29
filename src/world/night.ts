@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, mod, positionWorld, renderGroup, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, mod, positionWorld, renderGroup, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4, modelWorldMatrixInverse, positionLocal } from 'three/tsl';
 import { DOT, LAMP, TUBE } from './measures.ts';
 export { DOT, LAMP, TUBE };
 
@@ -183,6 +183,10 @@ export const hazed = (col: N): N => {
   const low: N = smoothstep(90, 0, positionWorld.y);
   return mix(HAZE.mul(low.mul(1.5).add(0.6)), col, exp(far.mul(-0.0017)));
 };
+
+/** A face lying a few centimetres on another one: hundreds of metres away the depth of the picture is too coarse to tell which is in front, and they
+ *  swap with every picture. Drawn a little closer along the line to the eye it stays where it is on the screen, and always in front. */
+export const inFront = <M extends THREE.NodeMaterial>(m: M, share = 0.002): M => { const p: N = positionLocal; m.positionNode = p.add((modelWorldMatrixInverse as N).mul(vec4(cameraPosition, 1)).xyz.sub(p).mul(share)); return m; };
 
 /** Place on the road of each corner: along, across, height above the road surface. */
 export const roadPlace = (): N => (attribute('place', 'vec3') as N).add(vec3(partStart, 0, 0));
