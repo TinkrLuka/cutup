@@ -2,6 +2,7 @@ import type * as THREE from 'three/webgpu';
 import type { Car, Pose } from '../sim/car.ts';
 import { K } from '../sim/knobs.ts';
 import type { CameraTune } from '../sim/params.ts';
+import type { Road } from '../sim/road.ts';
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const smooth = (v: number, a: number, b: number): number => { const t = clamp((v - a) / Math.max(1e-6, b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -26,6 +27,10 @@ class Spring {
   }
 }
 
+/** highest the camera goes, metres above the road */
+const TOP = 7;
+const HERE = { x: 0, z: 0, psi: 0, k: 0 };
+
 /** Chase and hood cameras. Positions are tied to the blended car pose, so nothing can jitter against it. */
 export class Rig {
   mode: 'chase' | 'hood' = 'chase';
@@ -41,18 +46,59 @@ export class Rig {
   private shown = 60;
   private path = 0;
   private high = 0;
+  private jolt = 0;
   /** looking around: turned sideways and up or down from the usual place, and seconds until it glides back */
-  turnX = 0; turnY = 0; private held = 0; private ease = 0; private jolt = 0;
+  turnX = 0; turnY = 0; private held = 0; private ease = 0;
+  /** swiped but not turned yet, so uneven swipe events do not show; and how long the swipe has only been slowing down */
+  private dueX = 0; private dueY = 0; private rolling = 0; private size = 0; private peak = 0; private swiped = 0;
+  /** the camera stays between the walls of this road */
+  private road: Road | null = null; private roofs: Float32Array | null = null; private spot = { s: 0, d: 0 };
 
-  snap(): void { this.fresh = true; this.turnX = this.turnY = this.jolt = 0; }
+  /** Learns the walls of a road, and how high the camera may go where the road passes under itself. */
+  follow(road: Road): void {
+    this.road = road; this.roofs = null;
+    if (!Number.isFinite(road.finish)) return;
+    const n = Math.ceil(road.finish / 4) + 1, at = Array.from({ length: n }, (_, i) => ({ ...road.at(i * 4, HERE), y: road.height(i * 4), w: road.edge(i * 4, 1) }));
+    const free = at.map((a) => at.reduce((low, b) => b.y - a.y > 5 && Math.hypot(a.x - b.x, a.z - b.z) < a.w + b.w ? Math.min(low, b.y - a.y) : low, 99));
+    // the beams under a deck reach 3.9 m down. Known 12 m ahead and eased in, so the view sinks instead of jumping
+    const low = free.map((_, i) => Math.min(TOP, ...free.slice(Math.max(0, i - 6), i + 7).map((f) => f - 4.3)));
+    this.roofs = Float32Array.from(low, (_, i) => { const near = low.slice(Math.max(0, i - 3), i + 4); return near.reduce((a, b) => a + b, 0) / near.length; });
+  }
+  private roof(s: number): number { const r = this.roofs; if (!r) return TOP; const f = clamp(s / 4, 0, r.length - 1.001), i = Math.floor(f); return r[i] + (r[i + 1] - r[i]) * (f - i); }
 
-  /** two fingers on the trackpad, in pixels */
-  look(dx: number, dy: number): void {
-    // the trackpad keeps rolling for a while after the fingers left: the last faint pixels do not count
-    if (Math.abs(dx) + Math.abs(dy) < 3) return;
-    this.held = 0.22; this.ease = 0;
-    this.turnX = wrap(this.turnX - dx * 0.0042 * K.lookSpeed);
-    this.turnY = clamp(this.turnY - dy * 0.0028 * K.lookSpeed, -0.3, 0.95);
+  snap(): void { this.fresh = true; this.turnX = this.turnY = this.dueX = this.dueY = this.jolt = this.held = this.rolling = 0; }
+
+  /** two fingers on the trackpad, in pixels; `ms` is when */
+  look(dx: number, dy: number, ms: number): void {
+    // A Mac keeps sending a swipe for a second or more after the fingers left, each step smaller than the last.
+    // Fingers are never that even: many steps in a row without a bigger one means nobody is touching any more.
+    const size = Math.hypot(dx, dy), paused = ms - this.swiped > 250 && size > 2; // the very end of a roll-on comes in single dots with gaps
+    this.swiped = ms;
+    if (paused || size > this.size * 1.04 + 0.6) { this.rolling = 0; this.peak = size; } else this.rolling++;
+    this.size = size;
+    const alone = this.rolling > 7 && (size < this.peak * 0.8 || size < 2);
+    const part = alone ? Math.pow(0.72, this.rolling - 7) : 1; // fades out instead of stopping dead
+    if (!alone) { this.held = 0.2; this.ease = 0; }
+    this.dueX -= dx * 0.0042 * K.lookSpeed * part;
+    this.dueY -= dy * 0.0028 * K.lookSpeed * part;
+  }
+
+  /** Between the walls, also in bends. Squeezed against one it climbs instead of sliding into the car. */
+  private inside(cam: THREE.PerspectiveCamera, pose: Pose, x: number, z: number): void {
+    const { road, spot } = this;
+    if (!road) return;
+    const ox = pose.x - x, oz = pose.z - z, p = cam.position, bx = x - p.x, bz = z - p.z, was = Math.hypot(bx, bz);
+    road.project(p.x + ox, p.z + oz, pose.s - was * Math.cos(this.turnX), spot);
+    const most = Math.max(0.5, road.edge(spot.s, Math.sign(spot.d) || 1) - 0.35), over = clamp(spot.d, -most, most) - spot.d;
+    if (!over) return;
+    const at = road.at(spot.s, HERE); // project leaves s at the camera's own metre
+    p.x += Math.cos(at.psi) * over; p.z += Math.sin(at.psi) * over;
+    const nx = x - p.x, nz = z - p.z, now = Math.hypot(nx, nz), up = p.y - 0.8;
+    if (now >= was) return;
+    const far = Math.hypot(was, up), near = Math.min(far, Math.max(3.6, far * (0.5 + 0.5 * now / was))), high = Math.max(up, Math.min(this.roof(pose.s) - 0.8, Math.sqrt(Math.max(0, near * near - now * now))));
+    p.y = 0.8 + high;
+    cam.rotation.x -= Math.atan2(high, Math.max(0.4, now)) - Math.atan2(up, was);
+    cam.rotation.y -= wrap(Math.atan2(nx, -nz) - Math.atan2(bx, -bz)) * smooth(now, 0.8, 4.5);
   }
 
   /** a car just went by close: a small push away from it */
@@ -99,6 +145,10 @@ export class Rig {
     const t = this.time;
     this.jolt *= Math.exp(-7 * dt);
     this.held -= dt;
+    const take = 1 - Math.exp(-32 * dt), moveX = this.dueX * take, moveY = this.dueY * take;
+    this.dueX -= moveX; this.dueY -= moveY;
+    this.turnX = wrap(this.turnX + moveX);
+    this.turnY += moveY;
     if (this.held <= 0 && (this.turnX || this.turnY)) {
       this.ease = Math.min(1, this.ease + dt * 3);
       const k = Math.exp(-K.lookBack * this.ease * dt);
@@ -109,23 +159,27 @@ export class Rig {
     const sy = buzz * K.shakeUp * (Math.sin(t * 47.7 + 2) + 0.6 * Math.sin(t * 73.1)) + this.jolt * 0.016 * K.camHitTilt * Math.sin(t * 97 + 2 * Math.sin(t * 37));
 
     const hood = this.mode === 'hood' && !crashed;
-    const yaw = hood ? pose.yaw + pose.steer * 0.06 : this.yaw + this.turnX;
+    if (hood) { this.turnX = clamp(this.turnX, -1.7, 1.7); this.turnY = clamp(this.turnY, -0.45, 0.45); } // a head turns, it does not circle the car
+    const yaw = hood ? pose.yaw + pose.steer * 0.06 + this.turnX : this.yaw + this.turnX;
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     if (hood) {
       const f = K.hoodX - push * 0.05;
       const side = nx * 0.18;
       cam.position.set(x + sn * f + cs * side, K.hoodY + pose.heave + pose.pitch * 0.42 + kick * 0.12, z - cs * f + sn * side);
-      cam.rotation.set(-K.hoodDown + pose.pitch * 0.55 + sy, -yaw + sx, pose.roll * 0.45 + nr * 0.6, 'YXZ');
+      cam.rotation.set(-K.hoodDown - this.turnY + pose.pitch * 0.55 + sy, -yaw + sx, pose.roll * 0.45 + nr * 0.6, 'YXZ');
     } else {
       const dist = tune.distance + push + fast * K.camSpeedBack + this.high * K.crashBack;
       const height = tune.height + this.high * 0.8 - push * 0.13 + kick * 0.35;
       const side = nx - lean * K.camLean;
       // looked at from higher or lower: swing around the car at the same distance
-      const base = Math.atan2(height - 0.8, dist), up = clamp(base + this.turnY, 0.02, 1.35), far = Math.hypot(height - 0.8, dist), back = this.turnY ? Math.cos(up) * far : dist;
+      const base = Math.atan2(height - 0.8, dist);
+      this.turnY = clamp(this.turnY, Math.min(0, 0.02 - base), Math.max(0, Math.min(1.1, Math.asin(clamp((this.roof(pose.s) - 0.8) / Math.hypot(height - 0.8, dist), 0, 1))) - base)); // from bumper height to almost straight above
+      const up = base + this.turnY, far = Math.hypot(height - 0.8, dist), back = this.turnY ? Math.cos(up) * far : dist;
       cam.position.set(x - sn * back + cs * side, this.turnY ? 0.8 + Math.sin(up) * far : height, z + cs * back + sn * side);
       const down = Math.atan2(tune.height - K.camLookAt, tune.distance + K.camLookFar);
       const low = cam.aspect < 1 ? 0.12 : 0; // upright phone: lift the car above the pedals
       cam.rotation.set(-down - low - (this.turnY ? up - base : 0) + push * 0.02 + sy, -yaw + sx, -lean * K.camTilt + nr, 'YXZ');
+      this.inside(cam, pose, x, z);
     }
     // a tall narrow screen would only show one lane: open the view until the road fits
     if (cam.aspect < 1.2) this.shown = (Math.atan(Math.max(Math.tan((this.fov * Math.PI) / 360), 0.5 / cam.aspect)) * 360) / Math.PI; else this.shown = this.fov;

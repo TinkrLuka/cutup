@@ -388,10 +388,6 @@ async function boot(): Promise<void> {
     street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
     if (rig.mode === 'chase') {
-      if (Math.abs(rig.turnX) > 0.03) { // looking around: stay between the walls
-        const sn = Math.sin(here.psi), cs = Math.cos(here.psi), d = view.d + (camera.position.x - x) * cs + (camera.position.z - z) * sn, most = road.edge(view.s, 1) - 0.35, over = Math.max(-most, Math.min(most, d)) - d;
-        camera.position.x += cs * over; camera.position.z += sn * over;
-      }
       trafficMesh.clear(camera, dt);
     }
     camera.updateMatrixWorld();
@@ -548,7 +544,13 @@ async function boot(): Promise<void> {
   times.fill(16.7);
 
   // two fingers on the trackpad look around; let go and the view glides back behind the car
-  renderer.domElement.addEventListener('wheel', (e) => { e.preventDefault(); if (!e.ctrlKey) rig.look(e.deltaX, e.deltaY); }, { passive: false });
+  rig.follow(road);
+  addEventListener('wheel', (e) => {
+    if (e.target !== renderer.domElement && e.target !== document.body && e.target !== document.documentElement) return; // panels and menus scroll as usual
+    e.preventDefault(); // no page swipe, no pinch zoom
+    const px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    if (!e.ctrlKey) rig.look(e.deltaX * px, e.deltaY * px, e.timeStamp);
+  }, { passive: false });
   document.addEventListener('visibilitychange', () => {
     last = 0;
     input.clear();
