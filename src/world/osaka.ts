@@ -167,7 +167,7 @@ function black(mirror: Mirror): THREE.MeshBasicNodeMaterial {
 
 // ---- the figures
 
-const RED = [0.62, 0.014, 0.008], GOLD = [1, 0.56, 0.08], CREAM = [0.95, 0.8, 0.58], INK = [0.015, 0.012, 0.012], WHITE = [0.92, 0.9, 0.86], JADE = [0.004, 0.16, 0.085];
+const RED = [0.62, 0.014, 0.008], GOLD = [1, 0.56, 0.08], CREAM = [0.95, 0.8, 0.58], INK = [0.015, 0.012, 0.012], WHITE = [0.92, 0.9, 0.86], JADE = [0.003, 0.1, 0.05];
 const LANTERN = [1, 0.018, 0.008], AMBER = [1, 0.27, 0.035];
 const look = (f: Kit, c: V, r: number, way: V, move: number): void => { f.ball(c, [r, r, r], WHITE, 0.35, move); const q: V = [c[0] + way[0] * r * 0.62, c[1] + way[1] * r * 0.62, c[2] + way[2] * r * 0.62]; f.ball(q, [r * 0.5, r * 0.5, r * 0.55], INK, 0, move); f.ball([q[0] + way[0] * r * 0.4, q[1] + way[1] * r * 0.4, q[2] + r * 0.22], [r * 0.12, r * 0.12, r * 0.12], WHITE, 1, move, false, 6); };
 
@@ -210,11 +210,11 @@ function puffer(f: Kit, s: number, d: number, h: number, r: number): void {
 
 /** A dragon wound around a bridge arch, its head out over the road. */
 function dragon(f: Kit, arch: (u: number) => V): void {
-  const coil: V[] = [[OSAKA.cross[0] - 4, -5.6, 8.4], [OSAKA.cross[0] - 1.6, -6.2, 9.2], [OSAKA.cross[0] + 1.2, -7.4, 8.8]], turns = 6;
-  for (let i = 0; i <= 90; i++) { const u = 0.1 + (i / 90) * 0.84, c = arch(u), a = u * turns * Math.PI * 2; coil.push([c[0] + Math.sin(a) * 0.5, c[1] + Math.cos(a) * 1.35, c[2] + Math.sin(a) * 1.35]); }
-  const line = through(coil, 230), thick = (t: number): number => 0.72 * (1 - t) ** 0.6 + 0.08;
-  f.limb(line, thick, (_, i) => i % 6 < 3 ? JADE : [0.02, 0.3, 0.13], () => 0.08, 0, 12);
-  for (let i = 8; i < 220; i += 5) { const t = i / 230, q = line[i], r = thick(t); f.limb([[q[0], q[1], q[2] + r * 0.8], [q[0] + 0.35, q[1], q[2] + r * 1.9]], (v) => r * 0.34 * (1 - v) + 0.01, () => GOLD, () => 0.08, 0.15, 5); }
+  const coil: V[] = [[OSAKA.cross[0] - 4, -5.6, 8.4], [OSAKA.cross[0] - 1.6, -6.2, 9.2], [OSAKA.cross[0] + 1.2, -7.4, 8.8]], turns = 10;
+  for (let i = 0; i <= 160; i++) { const u = 0.09 + (i / 160) * 0.84, c = arch(u), a = u * turns * Math.PI * 2; coil.push([c[0] + Math.sin(a) * 0.5, c[1] + Math.cos(a) * 1.05, c[2] + Math.sin(a) * 1.05]); }
+  const line = through(coil, 380), thick = (t: number): number => 0.72 * (1 - t) ** 0.6 + 0.08;
+  f.limb(line, thick, (_, i) => i % 8 < 5 ? JADE : [0.62, 0.3, 0.03], () => 0.08, 0, 12);
+  for (let i = 8; i < 366; i += 5) { const t = i / 380, q = line[i], r = thick(t); f.limb([[q[0], q[1], q[2] + r * 0.8], [q[0] + 0.35, q[1], q[2] + r * 1.9]], (v) => r * 0.34 * (1 - v) + 0.01, () => GOLD, () => 0.08, 0.15, 5); }
   const [s, d, h] = coil[0];
   f.ball([s - 0.5, d, h], [1.25, 0.95, 0.9], JADE, 0, 0.1, false, 16); f.ball([s - 1.8, d, h - 0.05], [1.25, 0.68, 0.45], JADE, 0, 0.1, false, 14); f.ball([s - 1.6, d, h - 0.75], [1.15, 0.55, 0.22], [0.75, 0.05, 0.03], 0, 0.14, false, 12); f.ball([s - 2.8, d, h + 0.18], [0.35, 0.5, 0.32], GOLD, 0, 0.1);
   for (const k of [-1, 1]) {
@@ -256,6 +256,9 @@ export function osaka(route: Route, lots: Lot[], mirror: Mirror, c: Shape, m: Sh
   if (!looks) { const sheet = osakaSigns(); looks = { sheet, neon: neon(sheet), painted: painted(), air: air(), turning: turning(), black: black(mirror) }; }
   const { sheet } = looks, n = new Kit(route), f = new Kit(route), a = new Shape(route), r = new Rng(88), pick = <T>(x: readonly T[]): T => x[Math.floor(r.next() * x.length)];
   const { canal: [c0, c1], arcade: [g0, g1] } = OSAKA, tubes = [[1, 0.08, 0.03], [1, 0.42, 0.06], [1, 0.74, 0.3], [1, 0.1, 0.28], [0.15, 0.75, 1]], dark = [0.05, 0.045, 0.045, 0.3], lacquer = [0.5, 0.03, 0.018, 0.6];
+  let turnOf = 0; const nextBoard = (): Sign => sheet.boards[(turnOf = (turnOf + 1 + Math.floor(r.next() * 3)) % 8)];
+  /** signs stay out of the way of the big figures */
+  const shown = (s: number, k: number): boolean => ([[340, -1, 10], [372, 1, 9], [604, 1, 7], [540, -1, 10], [588, -1, 11], [680, 1, 8]] as const).some(([x, side, room]) => side === k && Math.abs(x - 3 - s) < room);
   const lantern = (s: number, d: number, h: number, size = 0.4, ink = LANTERN): void => { f.ball([s, d, h], [size, size, size * 1.22], ink, 1, 0.05, true, 9); };
   /** a lit board in a dark case with a neon tube around it */
   const board = (at: V, right: [number, number], w: number, sign: Sign, bright: number, tube = pick(tubes)): void => {
@@ -275,8 +278,9 @@ export function osaka(route: Route, lots: Lot[], mirror: Mirror, c: Shape, m: Sh
     strip(c0, c1, (s) => { const i = k * canal(s) - HALF; return [PAVE, Math.max(PAVE, Math.min(62, i))]; }); strip(c0, c1, (s) => { const o = k * canal(s) + HALF; return [Math.max(PAVE, o), 62]; });
   }
   for (const side of [-1, 1]) {
-    c.sweep(c0, c1, 2, (s) => { const b = bank(s, side), o: [number, number][] = [[b, 0.15], [b, -DEEP - 0.3]]; return side < 0 ? o : o.reverse(); });
-    c.sweep(c0, c1, 2, (s) => { const b = bank(s, side); return [[b - 0.2, 0.15], [b - 0.2, 0.3], [b + 0.2, 0.3], [b + 0.2, 0.15]]; });
+    const lid = (s: number): number => Math.abs(bank(s, side)) < PAVE + 0.5 ? -0.9 : 0;
+    c.sweep(c0, c1, 0.5, (s) => { const b = bank(s, side), o: [number, number][] = [[b, 0.15 + lid(s)], [b, -DEEP - 0.3]]; return side < 0 ? o : o.reverse(); });
+    c.sweep(c0, c1, 0.5, (s) => { const b = bank(s, side), y = lid(s); return [[b - 0.2, 0.15 + y], [b - 0.2, 0.3 + y], [b + 0.2, 0.3 + y], [b + 0.2, 0.15 + y]]; });
     // red railing and a line of light under the edge; both stop where the road crosses
     const open = (s: number): boolean => Math.abs(bank(s, side)) > PAVE + 0.4;
     for (let s = c0; s < c1 - 3.9; s += 4) {
@@ -304,10 +308,10 @@ export function osaka(route: Route, lots: Lot[], mirror: Mirror, c: Shape, m: Sh
     for (let s = from + 1.3; s < from + b.l - 0.8; s += 2.6) lantern(s, k * (face - 1), 3.5, 0.42, r.next() < 0.8 ? LANTERN : AMBER);
     // boards one above the other
     let y = 4.9; const top = Math.min(high - 0.6, near ? 21 : 27);
-    while (y < top - 2) { const wide = Math.min(b.l - 1.2, (top - y) * 2, r.range(8, 13)); if (wide < 4) break; board([b.s, x - k * 0.12, y], right, wide, pick(sheet.boards), r.range(0.95, 1.5)); y += wide / 2 + r.range(0.5, 1.4); if (r.next() < 0.16) y += 3; }
+    while (y < top - 2) { const wide = Math.min(b.l - 1.2, (top - y) * 2, r.range(8, 13)); if (wide < 4) break; board([b.s, x - k * 0.12, y], right, wide, nextBoard(), r.range(0.95, 1.5)); y += wide / 2 + r.range(0.5, 1.4); if (r.next() < 0.16) y += 3; }
     // signs that stick out and face the cars
-    for (let i = 0, s = from + 0.8; s < from + b.l; s += 4.6, i++) { const wide = near ? 1.5 : 2; for (let h = 5 + (i % 2) * 1.1; h + wide * 4 < Math.min(high + 2, 25); h += wide * 4 + 0.5) if (r.next() < 0.8) blade(s, k * (face - 0.35 - wide / 2), h, wide, pick(sheet.tall), r.range(1, 1.7)); }
-    if (high < 27 && r.next() < 0.6) { const wide = Math.min(11, b.w), t = 0.5; for (const o of [-0.35, 0.35]) m.pipe([from + 1.2, k * (face + 3 + o * wide), high], [from + 1.2, k * (face + 3 + o * wide), high + 3], 0.1, undefined, 6, dark); board([from + 1 - t * 0, k * (face + 3), high + 1], [0, 1], wide, pick(sheet.boards), 1.35); }
+    for (let i = 0, s = from + 0.8; s < from + b.l; s += 4.6, i++) { const wide = near ? 1.5 : 2; for (let h = 5 + (i % 2) * 1.1; h + wide * 4 < Math.min(high + 2, 25); h += wide * 4 + 0.5) if (r.next() < 0.85 && !(shown(s, k) && h > 5.5)) blade(s, k * (face - 0.35 - wide / 2), h, wide, pick(sheet.tall), r.range(1, 1.7)); }
+    if (high < 27 && r.next() < 0.6) { const wide = Math.min(11, b.w), t = 0.5; for (const o of [-0.35, 0.35]) m.pipe([from + 1.2, k * (face + 3 + o * wide), high], [from + 1.2, k * (face + 3 + o * wide), high + 3], 0.1, undefined, 6, dark); board([from + 1 - t * 0, k * (face + 3), high + 1], [0, 1], wide, nextBoard(), 1.35); }
     if (r.next() < 0.5) { const q = pick(sheet.small); for (const o of [0, 1]) n.picture([from + b.l - 1.2 + o * 0.3, k * (face - 1.5), 4.6], [0, o ? -1 : 1], 1.7, 1.7, q, [1.3, 0]); }
   }
 
@@ -333,13 +337,12 @@ export function osaka(route: Route, lots: Lot[], mirror: Mirror, c: Shape, m: Sh
   const arch = (k: number) => (u: number): V => [OSAKA.cross[0] - 2 + u * (OSAKA.cross[1] - OSAKA.cross[0] + 4), k * (PAVE + 0.1), 0.2 + 10.5 * Math.sin(Math.PI * u)];
   for (const k of [-1, 1]) {
     const line = arch(k), steps = 40; for (let i = 0; i < steps; i++) { const p = line(i / steps), q = line((i + 1) / steps); m.pipe(p, q, 0.42, undefined, 10, lacquer); l.pipe([p[0], p[1] - k * 0.4, p[2]], [q[0], q[1] - k * 0.4, q[2]], 0.06, undefined, 5, [1, 0.5, 0.12, 4]); if (i % 3 === 0 && i > 3 && i < steps - 3) { m.pipe([p[0], p[1], 0.1], p, 0.06, undefined, 6, lacquer); lantern(p[0], p[1] - k * 0.1, p[2] - 1.1, 0.42); } }
-    for (const h of [0.6, 1.1]) for (let s = OSAKA.cross[0]; s < OSAKA.cross[1]; s += 4) m.pipe([s, k * PAVE, h], [s + 4, k * PAVE, h], 0.05, undefined, 6, lacquer);
   }
   dragon(f, arch(-1));
 
   // ---- the other figures
   puffer(f, 272, 0, 9, 2.1); for (const [s, d, h, size] of [[266, 17, 8, 1.3], [283, 22, 7.2, 1.1], [330, 18, 7.6, 1.2], [604, -19, 7.8, 1.3], [668, -21, 7.4, 1.2]]) puffer(f, s, d, h, size);
-  octopus(f, 340, -8.4, 13.5); prawn(f, 372, 31.5, 14, 1); hand(f, 604, 8.6, 9.5, 1); cat(f, g0 + 0.6, 0, 13.2); octopus(f, 540, -30.5, 14); prawn(f, 680, 11.8, 15, 1);
+  octopus(f, 340, -7.6, 12.6); prawn(f, 372, 31.5, 14, 1); hand(f, 604, 8.6, 9.5, 1); cat(f, g0 + 0.6, 0, 13.2); octopus(f, 540, -30.5, 14); prawn(f, 680, 11.8, 15, 1);
 
   // ---- boats with lanterns
   for (const s of [292, 402, 548, 632]) { const d = canal(s) + (s % 3 - 1) * 2, y = -DEEP; c.box(s, d, y, 9, 2.6, 0.7); m.box(s, d, y + 0.7, 7.4, 2.3, 0.12, lacquer); m.box(s, d, y + 2.4, 7.8, 2.8, 0.14, dark); n.picture([s, d - 1.15 * Math.sign(d), y + 0.85], [d < 0 ? 1 : -1, 0], 7, 1.5, sheet.shops[3], [1]); for (let x = -3; x <= 3; x += 1.5) for (const k of [-1, 1]) lantern(s + x, d + k * 1.45, y + 2.05, 0.24, AMBER); for (const k of [-1, 1]) for (const x of [-3.6, 3.6]) m.box(s + x, d + k * 1.2, y + 0.7, 0.1, 0.1, 1.7, lacquer); }
