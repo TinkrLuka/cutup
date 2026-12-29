@@ -236,7 +236,8 @@ export class TrafficMesh {
   /** How red an angry driver glows. The closer to its end, the more it flickers. */
   private heat(tr: Traffic, i: number, time: number): number {
     if (tr.rage[i] <= 0 || tr.wreck[i]) return 0;
-    return K.rageGlow * (0.85 + 0.15 * Math.sin(time * 6)) * (tr.hurt[i] > 0.5 && Math.sin(time * 31) + Math.sin(time * 47) > 1.9 - tr.hurt[i] * 1.6 ? 0.35 : 1);
+    const level = tr.level[i]; // annoyed: faint. Angry: steady. Psycho: bright and throbbing fast
+    return K.rageGlow * [0, 0.45, 0.9, 1.35][level] * (0.85 + (level > 2 ? 0.3 : 0.12) * Math.sin(time * (level > 2 ? 15 : 5))) * (tr.hurt[i] > 0.5 && Math.sin(time * 31) + Math.sin(time * 47) > 1.9 - tr.hurt[i] * 1.6 ? 0.35 : 1);
   }
 
   /** Red light on the road under and around car i, tilted like the road there. */

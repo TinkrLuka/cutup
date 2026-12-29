@@ -135,11 +135,11 @@ test('sliders at 0 mean none at all', () => {
 });
 
 /** One angry driver on an empty road against a player who drives like `drive` says. */
-function duel(map: Map, seed: number, anger: number, seconds: number, drive: (time: number, t: Traffic, car: Car) => number, top = 60): { t: Traffic; car: Car; modes: Float64Array; ended: number; wall: number; push: number; side: number; warned: number; touched: number; fastest: number } {
+function duel(map: Map, seed: number, anger: number, seconds: number, drive: (time: number, t: Traffic, car: Car) => number, top = 60, level = 2): { t: Traffic; car: Car; modes: Float64Array; ended: number; wall: number; push: number; side: number; warned: number; touched: number; fastest: number; hits: number } {
   const { road, car, t } = scene(map, seed, { rageMany: 0.3, rageAnger: anger, dumbMany: 0, rageTop: top });
   alone(t, car, -25, 1, map === 'tokyo' ? 22 : 34);
-  const out = { t, car, modes: new Float64Array(8), ended: -1, wall: 99, push: 0, side: 0, warned: -1, touched: 0, fastest: 0 };
-  (t as unknown as { enrage(i: number): boolean }).enrage(0);
+  const out = { t, car, modes: new Float64Array(9), ended: -1, wall: 99, push: 0, side: 0, warned: -1, touched: 0, fastest: 0, hits: 0 }; let since = 0;
+  (t as unknown as { enrage(i: number, level: number): boolean }).enrage(0, level);
   let v = map === 'tokyo' ? 24 : 36, lastV = t.speed[0], lastD = t.d[0], lastSide = 0;
   for (let n = 0; n < 120 * seconds; n++) {
     v += Math.max(-8 * STEP, Math.min(5 * STEP, drive(n * STEP, t, car) - v));
@@ -151,17 +151,18 @@ function duel(map: Map, seed: number, anger: number, seconds: number, drive: (ti
     if (car.scrape >= 0.5) out.touched++;
     car.scrape = 0;
     out.fastest = Math.max(out.fastest, t.speed[0]);
-    if (inside(t).recoil[0] < 1.2 - STEP / 2) out.push = Math.max(out.push, Math.abs(t.speed[0] - lastV) / STEP); // a bump itself is not braking
+    if (inside(t).recoil[0] < (level > 2 ? 0.8 : 1.2) - STEP / 2) out.push = Math.max(out.push, Math.abs(t.speed[0] - lastV) / STEP); // a bump itself is not braking
     const now = (t.d[0] - lastD) / STEP;
     if (n > 0 && !out.touched) out.side = Math.max(out.side, Math.abs(now - lastSide) / STEP);
     lastV = t.speed[0]; lastD = t.d[0]; lastSide = now;
+    if (inside(t).recoil[0] > since + 0.3) out.hits++; since = inside(t).recoil[0];
     out.wall = Math.min(out.wall, t.road!.edge(t.s[0], t.d[0] < 0 ? -1 : 1) - Math.abs(t.d[0]) - t.halfWid[0]);
   }
   return out;
 }
 
 test('road rage: warns first, does all its tricks, drives like a real car, gives up in the end', (o) => {
-  const total = new Float64Array(8); let push = 0, side = 0, wall = 99, warned = 0, longest = 0;
+  const total = new Float64Array(9); let push = 0, side = 0, wall = 99, warned = 0, longest = 0;
   for (const map of MAPS) for (let seed = 1; seed <= 25; seed++) {
     const r = duel(map, seed, 0.5, 200, () => (map === 'tokyo' ? 24 : 36));
     r.modes.forEach((x, k) => { total[k] += x; });
@@ -221,13 +222,13 @@ for (const map of MAPS) test(`${map}: an angry driver in full traffic, starting 
 });
 
 /** A fight on an empty road. `push`: the player swerves into the angry car whenever it is alongside. */
-function fight(map: Map, seed: number, push: boolean, knobs: Partial<typeof K> = {}, damage = 1): { died: number; shoves: number; hurt: number; seconds: number; after: number; back: number } {
+function fight(map: Map, seed: number, push: boolean, knobs: Partial<typeof K> = {}, damage = 1, level = 2): { mine: number; died: number; shoves: number; hurt: number; seconds: number; after: number; back: number } {
   const { road, car } = scene(map, seed, { rageMany: 0.3, dumbMany: 0, ...knobs });
   const sim = new (Sim as unknown as new (r: Road, c: Car, w: CrashWorld, seed: number) => Sim)(road, car, crash, seed), t = sim.traffic;
   sim.damage = damage; car.forgive = crash.forgive = 1;
   alone(t, car, -25, 1, map === 'tokyo' ? 22 : 34);
-  (t as unknown as { enrage(i: number): boolean }).enrage(0);
-  const at = { x: 0, z: 0, psi: 0, k: 0 }, out = { died: -1, shoves: 0, hurt: 0, seconds: 0, after: -1, back: 0 }, born = t.born[0], v = map === 'tokyo' ? 24 : 36;
+  (t as unknown as { enrage(i: number, level: number): boolean }).enrage(0, level);
+  const at = { x: 0, z: 0, psi: 0, k: 0 }, out = { mine: 0, died: -1, shoves: 0, hurt: 0, seconds: 0, after: -1, back: 0 }, born = t.born[0], v = map === 'tokyo' ? 24 : 36;
   let was = 0, lay = false;
   car.place(road, car.pose.s, laneCentre(1), v);
   const keys = { steer: 0, throttle: 0, brake: 0, handbrake: 0, analog: true };
@@ -236,7 +237,8 @@ function fight(map: Map, seed: number, push: boolean, knobs: Partial<typeof K> =
     const me = car.pose, ds = t.s[0] - me.s, dd = t.d[0] - me.d, near = push && t.rage[0] > 0 && !crash.active[1] && Math.abs(ds) < 3.5 && Math.abs(dd) < 4.5;
     const aim = near ? Math.sign(dd) * 2.5 : Math.max(-1.5, Math.min(1.5, laneCentre(1) - me.d)), across = (car.vx * Math.cos(road.at(me.s, at).psi) + car.vz * Math.sin(at.psi));
     keys.steer = Math.max(-1, Math.min(1, (aim - across) * 0.25 + at.k * 40)); keys.throttle = car.u < v ? 0.6 : 0; keys.brake = car.u > v + 3 ? 0.3 : 0;
-    road.ensure(me.s + 1500); sim.step(keys); car.hurt = 0; car.dead = false;
+    if (!push && ds > 0 && Math.abs(dd) < 2.2 && ds - 4.6 < 4 + Math.max(0, car.u - t.speed[0]) * 1.5) { keys.throttle = 0; keys.brake = 1; } // brakes for whoever cuts in, as anybody would
+    road.ensure(me.s + 1500); sim.step(keys); if (push) { car.hurt = 0; car.dead = false; } else out.mine = car.hurt;
     for (let i = 1; i < MAX_TRAFFIC; i++) t.live[i] = 0;
     if (inside(t).struck[0] > was) out.shoves++; was = inside(t).struck[0];
     if (crash.active[1]) lay = true; else if (lay && t.rage[0] > 0) { lay = false; out.back++; }
@@ -265,7 +267,7 @@ for (const map of MAPS) test(`${map}: a knock or your own crash does not shake a
   let kept = 0, chase = 0;
   for (let seed = 1; seed <= 8; seed++) {
     const { road, car, t } = scene(map, seed, { rageMany: 0.3, dumbMany: 0 });
-    alone(t, car, -25, 1, 24); (t as unknown as { enrage(i: number): boolean }).enrage(0);
+    alone(t, car, -25, 1, 24); (t as unknown as { enrage(i: number, level: number): boolean }).enrage(0, 2);
     let knocked = false, stopped = 0, v = 24;
     for (let n = 0; n < 120 * 40; n++) {
       const time = n * STEP; // it gets knocked loose at 8 s; the player stands still from 18 to 24 s
@@ -283,4 +285,29 @@ for (const map of MAPS) test(`${map}: a knock or your own crash does not shake a
   }
   o.diagnostic(`still angry in ${kept} of 8, back within 40 m in ${chase} of 8`);
   assert.ok(kept === 8 && chase === 8);
+});
+
+test('road rage has levels: annoyed never touches you, a psycho rams you again and again, and you can still get away', (o) => {
+  const hits = [0, 0, 0, 0], secs = [0, 0, 0, 0], ram = [0, 0, 0, 0]; let push = 0, squeezes = 0, slow = 0, lost = 0, broke = 0, died = 0, shoves = 0, yourHurt = 0;
+  for (const map of MAPS) for (let seed = 1; seed <= 10; seed++) {
+    const pace = map === 'tokyo' ? 24 : 36;
+    for (const level of [1, 2, 3]) {
+      const r = duel(map, seed, 0.5, 60, () => pace, 70, level); // drives on and does nothing
+      hits[level] += r.hits; ram[level] += r.modes[8]; secs[level] += r.ended > 0 ? r.ended : 60; push = Math.max(push, r.push);
+    }
+    let from = -1, free = -1; // braking while it sits beside you still gets you out
+    duel(map, seed, 0.5, 60, (time, t, car) => {
+      if (from < 0 && t.mode[0] === 4) from = time;
+      if (from >= 0 && free < 0 && t.s[0] - car.pose.s > t.halfLen[0] + HALF_LENGTH) free = time;
+      return from >= 0 && time > from + 0.5 && free < 0 ? 8 : pace;
+    }, 70, 3);
+    if (from >= 0) { squeezes++; if (free < 0 || free - from > 3) slow++; }
+    const run = duel('highway', seed, 0.5, 60, () => 85, 70, 3); if (run.ended > 0 && run.ended < 35) lost++;
+    const calm = fight(map, seed, false, {}, 1, 3); if (calm.died >= 0) broke++; yourHurt = Math.max(yourHurt, calm.mine);
+    const f = fight(map, seed, true, {}, 1, 3); if (f.died >= 0) { died++; shoves += f.shoves; }
+  }
+  o.diagnostic(`bumps per minute: annoyed ${(hits[1] / secs[1] * 60).toFixed(1)}, angry ${(hits[2] / secs[2] * 60).toFixed(1)}, psycho ${(hits[3] / secs[3] * 60).toFixed(1)}; hardest speed change ${push.toFixed(1)} m/s2; psycho: ${squeezes} side attacks, ${slow} you could not brake out of, outrun ${lost} of 20, wrecked itself in ${broke} of 20 fights, you took at most ${(yourHurt * 100).toFixed(0)}% damage from one, shoved to death ${died} of 20 after ${(shoves / died).toFixed(1)} shoves`);
+  assert.equal(hits[1], 0); assert.equal(ram[1] + ram[2], 0);
+  assert.ok(hits[3] / secs[3] * 60 > 6 && hits[3] > hits[2] * 1.5);
+  assert.ok(push < K.hardestBrake + 0.1 && slow === 0 && lost === 20 && yourHurt < 0.6 && broke <= 3 && died >= 10);
 });

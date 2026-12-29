@@ -18,13 +18,15 @@ try {
     if (how === 'start') { c.car.place(c.road, me.s + 40, 0, 22); t.setEnabled(true, c.car); c.rig.snap(); }
     window.clearInterval(window.hold);
     let i = 0; while (t.kind[i] === 1 || t.halfLen[i] > 2.5 || !t.live[i]) i++;
-    if (how === 'start') { t.enrage(i); window.who = i; } i = window.who;
+    if (how === 'start') { t.enrage(i, 3); window.who = i; } i = window.who;
     t.hurt[i] = hurt;
-    window.hold = setInterval(() => { if (how === 'free') return; t.s[i] = t.ps[i] = me.s + ds; t.d[i] = t.pd[i] = me.d + dd; t.speed[i] = c.car.u; t.rage[i] = 60; for (let j = 0; j < t.live.length; j++) if (j !== i && Math.abs(t.s[j] - me.s) < 25) t.live[j] = 0; }, 4);
+    window.hold = setInterval(() => { if (how === 'free') return; t.s[i] = t.ps[i] = me.s + ds; t.d[i] = t.pd[i] = me.d + dd; t.speed[i] = c.car.u; t.rage[i] = 60; t.level[i] = window.level ?? 3; for (let j = 0; j < t.live.length; j++) if (j !== i && Math.abs(t.s[j] - me.s) < 25) t.live[j] = 0; }, 4);
   }, [ds, dd, hurt, how]);
   const shot = (n) => page.screenshot({ path: `shots/rage-${map}-${n}.png` });
   await page.keyboard.press('h'); await page.keyboard.down('w');
   await pose(9, 3, 0, 'start'); await page.waitForTimeout(900); await shot('ahead');
+  for (const l of [1, 2]) { await page.evaluate((l) => { window.level = l; }, l); await page.waitForTimeout(300); await shot('ahead-' + l); }
+  await page.evaluate(() => { window.level = 3; });
   await pose(-9, 1.5, 0, 'hold'); await page.evaluate(() => { const c = window.cutup; window.chase = setInterval(() => { const s = c.car.pose.s; c.eye = { at: [s + 5, 2.5, 1.7], to: [s - 9, 1, 0.8], fov: 50 }; }, 4); }); await page.waitForTimeout(400); await shot('behind');
   await page.evaluate(() => { clearInterval(window.chase); window.cutup.eye = null; });
   await pose(0.5, -2.9, 0, 'hold'); await page.waitForTimeout(500); await shot('beside');

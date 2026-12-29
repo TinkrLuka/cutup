@@ -252,7 +252,7 @@ async function boot(): Promise<void> {
         input.feel(0.5 * power + 0.2, 0.15, now, true);
       }
     }
-    if (traffic.raged) hud.toast(traffic.s[traffic.raged - 1] < car.pose.s ? 'Angry driver behind you' : 'Angry driver ahead');
+    if (traffic.raged) hud.toast(`${['', 'Annoyed driver', 'Angry driver', 'Psycho'][traffic.level[traffic.raged - 1]]} ${traffic.s[traffic.raged - 1] < car.pose.s ? 'behind you' : 'ahead'}`);
     if (traffic.downed) hud.toast('Angry driver wrecked');
     for (let i = 0; i < traffic.honkCount; i++) {
       const h = traffic.honks[i];

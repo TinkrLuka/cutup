@@ -88,7 +88,7 @@ export const GROUPS = {
     distractedDodge: ['Distracted: swerve (m)', 0.7, 0, 2], truckHonk: ['Truck: honk chance', 0.7, 0, 1], chaseTime: ['Speeder: races you for (s)', 9, 0, 60], chaseFaster: ['Speeder: tries to go faster by', 1.5, 0, 20], chaseMax: ['Speeder: top speed (m/s)', 50, 20, 95], dodgeFade: ['Swerve fades', 0.9, 0.1, 5],
     crowdTime: ['Patience when tailgated (s)', 1.2, 0.1, 10], crowdGap: ['Counts as tailgating (m)', 13, 1, 50], randomBrake: ['Distracted: random braking', 0.035, 0, 0.5], honkWait: ['Seconds between honks', 5, 0.2, 30],
     rageMany: ['Road rage: how many (0 off)', 0.35, 0, 1], rageAnger: ['Road rage: how angry (0 off)', 0.5, 0, 1], rageTime: ['Road rage: gives up after (s)', 80, 5, 600], rageTop: ['Road rage: top speed (m/s)', 70, 20, 95],
-    rageFar: ['Road rage: loses you after (m)', 240, 60, 250], rageWeak: ['Road rage: how easily they break', 1, 0, 4], rageGlow: ['Road rage: red glow', 1, 0, 3],
+    rageFar: ['Road rage: loses you after (m)', 240, 60, 250], rageWeak: ['Road rage: how easily they break', 1, 0, 4], rageGlow: ['Road rage: red glow', 1, 0, 3], ragePsycho: ['Road rage: share of psychos who ram you', 0.3, 0, 1],
     dumbMany: ['Dumb drivers: how many (0 off)', 0.14, 0, 1], dumbness: ['Dumb drivers: how dumb (0 off)', 0.5, 0, 1], dumbWarn: ['Dumb drivers: hint before they move (s)', 1.3, 0.8, 4],
     nearGap: ['Near miss within (m)', 1.15, 0.2, 3], nearSpeed: ['Near miss needs (m/s)', 9, 0, 40],
   },
