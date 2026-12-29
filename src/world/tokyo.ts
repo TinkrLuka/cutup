@@ -10,6 +10,7 @@ import { Endless, type Part, type Placed } from '../sim/endless.ts';
 import { panels, tubes, tunnel } from './tunnel.ts';
 import { bridge, rainbow, tiles, water } from './bridge.ts';
 import { street, streetFloor, streetMaterials, type StreetStuff } from './street.ts';
+import { shibuya } from './shibuya.ts';
 import type { Pose } from '../sim/car.ts';
 import { buildCity, skyline, type City } from './city.ts';
 import { DOT, HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
@@ -26,6 +27,9 @@ const TOP = 0.98; // concrete part of the side wall
 const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
 const lampOf = (k: number): number[] => { const v = Math.floor(k / 5) * 0.618 + 0.31, g = v - Math.floor(v); return g > 0.74 ? [0.84, 1, 0.94] : g < 0.34 ? [1, 0.53, 0.19] : [1, 0.8, 0.58]; };
 const dotOf = (n: number): number => { const g = (n % 8) * 0.618; return (g - Math.floor(g)) * 0.4 + 0.75; };
+
+/** streets with their own houses; any other place gets the plain ones */
+const PLACES: Record<string, (part: Part, stuff: StreetStuff, c: Shape, m: Shape, l: Shape) => THREE.Mesh[]> = { shibuya };
 
 /** The Tokyo night map: everything you see except the cars. */
 export class Tokyo {
@@ -193,7 +197,7 @@ export class Tokyo {
       m.box(s, w(s) - 0.02, 0.42, 0.45, 0.16, 0.42, [0.33, 0.34, 0.33, 0.2]);
       const h = route.height(s); if (h > 5 && !this.span.water && clear(s) && !this.crossing(s, h)) { c.box(s, 0, -h, 2.2, 3.4, h - 3.6); c.box(s, 0, -3.9, 2.4, 9.5, 1.1); }
     }
-    if (low) for (const one of street(route as Part, this.streets!, c, m, l)) this.keep(one, one.renderOrder);
+    if (low) for (const one of (PLACES[(route as Part).plan.place ?? ''] ?? street)(route as Part, this.streets!, c, m, l)) this.keep(one, one.renderOrder);
     if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t.mesh(this.stuff.panels), -4); this.keep(rows.mesh(this.stuff.tubes), -5); }
     if (this.span.water) {
       const a = 34, b = to - 34, sea = new Shape(route), lit = new Shape(route), road = new Shape(route); bridge(route, a, b, c, l, lit, road); this.keep(road.mesh(this.stuff.tiles), 2); this.keep(lit.mesh(this.stuff.rainbow), -5);

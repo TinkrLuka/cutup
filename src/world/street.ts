@@ -99,7 +99,7 @@ function writing(): THREE.Texture {
   const arrow = (col: number, ways: number[]): void => { const x = col * 256 + 128; g.fillRect(x - 13, 130, 26, 340); if (ways.includes(0)) head(x, 110, 0, 1.2); for (const s of ways) if (s) { g.fillRect(Math.min(x, x + s * 62), 236, 62, 40); head(x + s * 58, 256, s * Math.PI / 2, 1); } };
   arrow(0, [-1, 0]); arrow(1, [0]); arrow(2, [0, 1]);
   // tall letters, as they are painted for drivers who see them at a flat angle
-  const word = (row: number, col: number, t: string, tall: number): void => { const n = [...t]; n.forEach((l, i) => { g.save(); g.translate(col * 256 + 128, row * 512 + 256 + (i - (n.length - 1) / 2) * tall); g.scale(1, tall / 190); g.font = `700 186px ${FONT}`; g.fillText(l, 0, 0); g.restore(); }); };
+  const word = (row: number, col: number, t: string, tall: number): void => { const n = [...t]; n.forEach((l, i) => { g.save(); g.translate(col * 256 + 128, row * 512 + 256 + (i - (n.length - 1) / 2) * tall); g.scale(1, tall / 214); g.font = `700 186px ${FONT}`; g.fillText(l, 0, 0); g.restore(); }); };
   for (let i = 0; i < 3; i++) { g.save(); g.translate(i * 256 + 128, 768); g.scale(1, 2.1); g.font = `700 190px ${FONT}`; g.fillText('40', 0, 0, 220); g.restore(); word(3, i, '徐行', 240); }
   word(2, 0, '駅前', 240); word(2, 1, '直進', 240); word(2, 2, '公園', 240);
   const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 16; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
@@ -166,18 +166,23 @@ function shopLook(): THREE.Material {
     const flat: N = step(ty, min(tx, deep)), top: N = flat.mul(step(0, dir.y)), under: N = flat.mul(step(dir.y, 0)), sideWall: N = step(tx, min(ty, deep));
     // four kinds: shop full of goods, bar with warm wood, clean boutique, closed shutter
     const bar: N = step(0.45, style).mul(step(style, 0.72)), chic: N = step(0.72, style).mul(step(style, 0.93)), shut: N = step(0.93, style);
-    const u: N = mix(hit.x, t.add(17), sideWall), rack: N = vec2(0.46, 0.4), item: N = floor(vec2(u, hit.y).div(rack)), id: N = hash(item.add(seed.mul(61))), id2: N = fract(id.mul(57.3)), fw: N = max(fwidth(p.x), fwidth(p.y)).mul(t.mul(into).mul(0.12).add(1)), calm: N = smoothstep(0.07, 0.25, fw);
+    const u: N = mix(hit.x, t.add(17), sideWall), sort: N = hash1(seed.mul(3.3).add(0.21)), rack: N = mix(vec2(0.21, 0.42), vec2(0.37, 0.62), step(0.45, sort)), item: N = floor(vec2(u, hit.y).div(rack)), id: N = hash(item.add(seed.mul(61))), id2: N = fract(id.mul(57.3)), fw: N = max(fwidth(p.x), fwidth(p.y)).mul(t.mul(into).mul(0.12).add(1)), calm: N = smoothstep(0.07, 0.25, fw);
     const hue: N = mix(vec3(0.9, 0.22, 0.16), vec3(0.95, 0.75, 0.15), step(0.3, id)), hue2: N = mix(hue, vec3(0.2, 0.55, 0.85), step(0.55, id)), hue3: N = mix(hue2, vec3(0.9, 0.9, 0.86), step(0.72, id));
     const board: N = step(0.86, fract(hit.y.div(rack.y))), gapped: N = step(0.1, fract(u.div(rack.x))).mul(step(fract(hit.y.div(rack.y)), id2.mul(0.35).add(0.5)));
-    const goods: N = mix(mix(vec3(0.2), hue3.mul(id2.mul(0.5).add(0.5)), gapped), vec3(0.75), board), goodsFar: N = vec3(0.44, 0.38, 0.33);
-    const wood: N = mix(vec3(0.36, 0.17, 0.065), vec3(0.5, 0.27, 0.1), hash1(floor(u.div(0.9)).add(seed))).mul(mix(float(1), float(0.45), step(0.92, fract(hit.y.div(0.8))))), bottles: N = mix(wood, hue3.mul(0.8), gapped.mul(step(1.1, hit.y)).mul(step(hit.y, 1.9)).mul(calm.oneMinus()));
-    const tone: N = fract(seed.mul(13.7)), paintWall: N = mix(vec3(0.8, 0.78, 0.74), mix(vec3(0.12, 0.3, 0.36), vec3(0.6, 0.2, 0.26), step(0.5, tone)), step(0.4, fract(seed.mul(29)))), picture: N = step(abs(hit.x.sub(wide.mul(0.5))), wide.mul(0.17)).mul(step(abs(hit.y.sub(1.75)), 0.55)), clean: N = mix(paintWall, vec3(0.95, 0.93, 0.88), picture.mul(0.8));
-    let room: N = mix(mix(mix(goods, goodsFar, calm), bottles, bar), clean, chic);
+    const block: N = hash(vec2(floor(u.div(1.26)), item.y).add(seed.mul(23))), family: N = mix(mix(vec3(0.62, 0.5, 0.36), vec3(0.34, 0.45, 0.56), step(0.35, block)), mix(vec3(0.6, 0.58, 0.53), vec3(0.58, 0.27, 0.2), step(0.82, block)), step(0.62, block));
+    const under1: N = mix(float(1), float(0.5), smoothstep(0.4, 0.86, fract(hit.y.div(rack.y)))), thing: N = mix(family, hue3, 0.45).mul(id2.mul(0.6).add(0.4)), label: N = step(abs(fract(hit.y.div(rack.y)).sub(0.3)), 0.07).mul(step(0.4, id2));
+    const goods: N = mix(mix(vec3(0.11, 0.1, 0.09), mix(thing, vec3(0.8, 0.78, 0.72), label), gapped).mul(under1), vec3(0.62, 0.61, 0.58), board), goodsFar: N = family.mul(0.5).add(0.05);
+    // a third of them are game halls: rows of lit machines in a dark blue room
+    const cab: N = u.div(1.05), one: N = hash1(floor(cab).add(seed.mul(19))), cx: N = abs(fract(cab).sub(0.5)), body: N = step(cx, 0.44).mul(step(hit.y, 2.05)), glow1: N = step(cx, 0.36).mul(step(1.02, hit.y)).mul(step(hit.y, 1.78)), toys: N = hash(floor(vec2(u, hit.y).div(0.13)).add(seed)).mul(step(hit.y, 1.36)).mul(calm.oneMinus());
+    const tint: N = mix(mix(vec3(1, 0.25, 0.55), vec3(0.2, 0.7, 1), step(0.35, one)), vec3(1, 0.8, 0.25), step(0.72, one)), hall: N = mix(mix(vec3(0.07, 0.05, 0.16), tint.mul(0.45), body), mix(vec3(0.95, 0.93, 1), tint, 0.45).mul(toys.mul(-0.55).add(1)), glow1);
+    const wood: N = mix(vec3(0.36, 0.17, 0.065), vec3(0.5, 0.27, 0.1), hash1(floor(u.div(0.9)).add(seed))).mul(mix(float(1), float(0.45), step(0.92, fract(hit.y.div(0.8))))), bottles: N = mix(wood, hue3.mul(0.8), gapped.mul(step(1.1, hit.y)).mul(step(hit.y, 1.9)).mul(calm.oneMinus()).mul(0.7));
+    const tone: N = fract(seed.mul(13.7)), paintWall: N = mix(vec3(0.8, 0.78, 0.74), mix(vec3(0.12, 0.3, 0.36), vec3(0.6, 0.2, 0.26), step(0.5, tone)), step(0.4, fract(seed.mul(29)))), picture: N = step(abs(hit.x.sub(wide.mul(0.5))), wide.mul(0.17)).mul(step(abs(hit.y.sub(1.75)), 0.55)), rail: N = step(0.7, hit.y).mul(step(hit.y, hash1(floor(u.div(0.12)).add(seed.mul(7))).mul(0.25).add(1.55))), cloth: N = mix(vec3(0.1, 0.1, 0.13), mix(vec3(0.55, 0.5, 0.42), vec3(0.32, 0.12, 0.13), step(0.7, hash1(floor(u.div(0.12)).add(seed)))), step(0.4, hash1(floor(u.div(0.12)).add(seed)))), clean: N = mix(mix(paintWall, vec3(0.95, 0.93, 0.88), picture.mul(0.8)), mix(cloth, vec3(0.3, 0.26, 0.23), calm), rail.mul(step(0.22, fract(u.div(3.1)))));
+    let room: N = mix(mix(mix(mix(goods, goodsFar, calm), hall, step(0.7, sort)), bottles, bar), clean, chic);
     const floorTone: N = mix(vec3(0.5, 0.49, 0.46), vec3(0.2, 0.11, 0.06), bar);
     room = mix(room, floorTone, under);
     const strip: N = smoothstep(0.17, 0.11, abs(mod(hit.x.add(seed.mul(3)), 1.9).sub(0.95))).mul(bar.oneMinus());
     room = mix(room, vec3(0.55).add(strip.mul(5)), top);
-    const lightTone: N = mix(mix(vec3(0.92, 0.97, 1), vec3(1, 0.86, 0.66), step(0.55, tone)), vec3(1, 0.62, 0.3), bar);
+    const lightTone: N = mix(mix(vec3(0.92, 0.97, 1), vec3(1, 0.86, 0.66), step(0.55, tone)), vec3(1, 0.76, 0.5), bar);
     room = room.mul(lightTone).mul(float(1).sub(t.div(deep).mul(0.22))).mul(mix(float(1.25), float(0.85), bar));
     // glass: frames every bay, door handles, a sill, and a poster or two at eye level
     const bays: N = max(floor(wide.div(2.3)), 1), bay: N = wide.div(bays), inBay: N = mod(x, bay), frame: N = max(cover(min(inBay, bay.sub(inBay)), 0.045, wx), max(cover(abs(y.sub(2.35)), 0.035, wy), step(y, 0.22))), rim: N = max(step(high.sub(0.08), y), cover(min(x, wide.sub(x)), 0.12, wx));
@@ -312,7 +317,7 @@ export function shopsOf(part: Part, h: House, shops: Shape, r: Rng): void {
   const k = h.side, n = Math.max(1, Math.round((h.to - h.from) / 8)), long = (h.to - h.from - 0.3) / n;
   const pane = (a: [number, number], b: [number, number], nor: [number, number, number], wide: number): void => window1(shops, a, b, nor, wide, r);
   // seen from the road, the left end is further up the road on the right side, and further back on the left side
-  for (let i = 0; i < n; i++) { const s = h.from + 0.15 + i * long, d = k * (h.d - 0.05); if (k > 0) pane([s + long, d], [s, d], [0, -1, 0], long); else pane([s, d], [s + long, d], [0, 1, 0], long); }
+  for (let i = 0; i < n; i++) { const s = h.from + 0.15 + i * long, d = k * (h.d - 0.2); if (k > 0) pane([s + long, d], [s, d], [0, -1, 0], long); else pane([s, d], [s + long, d], [0, 1, 0], long); }
   for (const c of part.plan.street!.crossings) if (c.side) for (const way of [-1, 1]) {
     const s = way < 0 ? h.to : h.from; if (Math.abs(s - (c.at + way * c.side)) > 1.2) continue;
     // this end looks onto the side street
@@ -321,9 +326,11 @@ export function shopsOf(part: Part, h: House, shops: Shape, r: Rng): void {
   }
 }
 
+/** `more` may add its own walls and shop windows before the meshes are made. */
 /** The whole street: ends of the highway, kerb furniture, lamps, signals and a plain row of houses. Returns the meshes that need their own material. */
-export function street(part: Part, stuff: StreetStuff, c: Shape, m: Shape, l: Shape, own?: House[]): THREE.Mesh[] {
+export function street(part: Part, stuff: StreetStuff, c: Shape, m: Shape, l: Shape, own?: House[], more?: (walls: Boxes, shops: Shape) => void): THREE.Mesh[] {
   edges(part, c, m, l); lamps(part, m, l);
   for (const x of part.plan.street!.crossings) signal(part, m, l, x.at + (x.kind === 'scramble' ? 21 : x.side + 6));
-  return row(part, stuff, own).meshes();
+  const r = row(part, stuff, own); more?.(r.walls, r.shops);
+  return r.meshes();
 }

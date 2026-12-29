@@ -20,3 +20,16 @@ test('endless road: parts fit without a step, and the road never crosses itself'
     for (const p of road.lib) { assert.ok(Math.abs(p.height(0) - DECK) < 0.01 && Math.abs(p.height(p.length) - DECK) < 0.01, p.plan.name); assert.equal(p.length % 34, 0); }
   }
 });
+
+test('streets: level ground between the ramps, crossings where the lamps leave room', () => {
+  for (const part of new Endless(1).lib) {
+    const { street, plan } = part; if (plan.look !== 'street') { assert.equal(street, null); continue; }
+    const [a, b] = street!, p = { x: 0, z: 0, psi: 0, k: 0 };
+    assert.ok(b - a >= 500 && b - a <= 900, `${plan.name}: ${b - a} m of street`);
+    for (let s = a; s <= b; s++) assert.ok(Math.abs(part.height(s)) < 0.02 && Math.abs(part.bank(s)) < 0.004, `${plan.name} not level at ${s}`);
+    for (const c of plan.street!.crossings) {
+      assert.equal(c.at % 34, 0, `${plan.name}: crossing at ${c.at}`); assert.ok(c.at - 30 > a && c.at + 30 < b);
+      if (c.side) for (let s = c.at - c.side; s <= c.at + c.side; s++) assert.ok(Math.abs(part.at(s, p).k) < 0.002, `${plan.name}: side street in a bend at ${s}`);
+    }
+  }
+});
