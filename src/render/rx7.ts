@@ -42,7 +42,7 @@ async function unpacked(url: string, sofar: (bytes: number) => void): Promise<Ar
 export async function loadRx7(sun: THREE.Light | THREE.Light[], progress: (part: number) => void = () => {}, sort: Sort | null = null): Promise<CarModel> {
   const base = `${import.meta.env.BASE_URL}rx7/`;
   const sheet = new MarkSheet();
-  const [file, mats] = await Promise.all([unpacked(`${sort?.base ?? base}car.glb.packed`, (n) => progress(Math.min(1, n / (sort?.bytes ?? 5_229_012)))).then((b) => new GLTFLoader().parseAsync(b, '')), rx7Materials(base, sun, sheet.target.texture, sort?.look)]);
+  const [file, mats] = await Promise.all([unpacked(`${sort?.base ?? base}car.glb.packed`, (n) => progress(Math.min(1, n / (sort?.bytes ?? 7_571_272)))).then((b) => new GLTFLoader().parseAsync(b, '')), rx7Materials(base, sun, sheet.target.texture, sort?.look)]);
   const model = assembleRx7(file.scene, mats, sort);
   model.sheet = sheet.target;
   model.paintMarks = (renderer) => sheet.flush(renderer, model.marks!);
@@ -76,22 +76,6 @@ function unpack(g: THREE.BufferGeometry): void {
     g.setAttribute(name, new THREE.BufferAttribute(out, n));
   }
 }
-
-/** Rolled lips and chamfers of a panel are a few millimetres wide: less than a pixel from behind the wheel, yet each one mirrors a lamp and
- *  the seam turns into a row of dots. They count as nearly closed gaps, so they stay calm dark lines. */
-function lips(g: THREE.BufferGeometry): void {
-  const p = g.getAttribute('position') as THREE.BufferAttribute, ao = g.getAttribute('_ao') as THREE.BufferAttribute | undefined, index = g.index;
-  if (!ao || !index) return;
-  const wide = new Float32Array(p.count), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  for (let i = 0; i < index.count; i += 3) {
-    const x = index.getX(i), y = index.getX(i + 1), z = index.getX(i + 2);
-    a.fromBufferAttribute(p, x); b.fromBufferAttribute(p, y); c.fromBufferAttribute(p, z);
-    const long = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), tall = b.sub(a).cross(c.sub(a)).length() / Math.max(long, 1e-9);
-    for (const v of [x, y, z]) if (tall > wide[v]) wide[v] = tall;
-  }
-  for (let v = 0; v < p.count; v++) if (wide[v] < LIP) ao.setX(v, ao.getX(v) * 0.12);
-}
-const LIP = 0.007;
 
 /** On a phone the inside of the undamaged car is one plain painted piece, seen through tinted glass. */
 function simpleCabin(mats: Record<string, THREE.Material>): THREE.Material {
@@ -209,13 +193,12 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   lip.side = THREE.FrontSide;
 
   if (sort) { const out: THREE.Object3D[] = []; car.traverse((o) => { if (o instanceof THREE.Mesh && sort.drop.test((o.material as THREE.Material).name)) out.push(o); }); for (const o of out) o.removeFromParent(); }
-  const named = new Map<string, THREE.Object3D>(), done = new Set<THREE.BufferGeometry>();
+  const named = new Map<string, THREE.Object3D>();
   car.traverse((o) => {
     if (o.name) named.set(o.name, o);
     if (!(o instanceof THREE.Mesh)) return;
     const given = (o.material as THREE.Material).name, name = sort?.same[given] ?? given;
     unpack(o.geometry);
-    if (!done.has(o.geometry) && /^(orange|white|orangeshade|black|hoodblack|gloss|frit|redlens|reverse|dark|plastic)$/.test((o.material as THREE.Material).name)) { done.add(o.geometry); lips(o.geometry); }
     let lamp = false, rear = false;
     for (let p: THREE.Object3D | null = o; p; p = p.parent) { if (p.name.startsWith('light_tail')) lamp = true; if (p.name === 'bumper_rear') rear = true; }
     const m = lamp && name === (sort?.lamp ?? 'redlens') ? brakeLamp : rear && name === 'black' ? lip : mats[name];
