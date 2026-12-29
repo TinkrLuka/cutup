@@ -67,7 +67,7 @@ for (const id of presets) test(`no part makes the ${id} car worse to drive, and 
     for (let i = 0; i < 3; i++) { assert.ok(on[i] <= stock[i] * 1.02, `${p.id} on stock, ${i}: ${on[i]} against ${stock[i]}`); assert.ok(last[i] <= off[i] * 1.05, `${p.id} on full, ${i}: ${last[i]} against ${off[i]}`); }
     const a = measure(buildCar(SPECS[id], STOCK[id], {})), b = measure(buildCar(SPECS[id], STOCK[id], { [p.slot]: p.id }));
     const steer = p.times?.['tune.steerSpeed'] ?? 1, turn = p.times?.['car.cgHeight'] ?? 1;
-    assert.ok(b.power > a.power + 5 || b.top > a.top * 1.01 || b.grip > a.grip * 1.005 || b.stop < a.stop * 0.96 || b.weight < a.weight - 5 || b.drift > a.drift + 0.3 || b.sixty < a.sixty - 0.04 || steer > 1 || turn < 1, `${p.id} does something you can notice`);
+    assert.ok(b.power > a.power + 5 || b.top > a.top * 1.01 || b.grip > a.grip * 1.005 || b.stop < a.stop * 0.96 || b.weight < a.weight - 5 || b.drift > a.drift + 0.3 || b.sixty < a.sixty - 0.04 || steer > 1 || turn < 1 || (p.times?.['car.bottleTime'] ?? 1) > 1, `${p.id} does something you can notice`);
   }
 });
 

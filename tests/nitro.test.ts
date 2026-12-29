@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STEP } from '../src/sim/car.ts';
 import { K } from '../src/sim/knobs.ts';
+import { buildCar } from '../src/garage/build.ts';
+import { DEFAULT_TUNE, SPECS } from '../src/sim/params.ts';
 import { MPH, idle, presets, run, setup } from './helpers.ts';
 
 test('nitro pushes hard, runs empty, does not stutter at the bottom and fills up again', (t) => {
@@ -20,4 +22,17 @@ test('nitro pushes hard, runs empty, does not stutter at the bottom and fills up
 test('nitro needs gas and a running engine', () => {
   const c = setup('grip', 60), i = { ...idle(), throttle: 0, nitro: 1 }; run(c, null, 1, i, () => {}); assert.equal(c.nitro, 0);
   i.throttle = 1; c.dead = true; run(c, null, 1, i, () => {}); assert.equal(c.nitro, 0);
+});
+
+test('nitro parts last longer and push harder, and come off without a trace', (t) => {
+  const go = (part?: string): { speed: number; lasts: number } => {
+    const c = setup('grip', 60), f = buildCar(SPECS.grip, DEFAULT_TUNE.grip, part ? { nitro: part } : {}); c.setSpec(f.spec, f.tune);
+    const i = { ...idle(), throttle: 1, nitro: 1 }; let lasts = 0, speed = 0;
+    for (let k = 0; k < 12 / STEP; k++) { c.step(i, null); if (c.nitro > 0.5) lasts += STEP; if (k * STEP < 5) speed = c.speed * MPH; }
+    return { speed, lasts };
+  };
+  const free = go(), big = go('nitro1'), race = go('nitro2');
+  t.diagnostic(`free ${free.lasts.toFixed(1)} s, ${free.speed.toFixed(0)} mph; bigger bottle ${big.lasts.toFixed(1)} s; race ${race.lasts.toFixed(1)} s, ${race.speed.toFixed(0)} mph after 5 s from 60`);
+  assert.ok(big.lasts > free.lasts + 2.5 && race.speed > free.speed + 2);
+  assert.deepEqual(go(), free);
 });

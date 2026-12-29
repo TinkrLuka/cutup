@@ -1,11 +1,11 @@
 // Everything the garage sells that changes how the car drives. Each slot holds one part at a time.
 // A part never stores finished numbers, only what it changes, so parts stack in any order and come off without a trace.
 
-export type Slot = 'turbo' | 'engine' | 'intake' | 'exhaust' | 'brakes' | 'tires' | 'wheels' | 'suspension' | 'gearbox' | 'diff' | 'weight' | 'drift' | 'aero' | 'body';
+export type Slot = 'turbo' | 'engine' | 'intake' | 'exhaust' | 'brakes' | 'tires' | 'wheels' | 'suspension' | 'gearbox' | 'nitro' | 'diff' | 'weight' | 'drift' | 'aero' | 'body';
 
 /** Numbers that parts may touch: 'tune.' ones are the driving sliders, 'car.' ones the car itself. */
 export type Dial = 'tune.grip' | 'tune.rearGrip' | 'tune.stability' | 'tune.brakes' | 'tune.steerSpeed' | 'tune.softness' | 'tune.slideGrip' | 'tune.driftHelp' | 'tune.counterSteer' | 'tune.handbrake' | 'tune.drag'
-  | 'car.track' | 'car.cgHeight' | 'car.wheelInertia' | 'car.engineInertia' | 'car.loadSensitivity' | 'car.diffLock' | 'car.redline' | 'car.shiftTime' | 'car.dragArea' | 'car.liftArea' | 'car.pitchHz' | 'car.rollHz' | 'car.damping' | 'car.maxLock';
+  | 'car.track' | 'car.cgHeight' | 'car.wheelInertia' | 'car.engineInertia' | 'car.loadSensitivity' | 'car.diffLock' | 'car.redline' | 'car.shiftTime' | 'car.dragArea' | 'car.liftArea' | 'car.pitchHz' | 'car.rollHz' | 'car.damping' | 'car.maxLock' | 'car.bottleTime' | 'car.bottlePower' | 'car.bottleFill';
 
 export interface Part {
   id: string;
@@ -24,7 +24,7 @@ export interface Part {
 }
 
 export const SLOTS: { id: Slot; name: string; group: 'Power' | 'Handling' | 'Body' }[] = [
-  { id: 'turbo', name: 'Turbos', group: 'Power' }, { id: 'engine', name: 'Engine', group: 'Power' }, { id: 'intake', name: 'Intake', group: 'Power' }, { id: 'exhaust', name: 'Exhaust', group: 'Power' }, { id: 'gearbox', name: 'Gearbox', group: 'Power' },
+  { id: 'turbo', name: 'Turbos', group: 'Power' }, { id: 'engine', name: 'Engine', group: 'Power' }, { id: 'intake', name: 'Intake', group: 'Power' }, { id: 'exhaust', name: 'Exhaust', group: 'Power' }, { id: 'gearbox', name: 'Gearbox', group: 'Power' }, { id: 'nitro', name: 'Nitro', group: 'Power' },
   { id: 'brakes', name: 'Brakes', group: 'Handling' }, { id: 'tires', name: 'Tires', group: 'Handling' }, { id: 'wheels', name: 'Wheels', group: 'Handling' }, { id: 'suspension', name: 'Suspension', group: 'Handling' }, { id: 'diff', name: 'Differential', group: 'Handling' }, { id: 'drift', name: 'Drift kit', group: 'Handling' },
   { id: 'weight', name: 'Weight', group: 'Body' }, { id: 'aero', name: 'Aero', group: 'Body' }, { id: 'body', name: 'Body kits', group: 'Body' },
 ];
@@ -46,6 +46,9 @@ export const PARTS: Part[] = [
 
   { id: 'gearbox1', slot: 'gearbox', name: 'Short shifter', price: 600, kg: 0, times: { 'car.shiftTime': 0.75 }, text: 'Gear changes take a quarter less time.' },
   { id: 'gearbox2', slot: 'gearbox', name: 'Sequential gearbox', price: 7800, kg: -4, times: { 'car.shiftTime': 0.35, 'car.engineInertia': 0.9 }, text: 'Bangs through the gears three times faster.' },
+
+  { id: 'nitro1', slot: 'nitro', name: 'Bigger bottle', price: 1800, kg: 6, times: { 'car.bottleTime': 1.6 }, text: 'Nitro lasts 8 seconds instead of 5.' },
+  { id: 'nitro2', slot: 'nitro', name: 'Race nitro', price: 6500, kg: 8, times: { 'car.bottleTime': 1.6, 'car.bottlePower': 1.45, 'car.bottleFill': 0.72 }, text: 'Lasts 8 seconds, pushes almost half as hard again and fills up faster.' },
 
   { id: 'brakes1', slot: 'brakes', name: 'Sport pads and lines', price: 450, kg: 0, times: { 'tune.brakes': 1.2 }, text: 'Bites harder on the same discs.' },
   { id: 'brakes2', slot: 'brakes', name: 'Big brake kit', price: 2600, kg: 7, times: { 'tune.brakes': 1.5, 'tune.grip': 1.015 }, text: 'Large discs and six-piston calipers. Brakes as hard as street tires can hold.' },
