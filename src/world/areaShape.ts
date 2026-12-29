@@ -294,8 +294,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   if (map.marks?.some((m) => m[0] === 'thunder')) shopLanterns(homes, map.streets, (x, y) => !!houseAt(x, y, map.houses[0]));
   /** the street of shops below the mountain */
   const main = retro ? map.streets.filter((s) => s.n?.includes('139') && s.w < 5) : []; if (retro) arcades(homes, main, (x, y) => f(x, y) < -0.9 && !gone(x, y, -6) && !houseAt(x, y, map.houses[0]));
-  /** no shop twice within a few doors */
-  const lately: string[] = [], other = (s: (typeof SHOPS)[number]): (typeof SHOPS)[number] => { let k = SHOPS.indexOf(s); while (lately.includes(SHOPS[k].name.at.join())) k = (k + 7) % SHOPS.length; lately.push(SHOPS[k].name.at.join()); if (lately.length > 5) lately.shift(); return SHOPS[k]; };
+  /** no shop twice within a few minutes' walk, and no two of a kind next to each other */
+  const known: { k: number; x: number; y: number }[] = [], other = (k: number, x: number, y: number): (typeof SHOPS)[number] => {
+    let best = k, most = -1; for (let t = 0; t < SHOPS.length && most < 1; t++) { const j = (k + t * 7) % SHOPS.length; let free = 1; for (const q of known) { const d = Math.hypot(q.x - x, q.y - y); if (q.k === j) free = Math.min(free, d / 130); else if (SHOPS[q.k].room === SHOPS[j].room) free = Math.min(free, d / 42); } if (free > most) { most = free; best = j; } }
+    known.push({ k: best, x, y }); return SHOPS[best]; };
   /** the pale corner house under the clock */
   const clock = map.marks?.find((m) => m[0] === 'clock');
   for (const [no, h] of map.houses.entries()) {
@@ -322,7 +324,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       if (style === 'post' || (quiet && lane(X + nx * 2, Y + ny * 2))) { if (style === 'suburb') houseWall(front1, a, b, [nx, ny], 0, first, seed, [8, 12, 10, 9][Math.floor(seed * 37) % 4], i, l > 5); else home.at(a[0], a[1]).quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], first], [a[0], a[1], first], [nx, ny, 0], [0, 0, l, first], [MACHIYA, seed, l, first]); if (style !== 'suburb') { canopy(home, a, b, [nx, ny], 3.05, 0.95, seed); sources.push({ x: X + nx * 1.7, y: Y + ny * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) }); } if (!front || near > front.w) front = { a, b, l, n: [nx, ny], w: near }; return; }
       const n = Math.max(1, Math.round(l / 6.5)), long = l / n, round = l < 2.6 ? SHOPS[Math.floor(seed * 9973) % SHOPS.length] : null, lit = tower ? 0.8 : 1;
       for (let k = 0; k < n; k++) {
-        const A: Spot = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], B: Spot = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n], trade = round ?? other(SHOPS[Math.floor(rnd.next() * SHOPS.length)]), shut = rnd.next() < 0.1 + (1 - lit) * 0.3, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, shut ? -1 : trade.room];
+        const A: Spot = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], B: Spot = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n], trade = round ?? other(Math.floor(rnd.next() * SHOPS.length), (A[0] + B[0]) / 2, (A[1] + B[1]) / 2), shut = rnd.next() < 0.1 + (1 - lit) * 0.3, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, shut ? -1 : trade.room];
         shop.at(A[0], A[1]).quad([A[0], A[1], 0], [B[0], B[1], 0], [B[0], B[1], high], [A[0], A[1], high], [nx, ny, 0], [0, 0, long, high], own);
         const c = [3, 4, 5, 7, 14].includes(trade.room) ? [1, 0.8, 0.56] : [0.97, 0.97, 0.95]; if (!shut) sources.push({ x: (A[0] + B[0]) / 2 + nx * 1.6, y: (A[1] + B[1]) / 2 + ny * 1.6, h: 2.2, c, power: 0.2 * lit * Math.min(1.4, long / 5) });
         // name of the shop above its window
