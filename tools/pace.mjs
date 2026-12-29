@@ -1,5 +1,5 @@
 // How smooth and how heavy the night road is, always at the same places. Needs a build first.
-// node tools/pace.mjs [seconds per place]     OUT=<folder> another build   AUTO=1 sharpness may change   ONLY=tunnel,rain   LONG=60 one long drive   SHOT=1 pictures
+// node tools/pace.mjs [seconds per place]     OUT=<folder> another build   AUTO=1 sharpness may change   ONLY=tunnel,rain   LONG=60 one long drive (RAIN=1)    SHOT=1 pictures
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
 import { mkdirSync } from 'node:fs';
@@ -23,7 +23,7 @@ await page.addInitScript(() => {
 });
 const t0 = Date.now(); await page.goto(`http://127.0.0.1:${port}/?test&map=tokyo&seed=3`);
 await page.waitForFunction(() => window.cutup, null, { timeout: 80000 });
-const places = process.env.LONG ? [['long drive', 'yellow tunnel', 0, 0]] : [['tunnel', 'yellow tunnel', 0, 0], ['bridge', 'rainbow bridge', 0, 0], ['canyon', 'office canyon', 0, 0], ['canyon rain', 'office canyon', 1, 0], ['pile-up rain', 'long bends', 1, 1], ['pile-up dry', 'old town', 0, 1]].filter(([n]) => !process.env.ONLY || process.env.ONLY.split(',').some((o) => n.includes(o)));
+const places = process.env.LONG ? [['long drive', 'yellow tunnel', process.env.RAIN ? 1 : 0, 0]] : [['tunnel', 'yellow tunnel', 0, 0], ['bridge', 'rainbow bridge', 0, 0], ['canyon', 'office canyon', 0, 0], ['canyon rain', 'office canyon', 1, 0], ['pile-up rain', 'long bends', 1, 1], ['pile-up dry', 'old town', 0, 1]].filter(([n]) => !process.env.ONLY || process.env.ONLY.split(',').some((o) => n.includes(o)));
 const took = Date.now() - t0, bytes = await page.evaluate(() => performance.getEntriesByType('resource').reduce((n, r) => n + r.encodedBodySize, 0));
 console.log(`loaded in ${(took / 1000).toFixed(1)} s, ${(bytes / 1e6).toFixed(1)} MB`);
 await page.evaluate((auto) => {
