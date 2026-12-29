@@ -1,7 +1,7 @@
 import { contour, depth, netOf, onLane, rimOf, type AreaHouse, type AreaMap, type Field, type Lane, type Spot } from '../sim/area.ts';
 import { Rng } from '../sim/rng.ts';
 import { raw, split, type Raw } from './raw.ts';
-import { BLOCKS, canopy, castle, HILL, HOME, MACHIYA, PALACE, PAVE, STONEWALL, oldHouse, steelTower, wheel, type Ground as Homes } from './homesShape.ts';
+import { BLOCKS, canopy, castle, HILL, houseWall, MACHIYA, PALACE, PAVE, STONEWALL, oldHouse, steelTower, wheel, type Ground as Homes } from './homesShape.ts';
 import { FRONTS } from './fronts.ts';
 import { clockTower, crab, glassBridge, mintGate, redGate } from './landmarks.ts';
 import { ADS, BOARDS, PLACES, POSTERS, SHOPS, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
@@ -207,7 +207,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   };
 
   // ---- houses
-  const homes: Homes = { home, metal, glow, sources, halo, rnd }, small = (q: Spot[]): boolean => { let s = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; s += a[0] * b[1] - b[0] * a[1]; }); return s / 2 < 420; };
+  const homes: Homes = { front1, home, metal, glow, sources, halo, rnd }, small = (q: Spot[]): boolean => { let s = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; s += a[0] * b[1] - b[0] * a[1]; }); return s / 2 < 420; };
   for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'castle') castle(homes, m[1], m[2], a); if (m[0] === 'tower') steelTower(homes, m[1], m[2], a, m[4], m[5]); if (m[0] === 'wheel') wheel(homes, m[1], m[2], a, m[4]);
     const name = (at: Spot, n: Spot, w: number, y0: number, c: Cell, o: number, bright: number): void => board(sign, at, n, w, y0, w / 4, c, o, bright);
     if (m[0] === 'redgate') redGate(homes, name, PLACES[0], m[1], m[2], a, m[4]); if (m[0] === 'mintgate') mintGate(homes, name, PLACES[1], m[1], m[2], a, m[4]); if (m[0] === 'clock') clockTower(homes, m[1], m[2], a, m[4]);
@@ -223,7 +223,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     const seed = (no * 0.6180339) % 1, stone1 = !!clock && inside(h.p, clock[1], clock[2]);
     if (map.marks?.some((m) => Math.hypot(mx - m[1], my - m[2]) < (m[0] === 'castle' ? 150 : m[5] * 0.6))) continue;
     if (quiet && !base && !h.k && h.h < 15 && small(p)) { let best: { a: Spot; b: Spot; n: Spot; l: number; w: number } | null = null; p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 2) return; const n: Spot = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l], w = f((a[0] + b[0]) / 2 + n[0], (a[1] + b[1]) / 2 + n[1]); if (!best || w > best.w) best = { a, b, n, l, w }; }); if (oldHouse(homes, p, Math.min(8.6, h.h), seed, style, best, (x, y) => f(x, y) > -7 && !houseAt(x, y, h))) continue; }
-    const tall = h.h, tower = tall > 60, flats = !tower && tall < 34 && seed * 7 % 1 < 0.28, kind = tower ? 1 : flats ? 0 : tall > 24 || seed * 13 % 1 < 0.45 ? 1 : 2, tint = TINTS[Math.floor(seed * 97) % TINTS.length], fh = kind === 1 ? 3.9 : 3.3, first = base > 0 ? base : Math.min(4.3, tall - 0.4), info = (l: number): number[] => [Math.floor(seed * 4096) / 4096, kind, fh, l];
+    const tall = h.h, tower = tall > 60, flats = !tower && tall < 34 && seed * 7 % 1 < 0.28, kind = tower ? 1 : flats ? 0 : tall > 24 || seed * 13 % 1 < 0.45 ? 1 : 2, tint = TINTS[Math.floor(seed * 97) % TINTS.length], fh = kind === 1 ? 3.9 : 3.3, first = base > 0 ? base : Math.min(style === 'suburb' ? 3.1 : 4.3, tall - 0.4), info = (l: number): number[] => [Math.floor(seed * 4096) / 4096, kind, fh, l];
     const glassy = h.k === 'glass' || h.k === 'front' || (tower && seed * 29 % 1 < 0.5);
     const luck = seed * 47 % 1, photo = luck > 0.86 ? -1 : tower ? [0, 1, 4, 5][Math.floor(luck * 4.6)] : tall > 20 ? [1, 3, 4, 5, 6, 7, 2, 0][Math.floor(luck * 9.2)] : [6, 7, 2, 7, 6, 1, 3][Math.floor(luck * 8)];
     let front: { a: Spot; b: Spot; l: number; n: Spot; w: number } | null = null;
@@ -233,7 +233,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       if (next && next.h >= first) return; if (base > 0) return;
       const near = f(X + nx * 1.5, Y + ny * 1.5), open = !quiet && l > 4 && ![3, 7, 11].some((o) => houseAt(X + nx * o, Y + ny * o, h)), faces = (near > -8.9 && l > 1.15) || open; // looks onto a street or a square
       if (!faces) { walls.wall(a, b, 0, first, [info(l)[0], 8, fh, l], tint); if (l > 3 && !houseAt(X + nx * 1.6, Y + ny * 1.6, h)) back(a, b, l, [nx, ny], first, tall); return; }
-      if (quiet && lane(X + nx * 2, Y + ny * 2)) { home.at(a[0], a[1]).quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], first], [a[0], a[1], first], [nx, ny, 0], [0, 0, l, first], [style === 'suburb' ? HOME : MACHIYA, seed, l, first]); if (style !== 'suburb') { canopy(home, a, b, [nx, ny], 3.05, 0.95, seed); sources.push({ x: X + nx * 1.7, y: Y + ny * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) }); } if (!front || near > front.w) front = { a, b, l, n: [nx, ny], w: near }; return; }
+      if (quiet && lane(X + nx * 2, Y + ny * 2)) { if (style === 'suburb') houseWall(front1, a, b, [nx, ny], 0, first, seed, [8, 12, 10, 9][Math.floor(seed * 37) % 4], i, l > 5); else home.at(a[0], a[1]).quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], first], [a[0], a[1], first], [nx, ny, 0], [0, 0, l, first], [MACHIYA, seed, l, first]); if (style !== 'suburb') { canopy(home, a, b, [nx, ny], 3.05, 0.95, seed); sources.push({ x: X + nx * 1.7, y: Y + ny * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) }); } if (!front || near > front.w) front = { a, b, l, n: [nx, ny], w: near }; return; }
       const n = Math.max(1, Math.round(l / 6.5)), long = l / n, round = l < 2.6 ? SHOPS[Math.floor(seed * 9973) % SHOPS.length] : null, lit = tower ? 0.8 : 1;
       for (let k = 0; k < n; k++) {
         const A: Spot = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], B: Spot = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n], trade = round ?? SHOPS[Math.floor(rnd.next() * SHOPS.length)], shut = rnd.next() < 0.1 + (1 - lit) * 0.3, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, shut ? -1 : trade.room];

@@ -15,9 +15,10 @@ const lightOn = (at: N, n: N): N => lampLight(at, n).add(carLight(at, n).xyz).ad
 function frontLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
-    const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), at: N = roadPlace().toVar(), n: N = roadNormal(), seed: N = k.x, shift: N = vec2(floor(seed.mul(173)), floor(seed.mul(61)));
+    const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), at: N = roadPlace().toVar(), n: N = roadNormal(), seed: N = k.x, shift: N = vec2(floor(seed.mul(173)), floor(seed.mul(61))).mul(step(k.y, 7.5));
     const pic: N = (texture(fronts, vec2(p.x.add(shift.x).div(k.z), p.y.add(shift.y).div(k.w).negate())) as N).depth(k.y.add(0.5).floor().toInt()).toVar(), glass: N = pic.a;
-    const cell: N = floor(p), id: N = hash(cell.add(seed.mul(311))).toVar(), row: N = hash1(cell.y.add(seed.mul(97))), id2: N = fract(id.mul(57.31)), id3: N = fract(id.mul(913.7)), w: N = max(fwidth(p.x), fwidth(p.y));
+    // behind the curtains of a family house one lamp hangs in the room
+    const family: N = step(7.5, k.y), cell: N = floor(p), id: N = hash(cell.add(seed.mul(311))).toVar(), row: N = hash1(cell.y.add(seed.mul(97))), id2: N = fract(id.mul(57.31)), id3: N = fract(id.mul(913.7)), w: N = max(fwidth(p.x), fwidth(p.y));
     const office: N = step(k.y, 1.5).add(step(2.5, k.y).mul(step(k.y, 5.5))).clamp(0, 1), on: N = step(id, mix(float(0.34), mix(float(0.12), float(0.85), step(0.68, row)), office));
     const eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, into: N = dot(eye, nor).negate().max(0.03), up: N = eye.y.negate();
     // stains and unevenness, so no two houses look the same
@@ -27,9 +28,9 @@ function frontLook(): THREE.MeshBasicNodeMaterial {
     // a lit room: the curtain or blind of the photo glows, bare glass shows a ceiling lamp and a pale wall
     const q: N = fract(p), lum: N = dot(pic.rgb, vec3(0.3, 0.6, 0.1)), warm: N = mix(mix(vec3(1, 0.74, 0.46), vec3(1, 0.86, 0.68), id2), mix(vec3(0.86, 0.95, 1), vec3(1, 0.92, 0.78), step(0.6, id2)), office);
     const strip: N = smoothstep(0.035, 0.015, abs(q.y.sub(0.8).sub(up.mul(0.12)))).mul(office), room: N = mix(vec3(0.3, 0.27, 0.23), vec3(0.52, 0.5, 0.46), smoothstep(0.35, 0.75, q.y)).mul(step(0.35, fract(floor(q.x.mul(7).add(id3.mul(9))).mul(0.618).add(id))).mul(0.4).add(0.6)).add(strip.mul(1.6).mul(smoothstep(0.35, 0.1, w)));
-    const lit: N = mix(room, pic.rgb.mul(1.5).add(0.06), smoothstep(0.16, 0.42, lum)).mul(warm).mul(id3.mul(0.9).add(0.35));
+    const lit: N = mix(room, pic.rgb.mul(1.5).add(0.06), smoothstep(0.16, 0.42, lum)).mul(warm).mul(id3.mul(0.9).add(0.35)).mul(mix(float(1), exp(vec2(q.x.sub(id2.mul(0.5).add(0.25)), q.y.sub(0.72).mul(1.3)).length().pow(2).mul(-4.5)).mul(1.05).add(0.16), family));
     const sky: N = mix(vec3(0.05, 0.042, 0.042), vec3(0.014, 0.017, 0.026), smoothstep(-0.25, 0.35, eye.y)), mirror: N = float(1).sub(into).pow(4).mul(0.85).add(0.07);
-    const dark: N = pic.rgb.mul(0.07).mul(lightOn(at, n).add(0.1)).add(sky.mul(mirror).mul(id2.mul(0.5).add(0.75)).mul(1.5));
+    const dark: N = pic.rgb.mul(mix(float(0.07), float(0.36), family)).mul(lightOn(at, n).add(0.1)).add(sky.mul(mirror).mul(id2.mul(0.5).add(0.75)).mul(1.5));
     return hazed(mix(wall, mix(dark, lit.add(sky.mul(mirror)), on), glass));
   })() as N;
   return m;
