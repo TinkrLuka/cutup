@@ -31,9 +31,13 @@ const CASTS = /^(orange|white|black|hoodblack|rubber|frit|underside)$/;
 /** What differs from the RX-7 when another car is built the same way. */
 export interface Sort { base: string; bytes: number; look: Other; middle: number; /** lamp glass that lights up when braking */ lamp: string; /** nothing of these in the game */ drop: RegExp; /** small things that share a material: every material is one more thing to draw */ same: Record<string, string> }
 
+const early = new Map<string, Promise<Response>>();
+/** Begin to fetch a car now; it is needed a little later. */
+export function fetchSoon(sort: Sort | null = null): void { const url = `${sort?.base ?? `${import.meta.env.BASE_URL}rx7/`}car.glb.packed`, answer = fetch(url); answer.catch(() => {}); early.set(url, answer); }
+
 /** A gzip file, half the size on the way here and exactly the same after. `sofar` hears how many unpacked bytes are in. */
 async function unpacked(url: string, sofar: (bytes: number) => void): Promise<ArrayBuffer> {
-  const answer = await fetch(url);
+  const begun = early.get(url); early.delete(url); const answer = await (begun ?? fetch(url));
   if (!answer.ok || !answer.body) throw new Error(`${url}: ${answer.status}`);
   let n = 0;
   return new Response(answer.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(part, out) { n += part.length; sofar(n); out.enqueue(part); } }))).arrayBuffer();

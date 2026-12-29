@@ -16,7 +16,7 @@ import { buildCar, type CarModel } from './render/carMesh.ts';
 import { lightScene } from './render/look.ts';
 import { Quality } from './render/quality.ts';
 import { Rig } from './render/rig.ts';
-import { loadRx7 } from './render/rx7.ts';
+import { fetchSoon, loadRx7 } from './render/rx7.ts';
 import { RoadMesh } from './render/roadMesh.ts';
 import { Skids } from './render/skids.ts';
 import { TrafficMesh } from './render/trafficMesh.ts';
@@ -67,6 +67,7 @@ async function boot(): Promise<void> {
   const CAR_WORDS: Record<CarId, string> = { rx7: 'RX-7', cop: 'Police RX-7' };
   let driving: CarId = (query.get('car') ?? localStorage.getItem('cutup.car')) === 'cop' ? 'cop' : 'rx7';
   let preset: PresetId = driving === 'cop' ? 'cop' : 'grip';
+  fetchSoon(driving === 'cop' ? COP : null);
 
   // ---- simulation
   const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), seed0 = Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), land = map === 'tokyo' && !query.has('part') ? new Country(seed0, query.get('town') ?? localStorage.getItem('cutup.place') ?? undefined) : null, route = land ?? (map === 'tokyo' ? new Endless(Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), query.get('part') ?? undefined) : map === 'loop' ? new Route() : null);

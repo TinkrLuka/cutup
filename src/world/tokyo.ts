@@ -127,7 +127,7 @@ export class Tokyo {
     road.onPlace = (p) => this.stand(p); road.onPlan = (part) => this.ask(part);
     if (road.coming) this.ask(road.coming);
     if (land) {
-      const t = land.town!; this.towns.set(t.name, buildTown(t.map, t.field)); this.found(t); this.pourTown(1e9); for (const s of this.townSlots) s.root.visible = true; this.toRaise.length = 0; this.townPool.late = 0;
+      const t = land.town!; this.found(t); this.first = new Promise((ok) => { this.arrived = ok; }).then(() => { this.pourTown(1e9); for (const s of this.townSlots) s.root.visible = true; this.toRaise.length = 0; this.townPool.late = 0; }); // the helper works it out while the car loads
       land.onSoon = (name) => this.askTown(name); land.onTown = (q) => this.found(q); land.onGone = () => this.clearTown(); land.onSwap = () => this.places();
       this.places();
     }
@@ -151,8 +151,10 @@ export class Tokyo {
     for (let j = 0; j < f.ny; j++) put.set(made.deep.subarray(j * f.nx, (j + 1) * f.nx), j * TOWN_SIZE);
     for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
     townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps; night.quarter.value.set(...(t.map.quarter ?? [0, 0, 0]));
-    this.toPour = made.meshes.map((raw) => ({ raw, t }));
+    this.toPour = made.meshes.map((raw) => ({ raw, t })); this.arrived?.(0); this.arrived = null;
   }
+  /** the town you start in, once it stands */
+  private first: Promise<unknown> | null = null; private arrived: ((v: unknown) => void) | null = null;
   private toPour: { raw: Raw; t: Town }[] = [];
   /** Give the next meshes of a town their numbers. All at once would hold up the picture. */
   private pourTown(most: number): void {
@@ -216,7 +218,7 @@ export class Tokyo {
 
   /** world position of a place on the road */
   spot(p: number[]): number[] { return this.shape.world(p[0], p[1], p[2]); }
-  ready(): Promise<unknown> { return Promise.all([mapsReady(), loadPhotos()]); }
+  ready(): Promise<unknown> { return Promise.all([mapsReady(), loadPhotos(), this.first]); }
 
   private below(): void {
     // the ground far below
