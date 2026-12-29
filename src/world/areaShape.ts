@@ -20,6 +20,7 @@ import { hillWoods, keeps } from './keep.ts';
 import { banks, inn } from './inns.ts';
 import { susukino } from './susukinoShape.ts';
 import { shopThings } from './pavement.ts';
+import { MODELS } from './storeList.ts';
 import { ADS, BOARDS, ELECTRIC, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPRIGHT, VENDING, type Cell } from './shibuyaSheet.ts';
 
 // The shapes of a town, worked out from its street plan: road, kerbs, paint, lights, houses with shops, signs, railways.
@@ -87,7 +88,7 @@ export function ears(p: Spot[]): [number, number, number][] {
 
 /** One lamp of the town: place, height, colour, how strong. */
 export interface TownLamp { x: number; y: number; h: number; c: number[]; power: number }
-export interface TownMade { meshes: Raw[]; /** metres to the edge of the road, per square metre, as half floats */ deep: Uint16Array; /** light that reaches the ground, red green blue per square, two metres each */ light: Uint16Array; wide: number; high: number; lamps: Float32Array }
+export interface TownMade { meshes: Raw[]; /** metres to the edge of the road, per square metre, as half floats */ deep: Uint16Array; /** light that reaches the ground, red green blue per square, two metres each */ light: Uint16Array; wide: number; high: number; lamps: Float32Array; /** modelled shops: which one, x, y, way its front runs */ stores: Float32Array }
 
 const TINTS = [[0.42, 0.4, 0.37], [0.34, 0.33, 0.32], [0.5, 0.48, 0.44], [0.36, 0.3, 0.25], [0.28, 0.28, 0.3], [0.46, 0.4, 0.33], [0.22, 0.22, 0.24], [0.44, 0.44, 0.45], [0.33, 0.22, 0.17], [0.52, 0.5, 0.47]];
 const inside = (p: Spot[], x: number, y: number): boolean => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) on = !on; return on; };
@@ -158,8 +159,21 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   }
 
   // houses, sorted into squares of the town
-  const cells = new Map<string, AreaHouse[]>(), C = 24; for (const h of map.houses) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of h.p) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } for (let i = Math.floor(a / C); i <= Math.floor(c / C); i++) for (let j = Math.floor(b / C); j <= Math.floor(d / C); j++) { const k = `${i},${j}`, l = cells.get(k); if (l) l.push(h); else cells.set(k, [h]); } }
+  const cells = new Map<string, AreaHouse[]>(), C = 24, sorted = (): void => { cells.clear(); for (const h of map.houses) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of h.p) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } for (let i = Math.floor(a / C); i <= Math.floor(c / C); i++) for (let j = Math.floor(b / C); j <= Math.floor(d / C); j++) { const k = `${i},${j}`, l = cells.get(k); if (l) l.push(h); else cells.set(k, [h]); } } }; sorted();
   const houseAt = (x: number, y: number, not: AreaHouse): AreaHouse | undefined => (cells.get(`${Math.floor(x / C)},${Math.floor(y / C)}`) ?? []).find((h) => h !== not && !h.over && inside(h.p, x, y));
+  /** Modelled shops are whole narrow houses. Each takes a piece of a real house: where the front is long enough, the pavement deep enough and people drive past. The same one never twice within 260 metres. */
+  const stores: number[] = []; if (!quiet) { const more: AreaHouse[] = [], houses = map.houses.map((h): AreaHouse => {
+    if (h.h < 7 || h.h > 45 || h.y || h.over || h.k) return h; const L = h.p.length;
+    for (let i = 0; i < L; i++) { const a = h.p[i], b = h.p[(i + 1) % L], l = Math.hypot(b[0] - a[0], b[1] - a[1]), u: Spot = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n: Spot = [u[1], -u[0]];
+      for (const [k, m] of MODELS.entries()) { const rest = l - m.wide; if (rest < 0) continue;
+        for (const o of rest > 0.01 ? [0, rest] : [0]) { const P = (t: number, d = 0): Spot => [a[0] + u[0] * (o + t) + n[0] * d, a[1] + u[1] * (o + t) + n[1] * d], M = P(m.wide / 2); let ok = !gone(M[0], M[1], -8);
+          for (let q = 0; q < stores.length && ok; q += 4) if (stores[q] === k && Math.hypot(stores[q + 1] - M[0], stores[q + 2] - M[1]) < 260) ok = false;
+          for (let t = 0; t <= m.wide && ok; t += 0.84) { const x = P(t), y = P(t, 0.9); if (f(x[0], x[1]) > -m.deep || houseAt(y[0], y[1], map.houses[0])) ok = false; }
+          if (!ok || ![4, 5.5, 7].some((d) => { const q = P(m.wide / 2, d); return f(q[0], q[1]) > 0.8; })) continue; // a yard nobody drives past
+          const s = (q: Spot): number => (q[0] - a[0]) * u[0] + (q[1] - a[1]) * u[1] - o, own = cut(cut(h.p, s), (q) => m.wide - s(q)), left = o > 0 ? cut(h.p, (q) => -s(q)) : cut(h.p, (q) => s(q) - m.wide), size = Math.abs(own.reduce((c, q, j) => { const r = own[(j + 1) % own.length]; return c + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
+          if (size < m.wide * 5.4) continue; const at = P(0, 0.06); stores.push(k, at[0], at[1], Math.atan2(u[1], u[0])); const shop: AreaHouse = { p: own, h: m.high - 0.6, shop: { k, at: P(0), u } };
+          if (rest < 2.6 || left.length < 3) return shop; /* a gap beside it, as between most houses there */ more.push(shop); return { ...h, p: left }; } } }
+    return h; }); if (stores.length) { map = { ...map, houses: [...houses, ...more] }; sorted(); } }
 
   // Wide bare ground in a city is a park: lawn with winding paths. `parks` marks it, two metres to a square
   const parks = new Uint8Array(NW * NH), curl = (x: number, y: number): number => Math.sin(x * 0.034 + 1.1) + Math.cos(y * 0.041 + x * 0.013) * 0.9 + 0.35 * Math.sin(y * 0.09), inPark = (x: number, y: number): boolean => parks[Math.round((y - field.y0) / 2) * NW + Math.round((x - field.x0) / 2)] > 1;
@@ -332,6 +346,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const clock = map.marks?.find((m) => m[0] === 'clock');
   for (const [no, h] of map.houses.entries()) {
     const mx = h.p.reduce((a, p) => a + p[0], 0) / h.p.length, my = h.p.reduce((a, p) => a + p[1], 0) / h.p.length; if (gone(mx, my, -8)) continue;
+    if (h.shop) { const m = MODELS[h.shop.k], { at, u } = h.shop, n: Spot = [u[1], -u[0]]; for (const t of [0.25, 0.75]) sources.push({ x: at[0] + u[0] * m.wide * t + n[0] * 1.7, y: at[1] + u[1] * m.wide * t + n[1] * 1.7, h: 2.4, c: m.light.c, power: m.light.power / 2 });
+      h.p.forEach((a, i) => { const b = h.p[(i + 1) % h.p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.1 || [a, b].every((q) => Math.abs((q[0] - at[0]) * n[0] + (q[1] - at[1]) * n[1]) < 0.05)) return; // the front itself comes ready made
+        const next = houseAt((a[0] + b[0]) / 2 + (b[1] - a[1]) / l * 0.9, (a[1] + b[1]) / 2 - (b[0] - a[0]) / l * 0.9, h), from = next ? next.h : 0; if (from < h.h) walls.wall(a, b, from, h.h, [0.37, 8, 3.1, l], m.tint); });
+      walls.flat(h.p, h.h, [0.37, 9, 3, 1], [0.3, 0.31, 0.3]); continue; }
     let p = h.p, base = h.y ?? 0; const deep = (q: Spot[]): number => { let m = -99; q.forEach((a, i) => { const b = q[(i + 1) % q.length], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3); for (let k = 0; k < n; k++) m = Math.max(m, f(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)); }); return m; };
     // real walls stand behind the kerb. Where the street was made a little wider, the house steps back
     if (deep(p) > -1.3) { if (h.over || f(mx, my) > 1) { if (!h.over && h.h < 13) continue; base = Math.max(base, 6.4); } /* a small house in the middle of the road is a slip of the map */ else { p = p.map((q): Spot => { let [x, y] = q; for (let k = 0; k < 24 && f(x, y) > -1.4; k++) { const gx = f(x + 1, y) - f(x - 1, y), gy = f(x, y + 1) - f(x, y - 1), l = Math.hypot(gx, gy); if (l < 0.05) break; x -= gx / l * 0.35; y -= gy / l * 0.35; } return [x, y]; }); if (deep(p) > 0.4) continue; } }
@@ -354,16 +372,17 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       const near = f(X + nx * 1.5, Y + ny * 1.5), open = !quiet && l > 4 && ![3, 7, 11].some((o) => houseAt(X + nx * o, Y + ny * o, h)), faces = (near > -8.9 && l > 1.15) || open; // looks onto a street or a square
       if (!faces) { walls.wall(a, b, 0, first, [info(l)[0], 8, fh, l], tint); if (l > 3 && !houseAt(X + nx * 1.6, Y + ny * 1.6, h)) back(a, b, l, [nx, ny], first, tall); return; }
       if (style === 'post' || (quiet && lane(X + nx * 2, Y + ny * 2))) { if (style === 'suburb') houseWall(front1, a, b, [nx, ny], 0, first, seed, [8, 12, 10, 9][Math.floor(seed * 37) % 4], i, l > 5); else home.at(a[0], a[1]).quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], first], [a[0], a[1], first], [nx, ny, 0], [0, 0, l, first], [MACHIYA, seed, l, first]); if (style !== 'suburb') { canopy(home, a, b, [nx, ny], 3.05, 0.95, seed); sources.push({ x: X + nx * 1.7, y: Y + ny * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) }); } if (!front || near > front.w) front = { a, b, l, n: [nx, ny], w: near }; return; }
-      const n = Math.max(1, Math.round(l / 6.5)), long = l / n, round = l < 2.6 ? SHOPS[Math.floor(seed * 9973) % SHOPS.length] : null, lit = tower ? 0.8 : 1;
+      const u: Spot = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], cuts: [number, number][] = [[0, l]];
+      for (const [c0, c1] of cuts) { const l0 = c1 - c0, n = Math.max(1, Math.round(l0 / 6.5)), long = l0 / n, round = l < 2.6 ? SHOPS[Math.floor(seed * 9973) % SHOPS.length] : null, lit = tower ? 0.8 : 1;
       for (let k = 0; k < n; k++) {
-        const A: Spot = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], B: Spot = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n], trade = round ?? other(Math.floor(rnd.next() * SHOPS.length), (A[0] + B[0]) / 2, (A[1] + B[1]) / 2), shut = rnd.next() < 0.1 + (1 - lit) * 0.3, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, shut ? -1 : trade.room];
+        const A: Spot = [a[0] + u[0] * (c0 + long * k), a[1] + u[1] * (c0 + long * k)], B: Spot = [a[0] + u[0] * (c0 + long * (k + 1)), a[1] + u[1] * (c0 + long * (k + 1))], trade = round ?? other(Math.floor(rnd.next() * SHOPS.length), (A[0] + B[0]) / 2, (A[1] + B[1]) / 2), shut = rnd.next() < 0.1 + (1 - lit) * 0.3, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, shut ? -1 : trade.room];
         shop.at(A[0], A[1]).quad([A[0], A[1], 0], [B[0], B[1], 0], [B[0], B[1], high], [A[0], A[1], high], [nx, ny, 0], [0, 0, long, high], own);
         const c = [3, 4, 5, 7, 14].includes(trade.room) ? [1, 0.8, 0.56] : [0.97, 0.97, 0.95]; if (!shut) sources.push({ x: (A[0] + B[0]) / 2 + nx * 1.6, y: (A[1] + B[1]) / 2 + ny * 1.6, h: 2.2, c, power: 0.2 * lit * Math.min(1.4, long / 5) });
         // name of the shop above its window
         const name = trade.name, w = Math.min(long - 0.3, 0.62 * name.wide), M: Spot = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; walls.wall(A, B, high, first, [info(l)[0], 8, fh, long], shut ? [0.08, 0.08, 0.085] : tint);
         if (!shut && w > 2) board(sign, M, [nx, ny], w, high + 0.06, 0.6, name, 0.09, 0.85);
         if (!shut && near > -9.5) shopThings({ ...homes, metal: trifle, rnd: things }, trifle, put, A, B, [nx, ny], long, high, trade.room, -f(M[0], M[1]));
-      }
+      } }
       if (!front || near + Math.min(l, 14) * 0.2 > front.w) front = { a, b, l, n: [nx, ny], w: near + Math.min(l, 14) * 0.2 };
     });
     walls.flat(p, tall, [seed, 9, 3, 1], tint); if (base > 0) walls.flat(p, base, [seed, 8, 3, 1], tint, true);
@@ -508,7 +527,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const crowds: Raw[] = []; { const bins = new Map<string, number[]>(); trees.forEach((q, i) => { const T = sorts[i] === 'shrub' ? 180 : 100, k = `${sorts[i] ?? 'leaf'},${Math.floor(q[0] / T)},${Math.floor(q[2] / T)}`; bins.set(k, [...(bins.get(k) ?? []), i]); });
     for (const [kind, ids] of bins) { const g = (a: number[][], n: number): { a: Float32Array<ArrayBuffer>; n: number } => ({ a: new Float32Array(a.flat()), n }), l = ids.map((i) => trees[i]), X = l.map((q) => q[0]), Z = l.map((q) => q[2]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z); for (const stuff of kind.startsWith('leaf') ? ['leaf', 'farleaf'] : [kind.split(',')[0]]) crowds.push({ stuff, order: -1, index: new Uint32Array(0), many: l.length, attrs: { spot: g(l.map((q) => q.slice(0, 4)), 4), turn: g(l.map((q) => q.slice(4, 6)), 2), light: g(ids.map((i) => treeLight[i]), 4) }, ball: [(x0 + x1) / 2, 9, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 20] }); } }
   const haloRaw = raw('halo', 3, [0, 1, 2, 0, 2, 3], { position: [[-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3], uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2], spot: [halo.flatMap((h) => [h[0], h[2], -h[1]]), 3], glow: [halo.flatMap((h) => h.slice(3, 6)), 3], wide: [halo.map((h) => h[6]), 1] }); haloRaw.many = halo.length;
-  return { meshes: [...[floor, paint, metal, trifle, stone, snow, ads, glow, shop, sign, signs, screen, signal, concrete, glass, home, front1, water, seaPile, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
+  return { meshes: [...[floor, paint, metal, trifle, stone, snow, ads, glow, shop, sign, signs, screen, signal, concrete, glass, home, front1, water, seaPile, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])), stores: new Float32Array(stores) };
 }
 const gapTo = (a: Lane, b: Lane): number => { const p = onLane(a, a.long / 2, { x: 0, y: 0, psi: 0 }); let d = 9; for (let i = 0; i < b.x.length; i++) d = Math.min(d, Math.hypot(b.x[i] - p.x, b.y[i] - p.y)); const q = onLane(b, b.long / 2, { x: 0, y: 0, psi: 0 }); return Math.min(4.4, Math.max(2.6, Math.min(d, Math.abs((q.x - p.x) * Math.cos(p.psi) - (q.y - p.y) * Math.sin(p.psi))))); };
 const buf = new Float32Array(1), bits = new Uint32Array(buf.buffer);

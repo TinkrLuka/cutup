@@ -9,7 +9,7 @@ import { fronts, indoors, rooms, street, surface, SURFACE } from './photos.ts';
 export type HomeStuff = 'area-wall' | 'area-home' | 'area-shop';
 export const homeMaterials = (): Record<HomeStuff, THREE.Material> => ({ 'area-wall': frontLook(), 'area-home': homeLook(), 'area-shop': shopLook() });
 /** light on a wall or roof of a town: street lamps, cars, the glow of the streets from below, the night sky from above */
-const lightOn = (at: N, n: N): N => lampLight(at, n).add(carLight(at, n).xyz).add(vec3(1, 0.76, 0.54).mul(exp(at.z.max(0).mul(-0.07)).mul(0.1))).add(vec3(0.02, 0.023, 0.034).mul(n.z.max(0).mul(0.8).add(0.55)));
+export const lightOn = (at: N, n: N): N => lampLight(at, n).add(carLight(at, n).xyz).add(vec3(1, 0.76, 0.54).mul(exp(at.z.max(0).mul(-0.07)).mul(0.1))).add(vec3(0.02, 0.023, 0.034).mul(n.z.max(0).mul(0.8).add(0.55)));
 
 type V3 = [number, number, number];
 /** Every family house gets a paint of its own: whatever has the colour of the bare wall in the picture (doors, frames and glass do not) is painted over. */
