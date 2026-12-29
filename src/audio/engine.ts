@@ -57,6 +57,8 @@ export class Engine {
 
   constructor(sr: number, rnd: Random) { this.sr = sr; this.rnd = rnd; this.short = new Float32Array(256); this.exhaust = new Pipe(Math.ceil(sr * 0.03)); this.can = new Pipe(Math.ceil(sr * 0.008)); }
 
+  /** 0 = healthy, 1 = barely running: bursts go missing and the rest are uneven */
+  sick = 0; private miss = 0;
   /** pressure of the bursts right now */
   pulse = 0;
 
@@ -78,8 +80,12 @@ export class Engine {
       const face = FACES[b];
       // at idle and off the gas burnt gas stays in the chamber and many bursts are weak or missing: the "brap"
       const weak = rnd.unit() < (0.34 * (1 - calm) + 0.05 * (1 - load)) * voice.rough ? 0.35 + 0.3 * rnd.unit() : 1;
-      const cut = limiter > 0.5 && rnd.unit() < 0.97 ? 0.08 : 1;
-      this.strength = (0.38 + 0.42 * load + 0.2 * boost * load + 0.1 * revs) * (1 + face * voice.rough) * (1 + (0.06 + 0.16 * (1 - calm)) * rnd.bell() * voice.rough) * weak * cut;
+      // a hurt engine drops whole beats in clumps, then catches again
+      if (this.sick > 0.01) { if (this.miss > 0) this.miss--; else if (rnd.unit() < 0.16 * this.sick) this.miss = 1 + Math.floor(3 * rnd.unit()); }
+      const lame = this.sick > 0.01 ? (this.miss > 0 ? 0.12 : 1 - 0.3 * this.sick * rnd.unit()) : 1;
+      if (this.miss === 1 && rnd.unit() < 0.35) { this.popLeft = 1; this.popAmp = 0.35 + 0.4 * rnd.unit(); }
+      const cut = limiter > 0.5 && rnd.unit() < 0.985 ? 0.05 : 1;
+      this.strength = (0.38 + 0.42 * load + 0.2 * boost * load + 0.1 * revs) * (1 + face * voice.rough) * (1 + (0.06 + 0.16 * (1 - calm)) * rnd.bell() * voice.rough) * weak * cut * lame;
       this.fall[rotor] += this.strength * Math.exp(-late / 0.0024); this.rise[rotor] += this.strength;
       this.rush[rotor] = this.strength;
       this.nextAt += 0.5 + (0.006 + 0.018 * (1 - calm)) * rnd.bell() * voice.rough;
@@ -88,7 +94,7 @@ export class Engine {
       // unburnt fuel lights up in the hot pipe
       if (cut < 1 && rnd.unit() < 0.05) { this.popLeft = 1; this.popAmp = 0.3 + 0.35 * rnd.unit(); }
       if (this.unburnt > 0.02) {
-        if (rnd.unit() < 0.3 * this.unburnt * voice.pops) { this.popLeft = 1; this.popAmp = this.unburnt * (0.35 + 0.65 * rnd.unit()); }
+        if (rnd.unit() < 0.3 * this.unburnt * voice.pops) { this.popLeft = 1; this.popAmp = this.unburnt * (0.4 + 0.6 * rnd.unit()) * (0.75 + 0.95 * revs * revs); }
         this.unburnt *= 0.93 - 0.02 * (1 - revs);
       }
     }
