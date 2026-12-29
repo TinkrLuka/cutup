@@ -101,3 +101,24 @@ test('RX-7 glass: windshield cracks and stays, side and rear burst into cubes, t
   assert.ok(glass.panes.every((p) => p.report.cracks === 0 && p.report.gone === 0));
   assert.deepEqual(d.panes.map((p) => p.skins.map((s) => s.mesh.material)), clean, 'clean glass is back');
 });
+
+test('RX-7: something real sits behind every bumper, hidden until it comes off, and bumpers give way in steps', async (t) => {
+  const car = await build(), d = car.damage;
+  const part = (n: string) => d.parts.find((p) => p.object.name === n)!;
+  const front = part('bumper_front').box, rear = part('bumper_rear').box;
+  const frame = car.root.getObjectByName('frame')!; car.root.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(frame, true);
+  t.diagnostic(`frame from ${b.min.z.toFixed(2)} to ${b.max.z.toFixed(2)} m, bumpers end at ${front.min.z.toFixed(2)} and ${rear.max.z.toFixed(2)}`);
+  assert.ok(b.min.z > front.min.z + 0.1 && b.max.z < rear.max.z - 0.1 && b.max.x < front.max.x, 'inside the skin');
+  assert.ok(b.min.z < front.min.z + 0.35 && b.max.z > rear.max.z - 0.45, 'right behind the bumpers');
+  // nothing of the body is left standing in the air ahead of it
+  let ahead = 0;
+  for (const s of d.skins) { let p: THREE.Object3D | null = s.mesh, loose = false; for (; p; p = p.parent) if (/bumper|light|hood|fender/.test(p.name)) loose = true; if (!loose && s.index) for (const v of s.index) ahead = Math.min(ahead, s.rest[v * 3 + 2] - b.min.z); }
+  assert.ok(ahead > -0.12, `${ahead}`);
+  const hit = (x: number, v: number): void => { d.hit(x, 0.5, -2.3, 0, 0, 1, v, 1); while (d.busy) d.update(50); };
+  hit(-0.7, 3); assert.equal(part('bumper_front').state, 0, 'a knock only dents');
+  hit(-0.7, 9); assert.equal(part('bumper_front').state, 1, 'then it hangs'); assert.equal(part('bumper_front').side, -1); assert.ok(!part('bumper_front').droops);
+  hit(-0.7, 9); assert.equal(part('bumper_front').state, 2, 'then it is off');
+  d.repair(); hit(0, 9); assert.ok(part('bumper_front').state === 1 && part('bumper_front').droops, 'hit in the middle it hangs from its top edge');
+  d.repair(); assert.equal(d.deepest, 0);
+});

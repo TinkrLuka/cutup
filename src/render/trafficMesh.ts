@@ -55,11 +55,13 @@ interface Breakable { root: THREE.Group; damage: DamageModel; paint: THREE.MeshS
 
 /** A breakable copy of one of the everyday cars of the night map. */
 function streetCopy(kind: number, skins: Skin[], sheet: Sheet, cube: THREE.CubeTexture): Breakable {
-  const k = KINDS[kind], root = new THREE.Group(), size = new THREE.Vector3(k.wide, k.high, k.long), ride = singleRide(), m = bodywork(sheet, cube, ride, true), wheels: THREE.Object3D[] = [];
+  const k = KINDS[kind], root = new THREE.Group(), size = new THREE.Vector3(k.wide, k.high, k.long), ride = Object.assign(singleRide(), { wide: k.wide, amber: kind > 2 }), m = bodywork(sheet, cube, ride, true), wheels: THREE.Object3D[] = [];
   for (const p of skins) { const mesh = new THREE.Mesh(p.geometry.clone().scale(size.x, size.y, size.z), m); mesh.name = p.name; if (p.role === 'wheel') { const c = new THREE.Vector3(); mesh.geometry.computeBoundingBox(); mesh.geometry.boundingBox!.getCenter(c); mesh.geometry.translate(-c.x, -c.y, -c.z); mesh.position.copy(c); wheels.push(mesh); } root.add(mesh); }
-  const inside = new THREE.Mesh(core(k), coreLook()); inside.name = 'inside'; root.add(inside);
+  const inside = new THREE.Mesh(core(k), coreLook()); inside.name = 'inside'; inside.userData.lining = true; root.add(inside);
   root.visible = false;
-  const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2, shrug: 4, hold: 1.7 });
+  const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2, shrug: 4, hold: 1.7, dings: true, panes: [bodywork(sheet, cube, ride, true, 'cracked'), bodywork(sheet, cube, ride, true, 'open')] });
+  // how far each spot is pushed in: folded paint cracks off, lamps go out
+  root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === m) o.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(o.geometry.getAttribute('position').count), 1)); });
   return { root, damage, paint: [], shades: [], truck, owner: -1, born: 0, size, kind, ride };
 }
 
@@ -113,6 +115,9 @@ export class TrafficMesh {
   private kindOf(tr: Traffic, i: number): number { return tr.kind[i] === TRUCK ? 4 : tr.halfLen[i] > 2.8 ? 3 : tr.height[i] < 1.47 ? 0 : tr.height[i] < 1.58 ? 1 : 2; }
   private colour(tr: Traffic, i: number, k: number): number[] { const p = KINDS[k].paints, v = Math.sin(i * 12.9 + tr.born[i] * 78.2) * 43758.5; return p[Math.floor((v - Math.floor(v)) * p.length)]; }
 
+  /** its paint, linear */
+  paintOf(i: number, tr: Traffic): readonly number[] { if (this.fleet.length) return this.colour(tr, i, this.kindOf(tr, i)); const v = tr.shade[i]; return [v, v, v]; }
+
   /** The camera never goes through a car: it rises over whatever is where it wants to be. */
   clear(cam: THREE.Camera, dt: number): void {
     const tr = this.shape; let want = 0, must = 0;
@@ -150,11 +155,11 @@ export class TrafficMesh {
     if (cube) {
       const sheet = drawSheet();
       KINDS.forEach((k, row) => {
-        const skins = skinOf(k, row), ride = instancedRide(MAX_TRAFFIC), mesh = new THREE.InstancedMesh(whole(skins), bodywork(sheet, cube, ride), MAX_TRAFFIC);
+        const skins = skinOf(k, row), ride = Object.assign(instancedRide(MAX_TRAFFIC), { amber: row > 2 }), mesh = new THREE.InstancedMesh(whole(skins), bodywork(sheet, cube, ride), MAX_TRAFFIC);
         mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = -6; this.fleet.push({ mesh, ride }); this.group.add(mesh);
         for (let n = 0; n < [5, 4, 4, 3, 2][row]; n++) { const c = streetCopy(row, skins, sheet, cube); this.copies.push(c); this.group.add(c.root); }
       });
-      this.cars.visible = this.trucks.visible = this.tails.visible = false;
+      this.cars.visible = this.trucks.visible = this.tails.visible = this.blinks.visible = false; // these cars signal with their own lamps
     } else for (let i = 0; i < BUDGET.copies; i++) { const big = i >= BUDGET.copies - BUDGET.trucks, c = breakable(big ? truck : car, big); this.copies.push(c); this.group.add(c.root); }
   }
 
@@ -284,12 +289,13 @@ export class TrafficMesh {
       } else { this.put(truck ? ka : ca, i, m, w, h, l); this.hide(truck ? ca : ka, i); }
       if (this.fleet.length) {
         const kind = this.kindOf(tr, i), f = this.fleet[kind], way = road.at(tr.s[i], p).psi + tr.yaw[i], up = this.rise ? road.height(tr.s[i]) + road.bank(tr.s[i]) * tr.d[i] : 0;
-        const on = tr.wreck[i] === 3 ? -0.15 : tr.braking[i], wx = m[9] + ox, wz = m[11] + oz;
-        if (copy) { copy.ride!.values[0].set(tr.s[i], tr.d[i], way, on); copy.ride!.values[1].set(wx, up, wz); }
+        // a crashed car shows its hazard lamps by its own, bent, lamps
+        const warn = tr.wreck[i] > 0 || (body && tr.hurt[i] > 0.1), on = tr.wreck[i] === 3 ? -0.15 : warn ? 0 : tr.braking[i], turn = lit && tr.wreck[i] !== 3 ? (warn ? 2 : tr.lamp(i)) : 0, wx = m[9] + ox, wz = m[11] + oz;
+        if (copy) { copy.ride!.values[0].set(tr.s[i], tr.d[i], way, on); copy.ride!.values[1].set(wx, up, wz, turn); }
         else {
           const n = f.mesh.count++, [a, b2, c2] = f.ride.data, t = this.colour(tr, i, kind);
           this.put(f.mesh.instanceMatrix.array as Float32Array, n, m, w, h, l);
-          a.setXYZW(n, tr.s[i], tr.d[i], way, on); b2.setXYZ(n, wx, up, wz); c2.setXYZ(n, t[0], t[1], t[2]);
+          a.setXYZW(n, tr.s[i], tr.d[i], way, on); b2.setXYZW(n, wx, up, wz, turn); c2.setXYZ(n, t[0], t[1], t[2]);
         }
       }
       const dead = tr.wreck[i] === 3;

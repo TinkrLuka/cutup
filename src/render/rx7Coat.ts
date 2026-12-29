@@ -117,8 +117,8 @@ const seen = (env: THREE.Texture): N => Fn(() => {
 })();
 
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
-export function coat(env: THREE.Texture, under: N, strength: N, alpha: N, warm = false): N {
+export function coat(env: THREE.Texture, under: N, strength: N, alpha: N, warm = false, worn: N = float(0)): N {
   const s: N = live.cube ? seenAtNight() : seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
-  const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow);
+  const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow).mul(float(1).sub(worn.mul(0.8)));
   return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? paint.mirror : vec3(1)).mul(f)), alpha);
 }

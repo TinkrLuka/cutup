@@ -10,8 +10,9 @@ import { type Road, type RoadPoint, type RoadPos } from './road.ts';
  * Slot 0 is the player. Slot i + 1 is traffic car i.
  */
 const DT = 1 / 120;
-const SEGMENT = 10;
-const WALLS = 30; // segments per side
+/** Walls around you: piece length, how many per side, metres of them behind you. Short pieces follow tight street corners. */
+const HIGHWAY = { long: 10, many: 30, behind: 100 }, STREETS = { long: 2.5, many: 64, behind: 60 };
+const WALLS = 64;
 const REBASE = 400;
 /**
  * Rigid boxes turn and roll far too easily when a corner touches first. Real noses crumple until
@@ -30,13 +31,18 @@ export interface Impact {
   strength: number;
   /** how wide the contact was, m */
   spread: number;
+  /** what it hit: a slot, or WALL_HIT or ROAD_HIT, and how fast that slid over this car, in the car's own axes, m/s */
+  by: number; sx: number; sy: number; sz: number;
 }
+export const WALL_HIT = -1, ROAD_HIT = -2;
+/** Something slides along a car without a real blow. Same axes as Impact. */
+export interface Rub { slot: number; by: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; sx: number; sy: number; sz: number }
 /** Metal sliding on road, wall or another car, in world metres. */
 export interface Scrape { x: number; y: number; z: number; vx: number; vy: number; vz: number; power: number }
 
 export interface Shape { halfWid: number; halfLen: number; height: number; mass: number; truck: boolean }
 
-const GROUND = 1, WALL = 2, TALL = 4, CAR = 8, PLAYER = 16;
+const GROUND = 1, WALL = 2, CAR = 8, PLAYER = 16;
 const groups = (member: number, filter: number): number => ((member << 16) | filter) >>> 0;
 
 type V = { x: number; y: number; z: number };
@@ -64,6 +70,8 @@ export class CrashWorld {
   impactCount = 0;
   readonly scrapes: Scrape[] = [];
   scrapeCount = 0;
+  readonly rubs: Rub[] = [];
+  rubCount = 0;
   count = 0;
   /** 0 = raw physics, 1 = cars are helped to stay straight and on their wheels, yours most */
   forgive = 0;
@@ -78,6 +86,8 @@ export class CrashWorld {
   private bx: Float64Array; private by: Float64Array; private bz: Float64Array; // speed just before a step
   private bw: Float64Array; // and spin
   private walls: RAPIER.Collider[] = [];
+  private along: Float64Array; private spot: RoadPos = { s: 0, d: 0 };
+  private kind: typeof HIGHWAY | null = null;
   private wallAt = new Int32Array(WALLS).fill(-1e9);
   private ground: RAPIER.Collider;
   private ox = 0; private oz = 0;
@@ -90,6 +100,7 @@ export class CrashWorld {
   private nx = 0; private ny = 0; private nz = 0;
   private reading = 0;
   private lean = 0;
+  private met = WALL_HIT; private metPush = 0;
   private onWall = false;
   private onGround = false; // touching nothing but the road
   /** the player's car may still be put back on its wheels */
@@ -116,8 +127,9 @@ export class CrashWorld {
     this.x = f(); this.y = f(); this.z = f(); this.px = f(); this.py = f(); this.pz = f();
     this.q = f(4); this.pq = f(4);
     this.vx = f(); this.vy = f(); this.vz = f(); this.yawRate = f(); this.tumble = f();
-    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f(); this.bw = f(); this.loose = f(); this.rolled = f(); this.stuck = f(); this.slide = f(4);
-    for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0 });
+    this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f(); this.bw = f(); this.loose = f(); this.rolled = f(); this.stuck = f(); this.along = f(); this.slide = f(4);
+    for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0, by: WALL_HIT, sx: 0, sy: 0, sz: 0 });
+    for (let i = 0; i < 16; i++) this.rubs.push({ slot: 0, by: WALL_HIT, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, sx: 0, sy: 0, sz: 0 });
     for (let i = 0; i < 24; i++) this.scrapes.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, power: 0 });
 
     const w = (this.world = new RAPIER.World({ x: 0, y: -K.gravity, z: 0 }));
@@ -125,15 +137,12 @@ export class CrashWorld {
     this.ground = w.createCollider(RAPIER.ColliderDesc.cuboid(900, 1, 900).setTranslation(0, -1, 0).setFriction(0.62).setRestitution(0.12)
       .setCollisionGroups(groups(GROUND, CAR | PLAYER)));
     for (let i = 0; i < WALLS * 2; i++) {
-      // solid barrier, plus an unseen taller one that only holds the player's car
-      const d = RAPIER.ColliderDesc.cuboid(0.4, 0.5, SEGMENT / 2 + 0.3).setTranslation(0, -50, 0).setFriction(0.3).setRestitution(0.04).setCollisionGroups(groups(WALL, CAR | PLAYER));
-      this.walls.push(w.createCollider(d));
-      const t = RAPIER.ColliderDesc.cuboid(0.4, 4, SEGMENT / 2 + 0.3).setTranslation(0, -50, 0).setFriction(0.1).setRestitution(0.1).setCollisionGroups(groups(TALL, PLAYER));
-      this.walls.push(w.createCollider(t));
+      // taller than it looks: nobody ends up on or behind a wall
+      this.walls.push(w.createCollider(RAPIER.ColliderDesc.cuboid(0.4, 4, 5).setTranslation(0, -50, 0).setFriction(0.3).setRestitution(0.04).setCollisionGroups(groups(WALL, CAR | PLAYER))));
     }
     for (let i = 0; i < slots; i++) {
       const body = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(i * 8, -100, 0).setCcdEnabled(true).setLinearDamping(0.02).setAngularDamping(0.12).setEnabled(false));
-      const g = groups(i ? CAR : PLAYER, GROUND | WALL | CAR | PLAYER | (i ? 0 : TALL));
+      const g = groups(i ? CAR : PLAYER, GROUND | WALL | CAR | PLAYER);
       const make = (): RAPIER.Collider => w.createCollider(RAPIER.ColliderDesc.roundCuboid(0.8, 0.2, 2, 0.07).setDensity(0).setFriction(0.3).setRestitution(0.04).setCollisionGroups(g), body);
       this.bodies.push(body);
       this.low.push(make());
@@ -144,9 +153,10 @@ export class CrashWorld {
     }
   }
 
-  /** Hand a car over. Position is on the road plane, velocity in world m/s. */
-  activate(slot: number, shape: Shape, x: number, z: number, yaw: number, vx: number, vz: number, yawRate: number): void {
+  /** Hand a car over. Position is on the road plane, velocity in world m/s, `s` is its metre of the road. */
+  activate(slot: number, shape: Shape, x: number, z: number, yaw: number, vx: number, vz: number, yawRate: number, s = NaN): void {
     if (this.active[slot]) return;
+    this.along[slot] = s;
     if (this.count === 0) { this.ox = x; this.oz = z; this.wallAt.fill(-1e9); this.placeGround(); }
     Object.assign(this.shapes[slot], shape);
     const { halfWid: w, halfLen: l, height: h, truck } = shape;
@@ -208,7 +218,7 @@ export class CrashWorld {
   }
 
   /** Report a dent that came from normal driving physics (world point and push direction). */
-  dent(slot: number, x: number, z: number, yaw: number, wx: number, wy: number, wz: number, dirX: number, dirZ: number, strength: number, spread: number): void {
+  dent(slot: number, x: number, z: number, yaw: number, wx: number, wy: number, wz: number, dirX: number, dirZ: number, strength: number, spread: number, by = WALL_HIT, slipX = 0, slipZ = 0): void {
     if (this.impactCount >= this.impacts.length) return;
     const s = Math.sin(yaw), c = Math.cos(yaw);
     const h = this.impacts[this.impactCount++];
@@ -217,10 +227,21 @@ export class CrashWorld {
     h.x = rx * c + rz * s; h.y = wy; h.z = -(rx * s - rz * c);
     h.dx = dirX * c + dirZ * s; h.dy = 0; h.dz = -(dirX * s - dirZ * c);
     h.strength = strength; h.spread = spread;
+    h.by = by; h.sx = slipX * c + slipZ * s; h.sy = 0; h.sz = -(slipX * s - slipZ * c);
+  }
+
+  /** Report that something slides along a car in normal driving. World point, direction it presses, and its speed over the car. */
+  rub(slot: number, by: number, x: number, z: number, yaw: number, wx: number, wy: number, wz: number, dirX: number, dirZ: number, slipX: number, slipZ: number): void {
+    if (this.rubCount >= this.rubs.length) return;
+    const s = Math.sin(yaw), c = Math.cos(yaw), h = this.rubs[this.rubCount++], rx = wx - x, rz = wz - z;
+    h.slot = slot; h.by = by;
+    h.x = rx * c + rz * s; h.y = wy; h.z = -(rx * s - rz * c);
+    h.dx = dirX * c + dirZ * s; h.dy = 0; h.dz = -(dirX * s - dirZ * c);
+    h.sx = slipX * c + slipZ * s; h.sy = 0; h.sz = -(slipX * s - slipZ * c);
   }
 
   /** Call at the start of each game step, before anything can report a hit. */
-  begin(): void { this.impactCount = 0; this.scrapeCount = 0; }
+  begin(): void { this.impactCount = 0; this.scrapeCount = 0; this.rubCount = 0; }
 
   step(road: Road, focus: number): void {
     if (this.count === 0) return;
@@ -242,6 +263,7 @@ export class CrashWorld {
       this.read(i);
       if (!Number.isFinite(this.x[i] + this.y[i] + this.z[i])) throw new Error('crash physics lost a body');
       if (!this.bodies[i].isSleeping()) { this.contacts(i); this.after(i); } else if (i === 0) this.after(i);
+      if (!this.bodies[i].isSleeping()) this.keepIn(i, road, focus);
     }
   }
 
@@ -275,7 +297,7 @@ export class CrashWorld {
     w.gravity.y = -K.gravity;
     w.integrationParameters.contact_natural_frequency = K.stiff;
     this.ground.setFriction(K.roofGrip); this.ground.setRestitution(K.groundBounce);
-    for (let i = 0; i < this.walls.length; i += 2) { this.walls[i].setFriction(K.wallGrip); this.walls[i].setRestitution(K.wallBounce); }
+    for (let i = 0; i < this.walls.length; i++) { this.walls[i].setFriction(K.wallGrip); this.walls[i].setRestitution(K.wallBounce); }
     for (let i = 0; i < this.slots; i++) {
       for (const c of [this.low[i], this.top[i]]) { c.setFriction(K.carGrip); c.setRestitution(K.carBounce); }
       this.bodies[i].setLinearDamping(K.crashDrag); this.bodies[i].setAngularDamping(K.spinDrag);
@@ -383,7 +405,7 @@ export class CrashWorld {
    */
   private flip(i: number, strength: number): void {
     if (this.onGround) return;
-    const from = i ? K.flipAtNpc : K.flipAt;
+    const big = this.shapes[i].truck || this.shapes[i].height > 2.3, from = (i ? K.flipAtNpc : K.flipAt) * (big ? 1.5 : 1); // nobody tosses a truck
     if (strength < from || this.upright[i] < 0.5 || this.loose[i] > K.flipLoose - 0.4) return;
     this.loose[i] = K.flipLoose;
     const s = this.shapes[i], body = this.bodies[i];
@@ -393,7 +415,7 @@ export class CrashWorld {
     const pr = ((this.vx[i] - this.bx[i]) * -fz + (this.vz[i] - this.bz[i]) * fx) / strength;
     const off = Math.abs(pr) > 0.35 ? pr : -side;
     const how = Math.max(0, (Math.abs(off) - K.flipSide) / (1 - Math.min(0.95, K.flipSide)));
-    const power = (strength - from + 3) * (s.truck ? K.flipTruck : 1);
+    const power = (strength - from + 3) * (big ? K.flipTruck : 1);
     let rate = Math.min(K.flipRollMax, power * K.flipRoll) * how * Math.sign(off);
     let up = Math.min(K.flipLiftMax, power * K.flipLift) * (0.35 + 0.65 * how);
     let nose = -Math.min(3, power * K.flipNose * Math.max(0, 1 - how * 2)); // square hits only lift the tail
@@ -455,6 +477,7 @@ export class CrashWorld {
     let sum = 0;
     for (let k = 0; k < m.numContacts(); k++) sum += m.contactImpulse(k);
     const other = this.owner.get(this.other.handle);
+    if (sum > this.metPush) { this.metPush = sum; this.met = other ?? (this.other === this.ground ? ROAD_HIT : WALL_HIT); }
     const n = m.normal(this.n) as V;
     // rapier's normal leaves the first collider; the push on this car is the other way
     const sg = flipped ? 1 : -1;
@@ -491,7 +514,7 @@ export class CrashWorld {
 
   private contacts(i: number): void {
     this.reading = i;
-    this.onWall = false;
+    this.onWall = false; this.met = WALL_HIT; this.metPush = 0;
     this.onGround = true;
     this.hx = this.hy = this.hz = this.hw = this.nx = this.ny = this.nz = 0;
     this.lx0 = this.ly0 = this.lz0 = 1e12;
@@ -504,7 +527,7 @@ export class CrashWorld {
     const J = Math.hypot(this.nx, this.ny, this.nz);
     // what the car really felt: its change of speed, not every shove the solver made on the way
     const strength = Math.min(J / this.shapes[i].mass, Math.hypot(this.vx[i] - this.bx[i], this.vy[i] - this.by[i], this.vz[i] - this.bz[i]) + 0.1);
-    if (strength < 0.7) return;
+    if (strength < 0.7) { if (i === 0) this.slideOver(J); return; }
     // A box solver picks one corner to carry the whole hit, so even a dead square hit would turn the car.
     // Metal crumples and shares the load: put the push at the middle of the contact patch instead.
     // Both cars use the same point and opposite pushes, so the total spin is still conserved.
@@ -530,20 +553,35 @@ export class CrashWorld {
     this.flip(i, strength);
     if (strength > 1.5) { this.calm[i] = 0; this.brake[i] = Math.min(1, this.brake[i] + strength * K.hitBrake); }
     if (this.impactCount >= this.impacts.length) return;
-    // into the car's own space
-    const q = i * 4, qx = -this.q[q], qy = -this.q[q + 1], qz = -this.q[q + 2], qw = this.q[q + 3];
     const h = this.impacts[this.impactCount++];
+    h.slot = i; h.strength = strength;
+    h.spread = Math.hypot(this.lx1 - this.lx0, this.ly1 - this.ly0, this.lz1 - this.lz0);
+    this.tell(h, i, J);
+  }
+  /** Rubbing in a crash: marks on the paint, no blow. */
+  private slideOver(J: number): void {
+    if (this.rubCount >= this.rubs.length || J < 40) return;
+    const h = this.rubs[this.rubCount];
+    this.tell(h, 0, J);
+    if (Math.hypot(h.sx, h.sy, h.sz) > 2) { h.slot = 0; this.rubCount++; }
+  }
+  /** Fill in where the contact just read was, which way it pushed and how the other thing slid over it, in the car's own space. */
+  private tell(h: Impact | Rub, i: number, J: number): void {
+    const q = i * 4, qx = -this.q[q], qy = -this.q[q + 1], qz = -this.q[q + 2], qw = this.q[q + 3];
     const turn = (x: number, y: number, z: number, out: V): void => {
       const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
       out.x = x + qw * tx + qy * tz - qz * ty; out.y = y + qw * ty + qz * tx - qx * tz; out.z = z + qw * tz + qx * ty - qy * tx;
     };
     turn(this.hx / this.hw - this.x[i], this.hy / this.hw - this.y[i], this.hz / this.hw - this.z[i], this.a);
     turn(this.nx / J, this.ny / J, this.nz / J, this.b);
-    h.slot = i;
+    const o = this.met, rx = this.hx / this.hw - this.x[i], rz = this.hz / this.hw - this.z[i];
+    // speed of the other surface over this one, from the speeds just before the step
+    let vx = -(this.bx[i] - this.bw[i] * rz), vy = -this.by[i], vz = -(this.bz[i] + this.bw[i] * rx);
+    if (o >= 0) { vx += this.bx[o]; vy += this.by[o]; vz += this.bz[o]; }
+    turn(vx, vy, vz, this.t);
+    h.by = o; h.sx = this.t.x; h.sy = this.t.y; h.sz = this.t.z;
     h.x = this.a.x; h.y = this.a.y; h.z = this.a.z;
     h.dx = this.b.x; h.dy = this.b.y; h.dz = this.b.z;
-    h.strength = strength;
-    h.spread = Math.hypot(this.lx1 - this.lx0, this.ly1 - this.ly0, this.lz1 - this.lz0);
   }
 
   private placeGround(): void { this.ground.setTranslation({ x: 0, y: -1, z: 0 }); }
@@ -562,23 +600,62 @@ export class CrashWorld {
   }
 
   private moveWalls(road: Road, focus: number): void {
-    const first = Math.floor(focus / SEGMENT) - 10;
-    for (let k = first; k < first + WALLS; k++) {
-      const slot = ((k % WALLS) + WALLS) % WALLS;
+    const kind = road.finish < Infinity ? STREETS : HIGHWAY;
+    if (kind !== this.kind) { this.kind = kind; this.wallAt.fill(-1e9); this.walls.forEach((c, i) => c.setEnabled(i < kind.many * 2)); }
+    const { long: piece, many } = kind, first = Math.floor((focus - kind.behind) / piece);
+    for (let k = first; k < first + many; k++) {
+      const slot = ((k % many) + many) % many;
       if (this.wallAt[slot] === k) continue;
       this.wallAt[slot] = k;
-      const s = (k + 0.5) * SEGMENT, p = road.at(s, this.pt);
-      this.rot.x = this.rot.z = 0; this.rot.y = Math.sin(-p.psi / 2); this.rot.w = Math.cos(p.psi / 2);
-      for (let e = 0; e < 4; e++) {
-        const side = e < 2 ? -1 : 1;
-        const tall = e & 1;
-        const off = side * (road.edge(s, side) + 0.45);
-        const c = this.walls[slot * 4 + e];
-        this.t.x = p.x + Math.cos(p.psi) * off - this.ox; this.t.y = tall ? 4 : 0.38; this.t.z = p.z + Math.sin(p.psi) * off - this.oz;
+      const s0 = k * piece, s1 = s0 + piece;
+      for (let side = -1; side <= 1; side += 2) {
+        // from one point of the barrier's face to the next, so there is no gap or step in a bend
+        const p = road.at(s0, this.pt), d0 = side * road.edge(s0, side), x0 = p.x + Math.cos(p.psi) * d0, z0 = p.z + Math.sin(p.psi) * d0;
+        road.at(s1, p);
+        const d1 = side * road.edge(s1, side), dx = p.x + Math.cos(p.psi) * d1 - x0, dz = p.z + Math.sin(p.psi) * d1 - z0, long = Math.hypot(dx, dz) || 1e-3, yaw = Math.atan2(dx, -dz);
+        const c = this.walls[slot * 2 + (side + 1) / 2];
+        this.t.x = 0.4; this.t.y = 4; this.t.z = long / 2 + 0.03;
+        c.setHalfExtents(this.t);
+        this.t.x = x0 + dx / 2 - (dz / long) * side * 0.4 - this.ox; this.t.z = z0 + dz / 2 + (dx / long) * side * 0.4 - this.oz;
         c.setTranslation(this.t);
+        this.rot.x = this.rot.z = 0; this.rot.y = Math.sin(-yaw / 2); this.rot.w = Math.cos(yaw / 2);
         c.setRotation(this.rot);
       }
     }
+  }
+
+  /**
+   * The last word on walls. Solid walls stand only around you, and a hard squeeze can still press a corner
+   * into them: whatever part of a car is past the barrier is moved back out, and stops going that way.
+   */
+  private keepIn(i: number, road: Road, focus: number): void {
+    const o = this.spot, h = this.shapes[i];
+    road.project(this.x[i], this.z[i], Number.isFinite(this.along[i]) ? this.along[i] : focus, o);
+    const s = (this.along[i] = o.s);
+    if (Math.abs(o.d) + Math.hypot(h.halfWid, h.halfLen, h.height) < road.edge(s, Math.sign(o.d))) return;
+    const q = i * 4, x = this.q[q], y = this.q[q + 1], z = this.q[q + 2], w = this.q[q + 3];
+    let most = 0.02, nx = 0, nz = 0, px = 0, pz = 0;
+    for (let n = 0; n < 8; n++) {
+      const a = (n & 1 ? 1 : -1) * h.halfWid, b = n & 2 ? h.height : 0.22, c = (n & 4 ? 1 : -1) * h.halfLen;
+      const wx = this.x[i] + (1 - 2 * (y * y + z * z)) * a + 2 * (x * y - w * z) * b + 2 * (x * z + w * y) * c, wz = this.z[i] + 2 * (x * z - w * y) * a + 2 * (y * z + w * x) * b + (1 - 2 * (x * x + y * y)) * c;
+      road.project(wx, wz, s, o);
+      const side = Math.sign(o.d), over = Math.abs(o.d) - road.edge(o.s, side);
+      if (over <= most) continue;
+      most = over; px = wx; pz = wz;
+      const psi = road.at(o.s, this.pt).psi;
+      nx = Math.cos(psi) * side; nz = Math.sin(psi) * side;
+    }
+    if (most <= 0.02) return;
+    const body = this.bodies[i], v = body.linvel(this.b) as V, out = v.x * nx + v.z * nz;
+    if (out > 1.5 && most < 0.35) return; // a blow the wall is still answering
+    if (out > 0) {
+      v.x -= nx * out; v.z -= nz * out; body.setLinvel(v, true);
+      if (out > 1.5) { this.calm[i] = 0; this.dent(i, this.x[i], this.z[i], this.yaw(i), px, 0.55, pz, -nx, -nz, out, 1, WALL_HIT, -this.vx[i], -this.vz[i]); }
+    }
+    const p = body.translation(this.a) as V, back = most - 0.01;
+    p.x -= nx * back; p.z -= nz * back;
+    body.setTranslation(p, true);
+    this.read(i);
   }
 
   /** Road coordinates of a body. */

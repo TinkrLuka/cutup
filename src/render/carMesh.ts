@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { DamageModel } from '../damage/damage.ts';
+import type { Marks } from '../damage/marks.ts';
 import type { CarGlass } from './rx7Glass.ts';
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -46,6 +47,10 @@ export interface CarModel {
   /** how bright the brake lamp is, off and on */
   brakeGlow: [number, number];
   damage: DamageModel;
+  /** scratches on the paint, and the painter that adds the new ones */
+  marks?: Marks; sheet?: THREE.RenderTarget; paintMarks?: (renderer: THREE.WebGPURenderer) => void;
+  /** a rim near this touch gets scraped */
+  scuff?: (h: { x: number; z: number; dx: number; dz: number }, much: number) => void;
   /** dark patch on the road under the car, hidden while it flies */
   contact?: THREE.Object3D;
   /** how its own windows break, and the cubes they leave */
