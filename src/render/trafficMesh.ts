@@ -55,7 +55,7 @@ interface Breakable { root: THREE.Group; damage: DamageModel; paint: THREE.MeshS
 
 /** A breakable copy of one of the everyday cars of the night map. */
 function streetCopy(kind: number, skins: Skin[], sheet: Sheet, cube: THREE.CubeTexture): Breakable {
-  const k = KINDS[kind], root = new THREE.Group(), size = new THREE.Vector3(k.wide, k.high, k.long), ride = singleRide(), m = bodywork(sheet, cube, ride, true), wheels: THREE.Object3D[] = [];
+  const k = KINDS[kind], root = new THREE.Group(), size = new THREE.Vector3(k.wide, k.high, k.long), ride = Object.assign(singleRide(), { wide: k.wide, amber: kind > 2 }), m = bodywork(sheet, cube, ride, true), wheels: THREE.Object3D[] = [];
   for (const p of skins) { const mesh = new THREE.Mesh(p.geometry.clone().scale(size.x, size.y, size.z), m); mesh.name = p.name; if (p.role === 'wheel') { const c = new THREE.Vector3(); mesh.geometry.computeBoundingBox(); mesh.geometry.boundingBox!.getCenter(c); mesh.geometry.translate(-c.x, -c.y, -c.z); mesh.position.copy(c); wheels.push(mesh); } root.add(mesh); }
   const inside = new THREE.Mesh(core(k), coreLook()); inside.name = 'inside'; root.add(inside);
   root.visible = false;
@@ -155,11 +155,11 @@ export class TrafficMesh {
     if (cube) {
       const sheet = drawSheet();
       KINDS.forEach((k, row) => {
-        const skins = skinOf(k, row), ride = instancedRide(MAX_TRAFFIC), mesh = new THREE.InstancedMesh(whole(skins), bodywork(sheet, cube, ride), MAX_TRAFFIC);
+        const skins = skinOf(k, row), ride = Object.assign(instancedRide(MAX_TRAFFIC), { amber: row > 2 }), mesh = new THREE.InstancedMesh(whole(skins), bodywork(sheet, cube, ride), MAX_TRAFFIC);
         mesh.frustumCulled = false; mesh.count = 0; mesh.renderOrder = -6; this.fleet.push({ mesh, ride }); this.group.add(mesh);
         for (let n = 0; n < [5, 4, 4, 3, 2][row]; n++) { const c = streetCopy(row, skins, sheet, cube); this.copies.push(c); this.group.add(c.root); }
       });
-      this.cars.visible = this.trucks.visible = this.tails.visible = false;
+      this.cars.visible = this.trucks.visible = this.tails.visible = this.blinks.visible = false; // these cars signal with their own lamps
     } else for (let i = 0; i < BUDGET.copies; i++) { const big = i >= BUDGET.copies - BUDGET.trucks, c = breakable(big ? truck : car, big); this.copies.push(c); this.group.add(c.root); }
   }
 
@@ -246,7 +246,7 @@ export class TrafficMesh {
     const cc = this.cars.instanceColor!.array as Float32Array;
     const kc = this.trucks.instanceColor!.array as Float32Array;
     const tc = this.tails.instanceColor!.array as Float32Array;
-    const lit = time % 0.72 < 0.4, drawn = this.fleet.length > 0;
+    const lit = time % 0.72 < 0.4;
     for (const f of this.fleet) f.mesh.count = 0;
     for (let k = 0; k < this.copies.length; k++) {
       const c = this.copies[k];
@@ -290,12 +290,12 @@ export class TrafficMesh {
       if (this.fleet.length) {
         const kind = this.kindOf(tr, i), f = this.fleet[kind], way = road.at(tr.s[i], p).psi + tr.yaw[i], up = this.rise ? road.height(tr.s[i]) + road.bank(tr.s[i]) * tr.d[i] : 0;
         // a crashed car shows its hazard lamps by its own, bent, lamps
-        const warn = tr.wreck[i] > 0 || (body && tr.hurt[i] > 0.1), on = tr.wreck[i] === 3 ? -0.15 : warn ? (lit ? 0.55 : 0) : tr.braking[i], wx = m[9] + ox, wz = m[11] + oz;
-        if (copy) { copy.ride!.values[0].set(tr.s[i], tr.d[i], way, on); copy.ride!.values[1].set(wx, up, wz); }
+        const warn = tr.wreck[i] > 0 || (body && tr.hurt[i] > 0.1), on = tr.wreck[i] === 3 ? -0.15 : warn ? 0 : tr.braking[i], turn = lit && tr.wreck[i] !== 3 ? (warn ? 2 : tr.lamp(i)) : 0, wx = m[9] + ox, wz = m[11] + oz;
+        if (copy) { copy.ride!.values[0].set(tr.s[i], tr.d[i], way, on); copy.ride!.values[1].set(wx, up, wz, turn); }
         else {
           const n = f.mesh.count++, [a, b2, c2] = f.ride.data, t = this.colour(tr, i, kind);
           this.put(f.mesh.instanceMatrix.array as Float32Array, n, m, w, h, l);
-          a.setXYZW(n, tr.s[i], tr.d[i], way, on); b2.setXYZ(n, wx, up, wz); c2.setXYZ(n, t[0], t[1], t[2]);
+          a.setXYZW(n, tr.s[i], tr.d[i], way, on); b2.setXYZW(n, wx, up, wz, turn); c2.setXYZ(n, t[0], t[1], t[2]);
         }
       }
       const dead = tr.wreck[i] === 3;
@@ -303,7 +303,7 @@ export class TrafficMesh {
       if (dead || (copy && copy.damage.rear > 0.14)) this.hide(ta, i); else this.put(ta, i, m, w, lampH, l * 1.004);
       const sig = tr.lamp(i);
       const hazard = (body && tr.hurt[i] > 0.1) || (tr.wreck[i] > 0 && !dead);
-      if (lit && (sig !== 0 || hazard) && !(copy && Math.max(copy.damage.rear, copy.damage.front) > (drawn ? 0.03 : 0.3))) this.put(ba, i, m, w * 1.01 * (sig || 1), lampH, l * 1.008); else this.hide(ba, i);
+      if (lit && (sig !== 0 || hazard) && !(copy && Math.max(copy.damage.rear, copy.damage.front) > 0.3)) this.put(ba, i, m, w * 1.01 * (sig || 1), lampH, l * 1.008); else this.hide(ba, i);
       const c = truck ? kc : cc;
       c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = tr.shade[i];
       const b = tr.braking[i] ? 1 : 0.28;

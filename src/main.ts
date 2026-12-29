@@ -89,6 +89,7 @@ async function boot(): Promise<void> {
       for (const k of [-1, 1]) { const s = tokyo.flare([1, 0.06, 0.03]); s.position.set(k * at.x, at.y, b.max.z + 0.12); s.scale.setScalar(0.75); model.body.add(s); tails.push(s); }
     }
   }
+  const tailParts = ['light_tail_L', 'light_tail_R'].map((n) => model.damage.parts.find((p) => p.object.name === n));
   const effects = new Effects();
   const trafficMesh = new TrafficMesh(tokyo ? tokyo.cube.texture : null);
   if (tokyo) { quality.capAt(1.75); quality.most = 34; // two frames may be on their way at once; really missed frames decide
@@ -307,7 +308,7 @@ async function boot(): Promise<void> {
       const h = crash.impacts[i];
       const mine = h.slot === 0;
       let d = model.damage;
-      if (mine) { placePlayer(); carryOf(0); model.marks?.hit(h, Math.max(1.5, h.strength * 2), h.spread, colourOf(h.by)); }
+      if (mine) { placePlayer(); carryOf(0); model.marks?.hit(h, Math.max(1.5, h.strength * 2), h.spread, colourOf(h.by)); model.scuff?.(h, h.strength); }
       else {
         if (h.strength < 0.9) continue;
         const n = h.slot - 1;
@@ -329,7 +330,7 @@ async function boot(): Promise<void> {
       if (h.strength > 5) for (let k = 0; k < 4; k++) effects.puff(at3.x, at3.y, at3.z, carry.x * 0.3 + (Math.random() - 0.5) * 4, 0.6, carry.z * 0.3 + (Math.random() - 0.5) * 4, 0.5, 0.5, 0.35, 1.1);
       if (mine && h.strength > 2) { rig.hit(Math.min(1.4, h.strength / 12), Math.sign(h.x) || 1); input.feel(1, 1, now, true); }
     }
-    for (let i = 0; i < crash.rubCount; i++) { const h = crash.rubs[i]; if (h.slot === 0) model.marks?.rub(h, STEP, colourOf(h.by), h.by < 0 ? 0.62 : 0.4, h.by < 0 ? 2 : 0.5); }
+    for (let i = 0; i < crash.rubCount; i++) { const h = crash.rubs[i]; if (h.slot !== 0) continue; model.scuff?.(h, 0.15); model.marks?.rub(h, STEP, colourOf(h.by), h.by < 0 ? 0.62 : 0.4, h.by < 0 ? 2 : 0.5); }
     if (sim.shock > K.slowAt) slow = Math.max(slow, K.slowTime);
   };
 
@@ -449,7 +450,7 @@ async function boot(): Promise<void> {
     }
     model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? model.brakeGlow[1] : tokyo ? 13 : model.brakeGlow[0];
 
-    if (tails.length) { const on = car.brake > 0.05 && car.gear > 0 ? 1 : 0; street.tail.value.w = 0.022 + on * 0.2; for (const s of tails) s.scale.setScalar(0.75 + on * 1.1); }
+    if (tails.length) { const on = car.brake > 0.05 && car.gear > 0 ? 1 : 0; const left = tailParts.map((p) => !p?.gone); street.tail.value.w = left[0] || left[1] ? 0.022 + on * 0.2 : 0; tails.forEach((s, i) => { s.visible = left[i]; s.scale.setScalar(0.75 + on * 1.1); }); }
     road.at(view.s, here);
     street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);

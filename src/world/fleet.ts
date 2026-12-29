@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Discard, Fn, If, attribute, cameraPosition, cubeTexture, dot, float, frontFacing, instancedBufferAttribute, max, mix, mx_noise_float, mx_worley_noise_vec2, normalWorld, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, If, attribute, cameraPosition, cubeTexture, dot, float, frontFacing, instancedBufferAttribute, max, mix, mx_noise_float, mx_worley_noise_vec2, normalWorld, normalize, positionWorld, reflect, smoothstep, step, texture, uniform, vec3, vec4 } from 'three/tsl';
 import { carLight, grime, hazed, lampLight, map4, night, type N } from './night.ts';
 
 // Everyday cars for the Tokyo map: made-up shapes in real sizes. A body is a skin over cross-sections along the
@@ -220,7 +220,7 @@ export function drawSheet(): Sheet {
 }
 export const whole = (p: Skin[]): THREE.BufferGeometry => mergeGeometries(p.map((s) => s.geometry))!;
 
-/** ride: metres along, across, heading of the car on the map, brake 0 to 1. spot: its place in the world, tint its paint. */
+/** ride: metres along, across, heading of the car on the map, brake 0 to 1. spot: its place in the world and which turn signal is lit (-1 left, 1 right, 2 both), tint its paint. */
 /** What sits behind the panels: a closed dark shell a hand's width inside the skin, up to the window line, with seats and window posts. */
 export function core(k: Kind): THREE.BufferGeometry {
   const L = k.long, P: number[] = [], zs: number[] = [], cab = (z: number): boolean => along(k.top, z) - along(k.belt, z) > 0.12, truck = k.name.includes('truck');
@@ -257,16 +257,16 @@ export function coreLook(): THREE.MeshBasicNodeMaterial {
   return dark;
 }
 
-export interface Ride { ride: N; spot: N; tint: N }
-export const instancedRide = (n: number): Ride & { data: THREE.InstancedBufferAttribute[] } => { const data = [4, 3, 3].map((s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); return a; }); return { ride: instancedBufferAttribute(data[0]), spot: instancedBufferAttribute(data[1]), tint: instancedBufferAttribute(data[2]), data }; };
-export const singleRide = (): Ride & { values: [THREE.Vector4, THREE.Vector3, THREE.Vector3] } => { const v: [THREE.Vector4, THREE.Vector3, THREE.Vector3] = [new THREE.Vector4(), new THREE.Vector3(), new THREE.Vector3(0.5, 0.5, 0.5)]; return { ride: uniform(v[0]), spot: uniform(v[1]), tint: uniform(v[2]), values: v }; };
+export interface Ride { ride: N; spot: N; tint: N; /** width of a car that is not scaled to 1 */ wide?: number; /** has a separate amber glass, so the red part stays red */ amber?: boolean }
+export const instancedRide = (n: number): Ride & { data: THREE.InstancedBufferAttribute[] } => { const data = [4, 4, 3].map((s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); return a; }); return { ride: instancedBufferAttribute(data[0]), spot: instancedBufferAttribute(data[1]), tint: instancedBufferAttribute(data[2]), data }; };
+export const singleRide = (): Ride & { values: [THREE.Vector4, THREE.Vector4, THREE.Vector3] } => { const v: [THREE.Vector4, THREE.Vector4, THREE.Vector3] = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector3(0.5, 0.5, 0.5)]; return { ride: uniform(v[0]), spot: uniform(v[1]), tint: uniform(v[2]), values: v }; };
 
 export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = false, windows: 'whole' | 'cracked' | 'open' = 'whole'): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: both ? THREE.DoubleSide : THREE.FrontSide });
   m.colorNode = Fn(() => {
     const u: N = attribute('uv', 'vec2'), pic: N = (texture(sheet.colour, u) as N).rgb, mask: N = (texture(sheet.mask, u) as N).rgb.toVar(), shine: N = (texture(sheet.glow, u) as N).rgb.toVar();
     const n0: N = normalize(normalWorld), eye: N = normalize(positionWorld.sub(cameraPosition)), n: N = dot(n0, eye).greaterThan(0).select(n0.negate(), n0);
-    const psi: N = r.ride.z, fwd: N = vec3(psi.sin(), 0, psi.cos().negate()), side: N = vec3(psi.cos(), 0, psi.sin()), off: N = positionWorld.sub(r.spot);
+    const psi: N = r.ride.z, fwd: N = vec3(psi.sin(), 0, psi.cos().negate()), side: N = vec3(psi.cos(), 0, psi.sin()), off: N = positionWorld.sub(r.spot.xyz);
     const at: N = vec3(r.ride.x.add(dot(off, fwd)), r.ride.y.add(dot(off, side)), off.y).toVar(), nr: N = vec3(dot(n, fwd), dot(n, side), n.y).toVar();
     // road film: grey-brown dust low down and on the tail
     const w: N = map4(grime.wear, at.xz.add(r.spot.xz).div(3)), dirt: N = smoothstep(0.75, 0.15, off.y).mul(0.5).add(0.1).mul(w.w.mul(0.7).add(0.4));
@@ -289,6 +289,12 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
       });
       base = painted;
     }
+    // turn signals: the outer end of the car's own lamps goes amber. A lamp that was smashed stays dark
+    const px: N = attribute('position', 'vec3').x.div(both ? r.wide! : 1), sig: N = r.spot.w, lens: N = max(r.amber ? float(0) : mask.b, smoothstep(0.03, 0.2, shine.r).mul(r.amber ? float(1).sub(mask.b) : 1)).mul(smoothstep(0.36, 0.38, px.abs())).toVar();
+    // trucks have an amber glass of their own
+    lens.assign(lens.max(step(0.3, pic.r).mul(step(0.06, pic.g)).mul(step(pic.g, 0.25)).mul(step(pic.b, 0.02)).mul(float(1).sub(mask.r))));
+    const amber: N = lens.mul(sig.greaterThan(1.5).or(sig.mul(px).greaterThan(0.01)).select(1, 0)).toVar();
+    shine.assign(mix(shine, vec3(1, 0.36, 0.02).mul(0.55), amber)); mask.mulAssign(vec3(1, 1, float(1).sub(amber)));
     base = mix(base, vec3(0.07, 0.062, 0.052), dirt.mul(float(1).sub(mask.g.mul(0.7))));
     const gutter: N = smoothstep(0.02, 0.5, off.y).mul(0.75).add(0.25);
     const light: N = lampLight(at, nr).mul(0.9).add(carLight(at, nr).xyz.mul(0.8)).add(vec3(0.035, 0.03, 0.03).mul(nr.z.mul(0.5).add(0.6)));

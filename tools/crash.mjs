@@ -96,6 +96,16 @@ const SCENES = {
     await run(80); console.log(await page.evaluate(() => window.st.join('  '))); await say('swipe');
     await page.evaluate(() => window.cutup.park(-1, 2149)); await run(30); await look(-1, [2.4, 4, 1.1], [0, 0, 0.5], 46); await look(-1, [-3.6, 3, 1.3], [-0.6, 0, 0.5], 34); await sheet('swipe', 2, 960);
   },
+  // turn signals and hazards on the everyday cars
+  async signals() {
+    for (const k of [0, 1, 2, 3, 4]) {
+      await stage(S, 3.4, 40, [[6, 0, 40, k]]); await page.evaluate(() => { const t = window.cutup.traffic; t.signal[0] = -1; t.goal[0] = 0; t.timer[0] = 99; });
+      for (let i = 0; i < 6; i++) { await run(6); if (await page.evaluate(() => { const c = window.cutup, k = Object.values(c.trafficMesh.fleet).find((f) => f.mesh.count > 0); return k && k.ride.data[1].array[3] !== 0; })) break; }
+      await look(0, [-5.5, -2, 1.5], [0, 0, 0.8], 36);
+    }
+    await stage(S, 0.2, 60, [[2.5, 0, 40, 0]]); await run(150); await page.evaluate(() => { window.cutup.traffic.wreck[0] = 1; }); for (let i = 0; i < 9; i++) { await run(5); if (await page.evaluate(() => window.cutup.trafficMesh.copies.some((c) => c.owner === 0 && c.ride.values[1].w))) break; } await look(0, [-5.5, -2, 1.5], [0, 0, 0.8], 36);
+    await sheet('signals', 3, 760);
+  },
   // point 2: what happens to a bumper
   async bumper() {
     await stage(S, 0.5, 92, [[6, 0, 40, 0]]); await film(8, 9, 12); await sheet('bumper-chase', 4, 560); await say('bumper');

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, cubeTexture, float, lights, materialColor, materialEmissive, materialMetalness, materialRoughness, mix, normalWorld, output, positionWorld, reflect, smoothstep, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, cubeTexture, float, lights, materialColor, materialEmissive, materialMetalness, materialRoughness, mix, mx_noise_float, normalWorld, output, positionWorld, reflect, smoothstep, vec3 } from 'three/tsl';
 import { marksHere } from './rx7Marks.ts';
-import { around, coat, live, street } from './rx7Coat.ts';
+import { mirrored, coat, live, street } from './rx7Coat.ts';
 
 // The look of the RX-7. Same surfaces and numbers as the model's own viewer
 // (~/Games/rx7-model/viewer/src/materials.ts), rebuilt for the game's WebGPU renderer.
@@ -80,7 +80,7 @@ function reflections(): THREE.DataTexture {
 const nightAround = (dull: number, tone: Node = materialColor): Node => {
   const eye = positionWorld.sub(cameraPosition).normalize() as Node, n = normalWorld as Node, r = reflect(eye, n), cube = (d: Node, l: Node): Node => (cubeTexture(live.cube!, d) as Node).level(l).rgb;
   const metal = materialMetalness as Node, f0 = mix(vec3(0.04 * dull), tone, metal) as Node, edge = float(1).sub(n.dot(eye.negate()).clamp(0, 1)).pow(5) as Node, rough = materialRoughness as Node;
-  const open = attribute<'float'>('_ao', 'float').clamp(0, 1) as Node, shiny = f0.add(vec3(1).sub(f0).mul(edge).mul(float(1).sub(rough)).mul(mix(float(dull), float(1), metal))), mirror = cube(around(r), rough.sqrt().mul(6)).min(mix(float(9), float(0.35), rough.sqrt()));
+  const open = attribute<'float'>('_ao', 'float').clamp(0, 1) as Node, shiny = f0.add(vec3(1).sub(f0).mul(edge).mul(float(1).sub(rough)).mul(mix(float(dull), float(1), metal))), mirror = mirrored(r, rough.sqrt().mul(6)).min(mix(float(9), float(0.35), rough.sqrt()));
   // the street lamps themselves already light the car as lamps, so only the rest of the street counts here
   return mirror.mul(shiny).add(cube(n, float(6)).min(0.12).mul(tone).mul(float(1).sub(metal)).mul(0.9)).mul(open);
 };
@@ -180,9 +180,17 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   };
   // scratches and scuffs on everything that is painted
   const worn: Record<string, Node> = {};
-  if (marks) for (const name of ['orange', 'black', 'hoodblack', 'gloss']) {
+  if (marks) for (const name of ['orange', 'black', 'hoodblack', 'gloss', 'carbon']) {
     const m = all[name], w = marksHere(marks) as Node, tone = (materialColor as Node).mul(float(1).sub(w.w)).add(w.xyz);
     worn[name] = w.w; m.colorNode = tone; m.roughnessNode = mix(materialRoughness as Node, float(0.5), w.w) as Node;
+    if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround(m.specularIntensity, tone));
+  }
+  // rims: dull grey scratches running round where they rubbed
+  if (marks) for (const name of ['chrome', 'steelp']) {
+    const m = all[name], p = attribute<'vec3'>('position', 'vec3') as Node, h = attribute<'float'>('hurt', 'float') as Node, away = p.yz.length() as Node;
+    const round = p.yz.div(away.max(0.001)) as Node, lines = mx_noise_float(vec3(away.mul(420), round.mul(1.6))).mul(0.75).add(mx_noise_float(vec3(away.mul(30), round.mul(2.5))).mul(0.55)) as Node;
+    const s = smoothstep(0, 0.3, lines.add(h.mul(0.45)).add(smoothstep(0.12, 0.24, away).mul(0.3)).sub(0.5)).mul(smoothstep(0, 0.1, h)).mul(0.75) as Node, tone = mix(materialColor as Node, vec3(0.2, 0.195, 0.19), s) as Node;
+    m.colorNode = tone; m.roughnessNode = mix(materialRoughness as Node, float(0.6), s) as Node;
     if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround(m.specularIntensity, tone));
   }
   // the glossy parts share one clear coat that mirrors the road, see rx7Coat.ts

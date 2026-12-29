@@ -48,6 +48,8 @@ export interface Skin {
   box: THREE.Box3;
   bent: boolean;
   glass: boolean;
+  /** solid frame parts give way as a whole, they do not crumple like sheet metal */
+  stiff: boolean;
 }
 
 /** Draws a pane that breaks its own way. Without one a pane cracks and vanishes. */
@@ -59,7 +61,7 @@ export interface PaneLook {
 export interface Pane { look?: PaneLook; skins: Skin[]; box: THREE.Box3; stress: number; state: 0 | 1 | 2; centre: THREE.Vector3; clear: (THREE.Material | THREE.Material[])[] }
 interface Part { object: THREE.Object3D; stress: number; limit: number; centre: THREE.Vector3; gone: boolean; home: THREE.Object3D; pos: THREE.Vector3; quat: THREE.Quaternion; scale: THREE.Vector3; size: number;
   /** 0 = fixed, 1 = one side or its latch gave way and it hangs on the rest, 2 = off */
-  state: 0 | 1 | 2; box: THREE.Box3; hinge: 'end' | 'back' | 'front' | null; side: number; angle: number; speed: number; most: number; left: number; base: THREE.Matrix4 }
+  state: 0 | 1 | 2; box: THREE.Box3; hinge: 'end' | 'back' | 'front' | null; side: number; /** all its lower clips gave way: it hangs from its top edge */ droops: boolean; angle: number; speed: number; most: number; left: number; base: THREE.Matrix4 }
 interface Wheel { object: THREE.Object3D; stress: number; centre: THREE.Vector3; gone: boolean; pos: THREE.Vector3; quat: THREE.Quaternion; home: THREE.Object3D }
 interface Job { x: number; y: number; z: number; dx: number; dy: number; dz: number; depth: number; radius: number; skin: number; at: number; phase: 0 | 1 | 2; only?: Pane }
 
@@ -71,7 +73,7 @@ const smooth = (t: number): number => { const v = t < 0 ? 0 : t > 1 ? 1 : t; ret
 /** How metal, glass and parts give way. Change these to make every car softer or tougher. */
 export const BEND = {
   dent: 0.02, dentHard: 0.0007, dentMax: 0.62, size: 0.42, sizeHard: 0.022, sizeSpread: 0.35, sizeMax: 1.5, buckle: 0.42, waves: 16,
-  hangAt: 0.55, popAt: 0.5, glassCrack: 2, glassBreak: 6, glassFar: 9, partHold: 1, wheelBend: 0.02, wheelBendAt: 4, wheelBendMax: 0.32, wheelOff: 21,
+  hangAt: 0.55, popAt: 0.5, offAt: 1.75, glassCrack: 2, glassBreak: 6, glassFar: 9, partHold: 1, wheelBend: 0.02, wheelBendAt: 4, wheelBendMax: 0.32, wheelOff: 21,
 };
 
 const bump = (x: number, y: number, z: number): number => Math.sin(x * 7.1 + 1.3 * Math.sin(y * 5.3 + z * 3.1)) * Math.sin(z * 6.3 + 1.7 * Math.sin(x * 4.7 + y * 2.9)) + 0.4 * Math.sin(x * 17 + y * 13 + z * 19);
@@ -171,7 +173,7 @@ export class DamageModel {
       o.traverse((c) => { const s = skinOf.get(c as THREE.Mesh); if (s) box.union(s.box); });
       if (box.isEmpty() || skinOf.get(o as THREE.Mesh)?.glass) return;
       const hinge = /bumper/i.test(o.name) ? 'end' : /hood|bonnet/i.test(o.name) ? 'back' : /trunk|boot|tailgate/i.test(o.name) ? 'front' : null;
-      this.parts.push({ state: 0, box, hinge, side: 1, angle: 0, speed: 0, most: 0, left: 0, base: toCar.clone().multiply(o.matrixWorld), object: o, stress: 0, limit: rule[1] * hold, centre: box.getCenter(new THREE.Vector3()), gone: false, home: o.parent!, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone(), size: box.getSize(new THREE.Vector3()).length() });
+      this.parts.push({ state: 0, box, hinge, side: 1, droops: false, angle: 0, speed: 0, most: 0, left: 0, base: toCar.clone().multiply(o.matrixWorld), object: o, stress: 0, limit: rule[1] * hold, centre: box.getCenter(new THREE.Vector3()), gone: false, home: o.parent!, pos: o.position.clone(), quat: o.quaternion.clone(), scale: o.scale.clone(), size: box.getSize(new THREE.Vector3()).length() });
     });
     for (const w of wheelRoots) {
       this.wheels.push({ object: w, stress: 0, centre: w.getWorldPosition(new THREE.Vector3()).applyMatrix4(toCar), gone: false, pos: w.position.clone(), quat: w.quaternion.clone(), home: w.parent! });
@@ -224,7 +226,7 @@ export class DamageModel {
     return {
       mesh, count, rest, push: new Float32Array(count * 3), normal0, group, groups: keys.size, sum: new Float32Array(keys.size * 3),
       index: g.index ? new Uint32Array(g.index.array) : null, inverse: local.clone().invert(), normalInverse: new THREE.Matrix3().getNormalMatrix(local.clone().invert()),
-      box, bent: false, glass: isGlass(mesh),
+      box, bent: false, glass: isGlass(mesh), stiff: !!mesh.userData.stiff,
     };
   }
 
@@ -284,6 +286,8 @@ export class DamageModel {
       if (part.gone) continue;
       part.stress += real * reach(part.centre, part.size);
       const sag = Math.min(1, part.stress / (part.limit * BEND.partHold));
+      // clips tear one after the other: a bumper hangs first and only a wreck, or the next blows, take it right off
+      if (sag >= 1 && part.hinge === 'end' && part.state === 0 && real < part.limit * BEND.partHold * BEND.offAt) { part.stress = part.limit * BEND.partHold * 0.86; this.loosen(part, 0.86, x); continue; }
       if (sag >= 1) { this.off(part, push); continue; }
       const from = part.hinge === 'end' ? BEND.hangAt : part.hinge ? BEND.popAt : 2;
       if (sag > from) this.loosen(part, sag, x);
@@ -314,10 +318,12 @@ export class DamageModel {
     if (part.state === 0) {
       part.state = 1; this.hanging++; part.angle = part.speed = 0;
       part.side = x >= part.centre.x ? 1 : -1;
+      part.droops = part.hinge === 'end' && Math.abs(x - part.centre.x) < long * 0.2;
       part.left = 2 + ((Math.sin(++this.count * 7.3) + 1) / 2) * 5;
       this.onMoved(part.object, true);
     }
-    part.most = part.hinge === 'end' ? Math.asin(Math.min(0.5, Math.max(0.02, box.min.y - 0.012 + sag * 0.02) / long)) + 0.004 : 0.04 + (sag - BEND.popAt) * 0.24;
+    if (part.droops) part.most = Math.min(0.5, Math.max(0.05, box.min.y - 0.012 + sag * 0.02) / Math.max(0.3, box.max.z - box.min.z)) * (0.55 + sag * 0.45);
+    else part.most = part.hinge === 'end' ? Math.asin(Math.min(0.5, Math.max(0.02, box.min.y - 0.012 + sag * 0.02) / long)) + 0.004 : 0.04 + (sag - BEND.popAt) * 0.24;
   }
 
   /** Move what hangs. `speed` of the car in m/s, `up`: 1 when it stands on its wheels. Call every frame. */
@@ -350,9 +356,17 @@ export class DamageModel {
 
   private placeHung(p: Part): void {
     const b = p.box, end = p.hinge === 'end', front = p.centre.z < 0;
+    if (p.droops) {
+      this.turnTo.set(front ? -p.angle : p.angle, 0, p.side * p.angle * 0.12);
+      this.settle(p, p.centre.x, b.max.y, front ? b.max.z : b.min.z);
+      return;
+    }
     const px = end ? (p.side > 0 ? b.min.x : b.max.x) * 0.92 : 0, py = end ? p.centre.y : b.max.y - 0.03, pz = end ? p.centre.z : p.hinge === 'back' ? b.max.z : b.min.z;
     if (end) this.turnTo.set((front ? -0.5 : 0.7) * p.angle, p.side * p.angle * (front ? 0.35 : -1.1), -p.side * p.angle);
     else this.turnTo.set(p.hinge === 'back' ? p.angle : -p.angle, 0, 0);
+    this.settle(p, px, py, pz);
+  }
+  private settle(p: Part, px: number, py: number, pz: number): void {
     // turned around its hinge in car space, then back into the space of whatever it hangs on
     this.h1.makeRotationFromEuler(this.turnTo).setPosition(px, py, pz).multiply(this.h2.makeTranslation(-px, -py, -pz)).multiply(p.base);
     this.inv.copy(p.base).multiply(this.inv2.compose(p.pos, p.quat, p.scale).invert()).invert(); // car space to parent space
@@ -441,7 +455,8 @@ export class DamageModel {
       // surfaces that stick out are reached first and pushed furthest
       move = Math.max(0, move - Math.max(0, into) * 0.18);
       if (move < 0.0008) continue;
-      const fold = move * BEND.buckle; // metal buckles sideways in waves
+      if (s.stiff) move *= 0.85;
+      const fold = move * (s.stiff ? 0.06 : BEND.buckle); // metal buckles sideways in waves
       const px = push[k] + dx * move + fold * bump(rz + 3, rx, ry) * 0.55 * (1 - Math.abs(dx));
       const py = push[k + 1] + dy * move + fold * (0.35 + Math.sin(into * BEND.waves + rx * 3)) * 0.6 * (1 - Math.abs(dy));
       const pz = push[k + 2] + dz * move + fold * bump(ry, rz + 5, rx) * 0.45 * (1 - Math.abs(dz));

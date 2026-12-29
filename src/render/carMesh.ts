@@ -49,6 +49,8 @@ export interface CarModel {
   damage: DamageModel;
   /** scratches on the paint, and the painter that adds the new ones */
   marks?: Marks; sheet?: THREE.RenderTarget; paintMarks?: (renderer: THREE.WebGPURenderer) => void;
+  /** a rim near this touch gets scraped */
+  scuff?: (h: { x: number; z: number; dx: number; dz: number }, much: number) => void;
   /** dark patch on the road under the car, hidden while it flies */
   contact?: THREE.Object3D;
   /** how its own windows break, and the cubes they leave */

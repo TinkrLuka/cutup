@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, attribute, clamp, float, mix, mx_noise_float, mx_worley_noise_vec2, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, attribute, clamp, float, max, mix, mx_noise_float, mx_worley_noise_vec2, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { SHEET, type Marks, type Stroke } from '../damage/marks.ts';
 
 // Paints scratches, scuffs, chips and dirt into one picture on the graphics chip. New ones are added on top of the
@@ -89,7 +89,10 @@ export const marksHere = (sheet: THREE.Texture): N => Fn(() => {
   If(hurt.greaterThan(0.06), () => {
     const rim: N = smoothstep(0.75, 0.2, attribute('_ao', 'float')), f: N = mx_noise_float(p.mul(15)).add(mx_noise_float(p.mul(47)).mul(0.6)).add(rim.mul(0.35)).add(hurt.min(0.7).mul(0.5)).sub(0.62);
     const bare: N = smoothstep(0, 0.06, f).mul(float(1).sub(c.w));
+    // and stiff panels crack: thin dark lines that wander across the worst folds
+    const crack: N = smoothstep(0.009, 0.002, mx_noise_float(p.mul(5.2)).add(mx_noise_float(p.mul(21)).mul(0.13)).abs()).mul(smoothstep(0.32, 0.55, hurt.add(mx_noise_float(p.mul(3)).mul(0.2))));
     c.assign(vec4(c.xyz.add(mix(vec3(0.33, 0.34, 0.35), vec3(0.6), smoothstep(0.1, 0.2, f)).mul(bare)), c.w.add(bare)));
+    c.assign(vec4(c.xyz.mul(float(1).sub(crack)).add(vec3(0.004).mul(crack)), max(c.w, crack)));
   });
   return vec4(c.xyz, clamp(c.w, 0, 1));
 })().toVar();

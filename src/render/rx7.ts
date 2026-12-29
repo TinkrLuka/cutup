@@ -7,6 +7,7 @@ import { MarkSheet } from './rx7Marks.ts';
 import { DamageModel } from '../damage/damage.ts';
 import type { CarModel } from './carMesh.ts';
 import { texture, uv } from 'three/tsl';
+import { bones, moveAhead } from './rx7Bones.ts';
 import { street } from './rx7Coat.ts';
 import { rx7Glass } from './rx7Glass.ts';
 import { wheelBlur, type WheelLook } from './rx7Wheels.ts';
@@ -20,7 +21,9 @@ export const RX7_SCALE = 1.04;
 const MIDDLE = 0.073; // how far the model's middle sits behind its origin
 const WHEELS = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
 /** painted surfaces that show scratches */
-const WORN = /^(orange|black|hoodblack|gloss)$/;
+const WORN = /^(orange|black|hoodblack|gloss|carbon)$/;
+/** wheel faces that show scrapes */
+const RIM = /^(chrome|steelp|spoke_blur)$/;
 const CALIPERS = ['caliper_FL', 'caliper_FR', 'caliper_RL', 'caliper_RR'];
 /** big outside surfaces only: the rest is inside their shadow anyway, and each caster is drawn twice */
 const CASTS = /^(orange|black|hoodblack|rubber|frit|underside)$/;
@@ -200,6 +203,12 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     return o;
   };
 
+  car.updateMatrixWorld(true);
+  const holders: THREE.Mesh[] = [];
+  get('body').traverse((o) => { if (o instanceof THREE.Mesh && (o.material as THREE.Material).name === 'plastic') holders.push(o); });
+  for (const o of holders) moveAhead(o, -1.9, get('bumper_front'));
+  car.add(bones(mats));
+
   const place = (o: THREE.Object3D): THREE.Vector3 => new THREE.Vector3(o.position.x, o.position.y, o.position.z - MIDDLE).multiplyScalar(RX7_SCALE);
   const wheels: THREE.Group[] = [], spinners: THREE.Group[] = [], struts: THREE.Group[] = [], looks: WheelLook[] = [];
   WHEELS.forEach((name, i) => {
@@ -225,16 +234,30 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   car.position.z = -MIDDLE * RX7_SCALE;
   body.add(car);
 
-  const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false, shrug: 1.2, soft: 1.35, dings: true });
+  const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false, shrug: 1.2, soft: 1.6, dings: true });
   // where every painted spot was on the undamaged car: scratches stay on their panel when it bends or flies off
   for (const s of damage.skins) if (WORN.test((s.mesh.material as THREE.Material).name)) { s.mesh.geometry.setAttribute('rest', new THREE.BufferAttribute(s.rest, 3)); s.mesh.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(s.count), 1)); }
   root.traverse((o) => { if (o instanceof THREE.Mesh && WORN.test((o.material as THREE.Material).name) && !o.geometry.getAttribute('rest')) { const n = o.geometry.getAttribute('position').count; o.geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-9), 3)); o.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(n), 1)); } });
+  root.traverse((o) => { if (o instanceof THREE.Mesh && RIM.test((o.material as THREE.Material).name)) o.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(o.geometry.getAttribute('position').count), 1)); });
   const marks = new Marks();
   const joined = new Joined(car, body, PHONE ? simpleCabin(mats) : null);
   damage.onShape = (mesh) => joined.shape(mesh);
   damage.onMoved = (object, gone) => joined.moved(object, gone);
   damage.onTouched = (hurt) => { if (!hurt) joined.restore(); };
-  damage.onRepair = () => marks.repair();
+  // rims that scraped along something: one number per wheel, kept on the wheel's own corners
+  const rims = wheels.map((w) => { const list: { hurt: THREE.BufferAttribute }[] = []; w.traverse((o) => { if (o instanceof THREE.Mesh && RIM.test((o.material as THREE.Material).name)) list.push({ hurt: o.geometry.getAttribute('hurt') as THREE.BufferAttribute }); }); return { list, worn: 0, drawn: 0 }; });
+  const rim = (i: number, worn: number): void => {
+    const r = rims[i]; r.worn = Math.min(1, worn);
+    const step = Math.ceil(r.worn * 5) / 5; // sent to the graphics chip only a few times
+    if (step === r.drawn) return;
+    r.drawn = step;
+    for (const { hurt } of r.list) { (hurt.array as Float32Array).fill(step); hurt.needsUpdate = true; }
+  };
+  const scuff = (h: { x: number; z: number; dx: number; dz: number }, much: number): void => {
+    if (Math.abs(h.dx) < 0.5) return;
+    wheels.forEach((w, i) => { if (Math.sign(w.position.x) === Math.sign(h.x) && Math.abs(w.position.z - h.z) < 0.9) rim(i, rims[i].worn + much * 0.06); });
+  };
+  damage.onRepair = () => { marks.repair(); rims.forEach((_, i) => rim(i, 0)); };
   // hood camera: the driver's view starts at the windshield, so nothing behind it is drawn
   const inside = ['windshield', 'interior', 'steering'].map(get);
   let shown = true;
@@ -242,5 +265,5 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     get visible() { return shown; },
     set visible(on: boolean) { shown = on; for (const o of inside) o.visible = on; },
   };
-  return { root, body, cabin, wheels, spinners, struts, apart: (on) => joined.apart(on), turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.9, 16], damage, marks };
+  return { root, body, cabin, wheels, spinners, struts, apart: (on) => joined.apart(on), turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.9, 16], damage, marks, scuff };
 }
