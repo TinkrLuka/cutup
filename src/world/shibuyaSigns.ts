@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BOARDS, CLOSED, FISH, GATE, LANTERNS, MORE, NAMES, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
+import { BANNERS, BOARDS, CLOSED, CURTAINS, FISH, GATE, LAMPSIGNS, LANTERNS, MORE, NAMES, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -83,6 +83,13 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   }));
   a.cell(PLAQUE, (g, w, h) => { fill(g, w, h, '#0f4a34', '#1a6044'); g.strokeStyle = '#c8973a'; g.lineWidth = 14; g.strokeRect(9, 9, w - 18, h - 18); g.fillStyle = '#e8bd55'; line(g, '山龍金', w / 2, h * 0.53, w * 0.86, 190, MINCHO, 900); });
   a.cell(UPRIGHT, (g, w, h) => { fill(g, w, h, '#0f4a34', '#1a6044'); g.strokeStyle = '#c8973a'; g.lineWidth = 16; g.strokeRect(9, 9, w - 18, h - 18); g.fillStyle = '#e8bd55'; down(g, '浅草寺', w / 2, h * 0.51, h * 0.86, 150, MINCHO); });
+
+  // split curtains: dyed cloth, letters left white, a slit between the strips
+  ([['そば', '#1d3557', '#e9e4d6'], ['茶屋', '#5a4a34', '#efe6d0'], ['お宿', '#2f5d62', '#ece8da'], ['酒', '#e6dfcd', '#22252e']] as const).forEach(([t, back, ink], i) => a.cell(CURTAINS[i], (g, w, h) => {
+    fill(g, w, h, back); g.fillStyle = ink; const n = [...t]; n.forEach((l, j) => { g.font = `800 150px ${MINCHO}`; g.fillText(l, w * (n.length > 1 ? 0.25 + j * 0.5 : 0.5), h * 0.56); });
+    for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(${x % 8 ? '0,0,0' : '255,255,255'},.05)`; g.fillRect(x, 0, 2, h); } for (let k = 0; k < 4; k++) { const f = g.createLinearGradient(w * k / 4, 0, w * (k + 1) / 4, 0); f.addColorStop(0, 'rgba(0,0,0,.4)'); f.addColorStop(0.3, 'rgba(255,255,255,.1)'); f.addColorStop(1, 'rgba(0,0,0,.28)'); g.fillStyle = f; g.fillRect(w * k / 4, 0, w / 4, h); if (k) { g.fillStyle = '#080706'; g.fillRect(w * k / 4 - 2, h * 0.16, 5, h); } } }));
+  ([['五平餅', '#8c1c16', '#f6ead2'], ['手焼せんべい', '#f0e6cf', '#8c1c16'], ['栗きんとん', '#23406e', '#f4efe0']] as const).forEach(([t, back, ink], i) => a.cell(BANNERS[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; down(g, t, w / 2, h * 0.5, h * 0.88, 96, MINCHO); for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(0, h * k / 6 + 14, w, 9); } }));
+  ['馬籠宿', '御食事', '御休処', '祇園', '甘味処'].forEach((t, i) => a.cell(LAMPSIGNS[i], (g, w, h) => { const f = g.createRadialGradient(w / 2, h * 0.52, 10, w / 2, h / 2, h * 0.6); f.addColorStop(0, '#ffe9bd'); f.addColorStop(1, '#d79a55'); g.fillStyle = f; g.fillRect(0, 0, w, h); g.fillStyle = '#16100c'; down(g, t, w / 2, h * 0.5, h * 0.86, w * 0.69, MINCHO); g.strokeStyle = '#2a1a10'; g.lineWidth = 9; g.strokeRect(0, 0, w, h); }));
 
   // what runs over the big screens between the adverts
   const s = new Sheet(SCREENS[0], SCREENS[1]);

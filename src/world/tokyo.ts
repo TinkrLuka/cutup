@@ -107,7 +107,7 @@ export class Tokyo {
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'shrub' || stuff === 'leaf' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }

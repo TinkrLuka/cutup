@@ -1,6 +1,7 @@
 import type { Spot } from '../sim/area.ts';
 import type { Rng } from '../sim/rng.ts';
 import type { Pile, TownLamp } from './areaShape.ts';
+import { dress } from './oldStreet.ts';
 
 // Houses of old Japan and of the quiet quarters: wooden fronts, tiled roofs with deep eaves, garden walls. And the great landmarks:
 // the white castle, the red steel tower, the big wheel. Shapes only; how they look is in homes.ts.
@@ -51,10 +52,11 @@ export function canopy(s: Pile, a: Spot, b: Spot, n: Spot, h: number, deep: numb
   s.quad(P(a, deep, h - drop), P(b, deep, h - drop), P(b, 0, h), P(a, 0, h), N, [0, 0, l, e], [kind, seed, l, e]); s.quad(P(a, deep, h - drop - 0.12), P(b, deep, h - drop - 0.12), P(b, deep, h - drop), P(a, deep, h - drop), [n[0], n[1], 0], [0, 0, l, 0.12], [BOARDS, seed, 1, 1]);
   s.quad(P(b, deep, h - drop - 0.12), P(a, deep, h - drop - 0.12), P(a, 0, h - 0.12), P(b, 0, h - 0.12), [0, 0, -1], [0, 0, l, e], [BOARDS, seed, 1, 1]);
 }
-/** a red or white paper lantern with black caps */
-export function lantern(glow: Pile, x: number, y: number, h: number, r: number, c: number[]): void {
-  const rows = 4, sides = 8; glow.at(x, y); let last: number[] = [];
-  for (let j = 0; j <= rows; j++) { const t = -0.42 + 0.84 * j / rows, w = r * Math.sqrt(1 - (t * 2) ** 2 * 0.72), now: number[] = [], k = 0.55 + 0.75 * (1 - Math.abs(t) * 2); for (let i = 0; i <= sides; i++) { const a = i / sides * Math.PI * 2, n: V = [Math.cos(a), Math.sin(a), 0]; now.push(glow.corner([x + n[0] * w, y + n[1] * w, h + t * r * 2.6], n, i / sides, j / rows, [c[0], c[1], c[2], c[3] * k])); } if (last.length) for (let i = 0; i < sides; i++) { glow.tri(last[i], last[i + 1], now[i + 1]); glow.tri(last[i], now[i + 1], now[i]); } last = now; }
+/** a round red paper lantern on hoops, black rings above and below */
+export function paperLantern(g: Ground, x: number, y: number, z: number, r: number): void {
+  const rows = 12, sides = 14, { glow, metal } = g; glow.at(x, y); let last: number[] = [];
+  for (let j = 0; j <= rows; j++) { const t = j / rows * 2 - 1, hoop = j % 2 ? 1 : 0.965, w = r * Math.sqrt(1 - t * t * 0.8) * hoop, k = (0.5 + 0.55 * (1 - Math.abs(t + 0.15))) * (j % 2 ? 1.1 : 0.62), now: number[] = []; for (let i = 0; i <= sides; i++) { const a = i / sides * Math.PI * 2, n: V = [Math.cos(a), Math.sin(a), 0]; now.push(glow.corner([x + n[0] * w, y + n[1] * w, z + t * r * 1.12], n, i / sides, j / rows, [0.95, 0.045, 0.02, 0.85 * k])); } if (last.length) for (let i = 0; i < sides; i++) { glow.tri(last[i], last[i + 1], now[i + 1]); glow.tri(last[i], now[i + 1], now[i]); } last = now; }
+  for (const f of [-1, 1]) metal.pipe([x, y, z + f * r * 1.1 - 0.03], [x, y, z + f * r * 1.1 + 0.03], r * 0.5, 12, [0.02, 0.018, 0.016, 0.5]); metal.pipe([x, y, z + r * 1.1], [x, y, z + r * 1.1 + 0.4], 0.012, 4, [0.03, 0.03, 0.03, 0.3]);
 }
 
 /** A wall of a family house from the pictures 8 to 13 (see fronts.ts). Only the front has the door; the sides show the other bays. */
@@ -70,7 +72,7 @@ function gablePiece(front1: Pile, a: V, b: V, t: V, n: V, seed: number, layer: n
     const id = p.map(([u, v]) => front1.corner([a[0] + (b[0] - a[0]) * u / l, a[1] + (b[1] - a[1]) * u / l, a[2] + v], n, 3.09 + (u - x) / 1.82, 1.44 + (v - y) / 2.75, [seed, layer, 4, 2])); for (let i = 1; i + 1 < id.length; i++) front1.tri(id[0], id[i], id[i + 1]); }
 }
 
-export interface Ground { front1: Pile; home: Pile; metal: Pile; glow: Pile; sources: TownLamp[]; halo: number[][]; rnd: Rng }
+export interface Ground { front1: Pile; home: Pile; metal: Pile; glow: Pile; sources: TownLamp[]; halo: number[][]; rnd: Rng; /** curtains, banners and written signs go here */ sign?: Pile; /** plants in pots: place, size, how high the pot is */ pots?: number[][] }
 /** What stands out from the front of a family house: a little roof over the door, a lamp, a balcony with washing on it. */
 function porch(g: Ground, a: Spot, b: Spot, n: Spot, l: number, eaves: number, seed: number, layer: number, near: (x: number, y: number) => boolean): void {
   const { metal, glow, home } = g, bay = l / Math.max(1, Math.round(l / 1.82)), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, A = Math.atan2(ux, uy), at = (t: number, o: number): [number, number] => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o], luck = seed * 31.7 % 1, white = layer === 12, door = (white ? 1.62 : 0.5) * bay, high = eaves > 4.1 ? eaves / 2 : eaves, frame = layer === 9 ? [0.05, 0.05, 0.055, 0.3] : layer === 8 || layer === 11 ? [0.1, 0.07, 0.05, 0.3] : [0.42, 0.42, 0.42, 0.4];
@@ -85,7 +87,7 @@ function porch(g: Ground, a: Spot, b: Spot, n: Spot, l: number, eaves: number, s
 }
 /** One wooden town house or one house of the quiet quarters. front: which wall looks at the street */
 export function oldHouse(g: Ground, p: Spot[], high: number, seed: number, style: string, front: { a: Spot; b: Spot; n: Spot; l: number } | null, near: (x: number, y: number) => boolean): boolean {
-  const { home, glow, rnd } = g; let b = boxOf(p); if (b.fill < 0.66 || b.w < 2.4) return false;
+  const { home, glow, rnd } = g; let b = boxOf(p); if (b.fill < (style === 'post' ? 0.4 : 0.66) || b.w < 2.4) return false;
   const wood = style === 'wood' || style === 'post', eaves = wood ? Math.min(5.6, Math.max(3.1, high * 0.66)) : Math.min(5.9, Math.max(3, high * 0.7)), pick = seed * 7.3 % 1;
   // old houses turn their long roof to the street
   if (front && wood) { const along = Math.atan2(front.b[0] - front.a[0], front.b[1] - front.a[1]); if (Math.abs(Math.cos(along - b.a)) < 0.7) b = turned(b); }
@@ -94,9 +96,10 @@ export function oldHouse(g: Ground, p: Spot[], high: number, seed: number, style
     const r = p[(i + 1) % p.length], l = Math.hypot(r[0] - q[0], r[1] - q[1]); if (l < 0.2) return; const n: Spot = [(r[1] - q[1]) / l, -(r[0] - q[0]) / l], street = near((q[0] + r[0]) / 2 + n[0] * 1.5, (q[1] + r[1]) / 2 + n[1] * 1.5);
     const kind = wood && street && l > 2.2 ? MACHIYA : style === 'post' && pick > 0.45 ? PLASTER : BOARDS; if (!wood) { const face = !!front && front.a === q; houseWall(g.front1, q, r, n, 0, eaves, seed, layer, i, face && l > 2.6); if (face && l > 4.4) porch(g, q, r, n, l, eaves, seed, layer, near); return; } home.at(q[0], q[1]).quad([q[0], q[1], 0], [r[0], r[1], 0], [r[0], r[1], eaves], [q[0], q[1], eaves], [n[0], n[1], 0], [0, 0, l, eaves], [kind, seed, l, eaves]);
     if (wood && street && l > 2.2) {
-      if (eaves > 4.4) canopy(home, q, r, n, 3.05, 0.95, seed, tin ? TIN : KAWARA);
+      const balcony = !!g.sign && l > 2.6 && dress(g, g.sign, q, r, n, l, eaves, seed, style === 'post');
+      if (eaves > 4.4 && !balcony) canopy(home, q, r, n, 3.05, 0.95, seed, tin ? TIN : KAWARA);
       g.sources.push({ x: (q[0] + r[0]) / 2 + n[0] * 1.7, y: (q[1] + r[1]) / 2 + n[1] * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) });
-      if (rnd.next() < (style === 'post' ? 0.3 : 0.62)) { const t = rnd.range(0.15, 0.85) * l, x = q[0] + (r[0] - q[0]) * t / l + n[0] * 0.62, y = q[1] + (r[1] - q[1]) * t / l + n[1] * 0.62; if (style === 'post') { glow.box(x - n[0] * 0.3, y - n[1] * 0.3, 2.35, Math.atan2(n[0], n[1]), 0.26, 0.26, 0.5, [1, 0.72, 0.4, 2.1], true); } else lantern(glow, x, y, 2.12, 0.2, [1, 0.09, 0.025, 1.7]); g.halo.push([x, y, 2.2, 1, style === 'post' ? 0.6 : 0.24, style === 'post' ? 0.3 : 0.1, 0.8]); g.sources.push({ x: x + n[0] * 0.5, y: y + n[1] * 0.5, h: 2, c: [1, 0.42, 0.2], power: 0.05 }); }
+      if (rnd.next() < (style === 'post' ? 0.12 : 0.62)) { const t = rnd.range(0.15, 0.85) * l, x = q[0] + (r[0] - q[0]) * t / l + n[0] * 0.62, y = q[1] + (r[1] - q[1]) * t / l + n[1] * 0.62; if (style === 'post') { glow.box(x - n[0] * 0.3, y - n[1] * 0.3, 2.35, Math.atan2(n[0], n[1]), 0.26, 0.26, 0.5, [1, 0.72, 0.4, 2.1], true); } else paperLantern(g, x, y, 2.12, 0.2); g.halo.push([x, y, 2.2, 1, style === 'post' ? 0.6 : 0.24, style === 'post' ? 0.3 : 0.1, 0.8]); g.sources.push({ x: x + n[0] * 0.5, y: y + n[1] * 0.5, h: 2, c: [1, 0.42, 0.2], power: 0.05 }); }
     }
   });
   roof(home, b, eaves, rise, wood ? 0.75 : 0.55, !wood && seed * 13.7 % 1 < 0.4 ? b.w / 2 : 0, seed, tin ? TIN : KAWARA, PLASTER, wood ? undefined : g.front1, layer);

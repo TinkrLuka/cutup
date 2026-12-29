@@ -1,7 +1,7 @@
 import type { Cell } from './shibuyaSheet.ts';
 import type { AreaStreet, Spot } from '../sim/area.ts';
 import type { Pile } from './areaShape.ts';
-import { KAWARA, LACQUER, placer, RAFTERS, STONEWALL, type At, type Ground } from './homesShape.ts';
+import { KAWARA, LACQUER, paperLantern, placer, RAFTERS, STONEWALL, type At, type Ground } from './homesShape.ts';
 
 // The temple quarter of Asakusa at its real spots: the Thunder Gate with the giant paper lantern, the street of small shops,
 // the two storey gate, the great hall and the five storey pagoda. Red lacquer, white plaster, green slats, all lit from below.
@@ -155,17 +155,10 @@ export function skyTower(g: Ground, x: number, y: number, a: number, high: numbe
   g.halo.push([x, y, 350 * k, 0.35, 0.6, 1, 46], [x, y, 450 * k, 0.35, 0.6, 1, 34]);
 }
 
-/** a round red paper lantern on hoops, black rings above and below */
-function small(g: Ground, x: number, y: number, z: number, r: number): void {
-  const rows = 12, sides = 14, { glow, metal } = g; glow.at(x, y); let last: number[] = [];
-  for (let j = 0; j <= rows; j++) { const t = j / rows * 2 - 1, hoop = j % 2 ? 1 : 0.965, w = r * Math.sqrt(1 - t * t * 0.8) * hoop, k = (0.5 + 0.55 * (1 - Math.abs(t + 0.15))) * (j % 2 ? 1.1 : 0.62), now: number[] = []; for (let i = 0; i <= sides; i++) { const a = i / sides * Math.PI * 2, n: V = [Math.cos(a), Math.sin(a), 0]; now.push(glow.corner([x + n[0] * w, y + n[1] * w, z + t * r * 1.12], n, i / sides, j / rows, [0.95, 0.045, 0.02, 0.85 * k])); } if (last.length) for (let i = 0; i < sides; i++) { glow.tri(last[i], last[i + 1], now[i + 1]); glow.tri(last[i], now[i + 1], now[i]); } last = now; }
-  for (const f of [-1, 1]) metal.pipe([x, y, z + f * r * 1.1 - 0.03], [x, y, z + f * r * 1.1 + 0.03], r * 0.5, 12, [0.02, 0.018, 0.016, 0.5]); metal.pipe([x, y, z + r * 1.1], [x, y, z + r * 1.1 + 0.4], 0.012, 4, [0.03, 0.03, 0.03, 0.3]);
-}
-
 /** Red paper lanterns under the eaves of the small shops, and white globes on poles above them. */
 export function shopLanterns(g: Ground, streets: AreaStreet[], free: (x: number, y: number) => boolean): void {
   for (const s of streets) { if (s.n !== 'Nakamise Street') continue; let gone = 2;
     for (let i = 1, n = 0; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
       for (; gone < l; gone += 1.5, n++) for (const k of [-1, 1]) { const o = s.w + 0.75, x = a[0] + ux * gone + uy * k * o, y = a[1] + uy * gone - ux * k * o; if (!free(x + uy * k * 2.2, y - ux * k * 2.2)) continue;
-        small(g, x, y, 2.95, 0.3); if (n % 6 === 0) { g.metal.pipe([x, y, 0], [x, y, 5.1], 0.05, 6, [0.4, 0.05, 0.03, 0.4]); for (let q = 0; q < 6; q++) { const e = (t: number): number => 0.23 * Math.sin(Math.PI * t / 6), z = (t: number): number => 5.3 - 0.23 * Math.cos(Math.PI * t / 6); g.glow.pipe([x, y, z(q)], [x, y, z(q + 1)], Math.max(0.02, e(q)), 18, [1, 0.94, 0.82, 2.6], Math.max(0.02, e(q + 1))); } g.sources.push({ x, y, h: 5, c: [1, 0.9, 0.76], power: 0.3 }); } } gone -= l; } }
+        paperLantern(g, x, y, 2.95, 0.3); if (n % 6 === 0) { g.metal.pipe([x, y, 0], [x, y, 5.1], 0.05, 6, [0.4, 0.05, 0.03, 0.4]); for (let q = 0; q < 6; q++) { const e = (t: number): number => 0.23 * Math.sin(Math.PI * t / 6), z = (t: number): number => 5.3 - 0.23 * Math.cos(Math.PI * t / 6); g.glow.pipe([x, y, z(q)], [x, y, z(q + 1)], Math.max(0.02, e(q)), 18, [1, 0.94, 0.82, 2.6], Math.max(0.02, e(q + 1))); } g.sources.push({ x, y, h: 5, c: [1, 0.9, 0.76], power: 0.3 }); } } gone -= l; } }
 }
