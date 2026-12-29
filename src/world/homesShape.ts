@@ -8,7 +8,7 @@ import { dress } from './oldStreet.ts';
 
 type V = [number, number, number];
 /** what a face is made of, as the material reads it from data.x. data: kind, seed, width, height */
-export const KAWARA = 0, MACHIYA = 1, BOARDS = 2, PLASTER = 3, STONEWALL = 4, TIN = 5, HOME = 6, BLOCKS = 7, KEEP = 8, HILL = 9, PAVE = 10, PALACE = 11, /** painted wood of a temple: colour 0 red, 1 white, 2 green, 3 gold, 4 stone; how brightly it is lit from below */ LACQUER = 12, /** rows of rafters under temple eaves: 0 from below, 1 their ends */ RAFTERS = 13;
+export const KAWARA = 0, MACHIYA = 1, BOARDS = 2, PLASTER = 3, STONEWALL = 4, TIN = 5, HOME = 6, BLOCKS = 7, KEEP = 8, HILL = 9, PAVE = 10, PALACE = 11, /** painted wood of a temple: colour 0 red, 1 white, 2 green, 3 gold, 4 stone; how brightly it is lit from below */ LACQUER = 12, /** rows of rafters under temple eaves: 0 from below, 1 their ends */ RAFTERS = 13, /** the great mountain far away */ FUJI = 14;
 /** the smallest box around a house. a: heading of its long side; w across it, l along it; fill: how much of the box the house takes */
 export interface Box { x: number; y: number; a: number; w: number; l: number; fill: number }
 export function boxOf(p: Spot[]): Box {

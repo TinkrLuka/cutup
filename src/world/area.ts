@@ -37,7 +37,7 @@ function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     });
     // gardens and yards of the quiet quarters: gravel, trodden earth, weeds
     If(abs(kind.sub(3)).lessThan(0.5).and(q.greaterThan(1.1)), () => {
-      const yard: N = smoothstep(1.15, 1.35, q.sub(mix(float(2.5), float(0), lane))).toVar(), grass1: N = surface(SURFACE.grass, at.yx, 2.7).mul(vec3(0.5, 0.53, 0.36)), pebble: N = hash(floor(at.yx.div(0.035))).mul(smoothstep(0.03, 0.008, w)).mul(0.5).add(0.7), gravel: N = vec3(0.155, 0.142, 0.122).mul(pebble).mul(near.w.mul(0.5).add(0.7));
+      const yard: N = smoothstep(1.15, 1.35, q.sub(mix(float(2.5), float(0), lane))).mul(smoothstep(-0.6, -0.4, spot)).toVar(), grass1: N = surface(SURFACE.grass, at.yx, 2.7).mul(vec3(0.5, 0.53, 0.36)), pebble: N = hash(floor(at.yx.div(0.035))).mul(smoothstep(0.03, 0.008, w)).mul(0.5).add(0.7), gravel: N = vec3(0.155, 0.142, 0.122).mul(pebble).mul(near.w.mul(0.5).add(0.7));
       const weeds: N = smoothstep(0.42, 0.62, wide.y.mul(0.6).add(far.z.mul(0.45))); base.assign(mix(base, mix(gravel, grass1, weeds).mul(wide.z.mul(0.5).add(0.6)), yard)); slab.assign(slab.mul(yard.oneMinus())); dry.assign(max(dry, yard)); matte.assign(yard);
     });
     paint.assign(paint.mul(pave.oneMinus()));
