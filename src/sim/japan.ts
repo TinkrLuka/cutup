@@ -30,7 +30,8 @@ export const PLACES: Record<string, Place> = {
 export interface Stop { theme: string; name: string; /** degrees east and north */ at: [number, number] }
 export interface Link { a: string; /** which way out of a */ ga: string; b: string; gb: string; via: Stop[]; /** how full the road is */ busy: [number, number] }
 const stop = (theme: string, name: string, east: number, north: number): Stop => ({ theme, name, at: [east, north] });
-const CITY: [number, number] = [0.6, 1], LAND: [number, number] = [0.3, 0.7], WILD: [number, number] = [0.12, 0.4];
+const CITY: [number, number] = [0.6, 1], LAND: [number, number] = [0.3, 0.7];
+export const WILD: [number, number] = [0.12, 0.4];
 export const LINKS: Link[] = [
   // Tokyo
   { a: 'shibuya', ga: 'Shinjuku', b: 'kabukicho', gb: 'Shibuya', busy: CITY, via: [stop('white tunnel', 'Yamate Tunnel', 139.685, 35.677)] },

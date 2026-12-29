@@ -1,8 +1,8 @@
 import { AREAS } from '../areas/index.ts';
 import { BEYOND, depth, fieldOf, gatesOf, netOf, onLane, rimOf, type LaneSpot, type Spot, type AreaMap, type Field, type Gate, type Net } from './area.ts';
 import { Endless, Part, type Placed } from './endless.ts';
-import { GROUND, LINKS, PLACES, START, type Link } from './japan.ts';
-import { rampDown, moodBy, rampUp, themeOf, type PartPlan } from './places.ts';
+import { GROUND, LINKS, PLACES, START, WILD, type Link } from './japan.ts';
+import { COUNTRYSIDE, rampDown, moodBy, rampUp, themeOf, type PartPlan } from './places.ts';
 import { Rng } from './rng.ts';
 import type { RoadPoint, RoadPos } from './road.ts';
 
@@ -103,11 +103,15 @@ export class Country extends Endless {
   /** The next part of a trip, or null when only the town is left. */
   private onward(t: Trip): Part | null {
     const stops = t.back ? [...t.link.via].reverse() : t.link.via;
-    if (t.joiner && t.i < stops.length) { t.joiner = false; const stop = stops[t.i++]; return this.fresh(themeOf(stop.theme), stop.name === 'Rainbow Bridge' ? undefined : { white: true }); }
-    if (t.i < stops.length) { t.joiner = true; return this.fresh(themeOf('highway')); }
+    if (t.joiner && t.i < stops.length) { t.joiner = false; const stop = stops[t.i++]; return this.fresh(themeOf(stop.theme), stop.name === 'Rainbow Bridge' ? undefined : { white: true, ...this.fujiFrom(t) }); }
+    if (t.i < stops.length) { // between the mountains and on the lonely roads there are no towers
+      t.joiner = true; const from = AREAS[t.back ? t.link.b : t.link.a], wild = t.link.busy[1] <= WILD[1], hills = stops[t.i].theme === 'pass' || stops[t.i - 1]?.theme === 'pass';
+      return this.fresh(themeOf('highway'), { ...(t.i ? wild || hills ? COUNTRYSIDE : {} : moodBy(from.style)), ...(t.i ? this.fujiFrom(t) : {}) }); }
     if (t.i === stops.length) { t.i++; const to = AREAS[t.to], g = gatesOf(to)[t.gate]; return new Part({ ...rampDown(this.luck), ...moodBy(to.style), town: { x: g.x, y: g.y, out: g.out, box: to.box, end: true } }); }
     return null;
   }
+  /** on the roads around the mountain it is there to be seen */
+  private fujiFrom(t: Trip): Partial<PartPlan> { const { a, b, via } = t.link; if (a !== 'fujiyoshida' && b !== 'fujiyoshida' && !via.some((v) => v.name === 'Hakone')) return {}; return { fuji: t.to === 'fujiyoshida' || t.to === 'minatomirai' || t.to === 'gion' ? 1 : -1 }; }
   private fresh(theme: { make(r: Rng, lean: number): PartPlan }, more?: Partial<PartPlan>): Part { return new Part({ ...theme.make(this.luck, 0), ...more }); }
 
   protected override next(): Part { return this.onward(this.trip!) as Part; }

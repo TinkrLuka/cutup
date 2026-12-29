@@ -120,11 +120,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
     // wet tiles and glass take up the glow of the sky over the city
     // snow under a clear night sky; the forests below it lose themselves in the dark
     const far: N = vec3(0).toVar(); If(is(FUJI), () => {
-      // gullies run down from the rim: broad ones, narrow ones, and a fine grain; the snow reaches further down inside them
-      const broad: N = map4(grime.wear, vec2(p.x.mul(9), p.y.mul(0.9))).toVar(), fine: N = map4(grime.concrete, vec2(p.x.mul(17), p.y.mul(1.7))).toVar(), grain: N = map4(grime.concrete, vec2(p.x.mul(44), p.y.mul(5))).toVar();
-      const edge: N = float(0.57).add(broad.y.sub(0.5).mul(0.2)).add(fine.x.sub(0.5).mul(0.26)).add(grain.y.sub(0.5).mul(0.16)), snow: N = smoothstep(edge.sub(0.1), edge.add(0.16), p.y).toVar();
-      const moon: N = n.dot(normalize(vec3(-0.55, 0.62, 0.5))).mul(0.75).add(0.5).add(broad.x.sub(0.5).mul(0.3)).clamp(0.14, 1.2), rock: N = vec3(0.021, 0.022, 0.034).mul(broad.x.mul(0.5).add(fine.y.mul(0.4)).add(0.5)), low: N = smoothstep(0.04, 0.42, p.y).oneMinus();
-      far.assign(mix(mix(rock, vec3(0.17, 0.195, 0.255).mul(grain.x.mul(0.25).add(0.85)), snow).mul(moon), vec3(0.007, 0.007, 0.011), low));
+      far.assign(fujiLook(p, n));
     });
     If(is(FUJI), () => { c.assign(vec3(0)); shine.assign(vec3(0)); gloss.assign(0); });
     return mix(vec3(0), far, step(13.5, kind)).add(hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12)))).mul(step(kind, 13.5)));
@@ -132,6 +128,14 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
   return m;
 }
 
+/** Mount Fuji by moonlight. p.x: once around, p.y: 0 foot, 1 rim; n: the way the slope looks */
+export const fujiLook = (p: N, n: N): N => {
+  // gullies run down from the rim: broad ones, narrow ones, and a fine grain; the snow reaches further down inside them
+  const broad: N = map4(grime.wear, vec2(p.x.mul(9), p.y.mul(0.9))).toVar(), fine: N = map4(grime.concrete, vec2(p.x.mul(17), p.y.mul(1.7))).toVar(), grain: N = map4(grime.concrete, vec2(p.x.mul(44), p.y.mul(5))).toVar();
+  const edge: N = float(0.57).add(broad.y.sub(0.5).mul(0.2)).add(fine.x.sub(0.5).mul(0.26)).add(grain.y.sub(0.5).mul(0.16)), snow: N = smoothstep(edge.sub(0.1), edge.add(0.16), p.y).toVar();
+  const moon: N = n.dot(normalize(vec3(-0.55, 0.62, 0.5))).mul(0.75).add(0.5).add(broad.x.sub(0.5).mul(0.3)).clamp(0.14, 1.2), rock: N = vec3(0.021, 0.022, 0.034).mul(broad.x.mul(0.5).add(fine.y.mul(0.4)).add(0.5)), low: N = smoothstep(0.04, 0.42, p.y).oneMinus();
+  return mix(mix(rock, vec3(0.17, 0.195, 0.255).mul(grain.x.mul(0.25).add(0.85)), snow).mul(moon), vec3(0.007, 0.007, 0.011), low);
+};
 /** Shop windows. uv: metres. data: seed, width, height, which room (below 0: closed for the night) */
 function shopLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
