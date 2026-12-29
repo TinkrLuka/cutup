@@ -5,6 +5,9 @@ import type { CarSpec, Tune } from './params.ts';
 import type { Road, RoadPoint } from './road.ts';
 import { MAX_TRAFFIC, Traffic } from './traffic.ts';
 
+/** How much of a knock to your own car counts. Slow ones do little; from about 60 mph lost at once it is all of it. */
+export const counted = (jolt: number): number => { const t = Math.max(0, Math.min(1, (jolt - K.softFrom) / Math.max(1, K.softFull - K.softFrom))); return 1 - K.softHits * (1 - t * t * (3 - 2 * t)); };
+
 /** Everything that moves, stepped together 120 times a second. */
 export class Sim {
   readonly road: Road;
@@ -97,11 +100,13 @@ export class Sim {
       const old = jolt[h.slot];
       jolt[h.slot] += h.strength;
       const limit = h.slot ? K.lifeNpc : K.lifeYou * (1 + K.lifeEase * this.forgive);
-      const add = ((jolt[h.slot] / limit) ** K.hurtCurve - (old / limit) ** K.hurtCurve) * this.damage;
+      const eased = (v: number): number => h.slot ? v : v * counted(v);
+      h.counts = h.slot ? 1 : counted(jolt[0]);
+      const add = ((eased(jolt[h.slot]) / limit) ** K.hurtCurve - (eased(old) / limit) ** K.hurtCurve) * this.damage;
       if (h.slot === 0) {
         car.hurt += add;
         this.shock = Math.max(this.shock, h.strength);
-        if (h.z < -1) car.pull = Math.max(-1, Math.min(1, car.pull + h.dx * h.strength * K.bentWheel * this.damage));
+        if (h.z < -1) car.pull = Math.max(-1, Math.min(1, car.pull + h.dx * h.strength * h.counts * K.bentWheel * this.damage));
         if (car.hurt >= 1) car.dead = true;
       } else traffic.hurt[h.slot - 1] += add * (traffic.rage[h.slot - 1] > 0 && h.by <= 0 ? 1 + 0.6 * K.rageWeak : 1); // angry cars break sooner, by you and by walls
     }

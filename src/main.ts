@@ -387,7 +387,7 @@ async function boot(): Promise<void> {
         d = c.damage;
       }
       const sc = d.root.scale;
-      d.hit(h.x / sc.x, h.y / sc.y, h.z / sc.z, h.dx, h.dy, h.dz, h.strength * Math.max(0.35, Math.min(1.3, settings.damage)), h.spread);
+      d.hit(h.x / sc.x, h.y / sc.y, h.z / sc.z, h.dx, h.dy, h.dz, h.strength * h.counts * Math.max(0.35, Math.min(1.3, settings.damage)), h.spread);
       d.root.localToWorld(at3.set(h.x / sc.x, h.y / sc.y, h.z / sc.z));
       const loud = near(at3.x, at3.z) * Math.min(1, 0.15 + h.strength / 16);
       if (loud > 0.05 && (now - lastHit > 60 || h.strength > 8)) { lastHit = now; sound.play('hit', loud, side(at3.x, at3.z)); }
