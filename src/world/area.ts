@@ -3,7 +3,7 @@ import { Fn, If, abs, attribute, cameraPosition, cross, dot, exp, float, floor, 
 import { GREEN, RED, ROUNDTRIP, YELLOW as AMBER } from '../sim/area.ts';
 import type { Mirror } from './mirror.ts';
 import { carLight, cover, grime, hash, hash1, hazed, inFront, lampLight, map4, night, roadNormal, roadPlace, townDeep, townLane, type N } from './night.ts';
-import { rooms, surface, SURFACE } from './photos.ts';
+import { rooms, surface, SURFACE, turf as sward } from './photos.ts';
 import { asphalt, type Ground } from './surface.ts';
 
 // How the ground of a town looks. Its shapes are in areaShape.ts. Where the road ends the material reads from the same field the walls come from.
@@ -28,35 +28,51 @@ function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
       const granite: N = mix(vec3(0.24, 0.235, 0.225), vec3(0.31, 0.3, 0.285), hash(gid.add(0.3))).mul(near.w.mul(0.3).add(0.8)).mul(wide.y.mul(0.4).add(0.75)).mul(gap.mul(-0.65).add(1)), moss: N = surface(SURFACE.grass, at.yx, 2.7).mul(vec3(0.5, 0.56, 0.32)), rough: N = mix(surface(SURFACE.stone, at.yx, 3.4).mul(0.8), moss, smoothstep(0.45, 0.68, wide.y.mul(0.62).add(near.w.mul(0.32)).add(q.mul(0.03))).mul(0.85));
       const line: N = cover(abs(q.add(0.35)), 0.06, max(fwidth(q), 0.001)), tar: N = mix(base, surface(SURFACE.asphalt, at.yx, 3).mul(1.25).mul(wide.y.mul(0.5).add(0.7)), pave);
       const own: N = mix(mix(granite, mix(granite, rough, smoothstep(-1.55, -1.45, q)), step(1.5, kind).mul(temple.oneMinus())), mix(tar, vec3(0.42), line.mul(0.75)), step(2.5, kind).mul(temple.oneMinus())).toVar();
-      const lawn: N = mix(step(3.5, kind), smoothstep(0.65, 0.85, spot), temple).toVar(), turf: N = mix(surface(SURFACE.grass, at.yx, 3.1), surface(SURFACE.grass, at.yx.mul(0.73).add(7.3), 3.1), smoothstep(0.35, 0.65, wide.y)).mul(vec3(0.62, 0.8, 0.5)).mul(wide.z.mul(0.7).add(0.5)); own.assign(mix(own, turf, lawn)); dry.assign(max(dry, lawn.mul(lane))); matte.assign(lawn.mul(lane));
+      const lawn: N = mix(step(3.5, kind), smoothstep(0.65, 0.85, spot), temple).toVar(), turf: N = mix(sward(at.yx, 3.1), sward(at.yx.mul(0.73).add(7.3), 3.1), smoothstep(0.35, 0.65, wide.y)).mul(0.72).mul(wide.z.mul(0.7).add(0.5)); own.assign(mix(own, turf, lawn)); dry.assign(max(dry, lawn.mul(lane))); matte.assign(lawn.mul(lane));
       base.assign(mix(base, own, lane)); slab.assign(mix(slab, step(kind, 2.5).add(temple.mul(lawn.oneMinus())).mul(0.8), lane)); paint.assign(paint.mul(lane.oneMinus())); slab.assign(slab.max(pave.mul(lane.oneMinus()).mul(0.9)));
     }).Else(() => { slab.assign(pave.mul(0.9)); });
     If(abs(kind.sub(2)).lessThan(0.5).and(q.greaterThan(0.2)), () => { // meadows and the floor of the woods around a post town
-      const wood: N = smoothstep(0.3, 0.7, lane.oneMinus()).mul(smoothstep(0.35, 0.6, q)), turf: N = surface(SURFACE.grass, at.yx, 3.1).mul(mix(vec3(0.55, 0.6, 0.38), vec3(0.42, 0.36, 0.24), smoothstep(0.35, 0.7, far.z))).mul(wide.z.mul(0.6).add(0.55));
+      const wood: N = smoothstep(0.3, 0.7, lane.oneMinus()).mul(smoothstep(0.35, 0.6, q)), turf: N = sward(at.yx, 3.1, smoothstep(0.35, 0.7, far.z).mul(0.45).add(0.2)).mul(0.6).mul(wide.z.mul(0.6).add(0.55));
       base.assign(mix(base, turf, wood)); slab.assign(slab.mul(wood.oneMinus())); dry.assign(max(dry, wood)); matte.assign(wood);
     });
     // gardens and yards of the quiet quarters: gravel, trodden earth, weeds
     If(abs(kind.sub(3)).lessThan(0.5).and(q.greaterThan(1.1)), () => {
-      const yard: N = smoothstep(1.15, 1.35, q.sub(mix(float(2.5), float(0), lane))).mul(smoothstep(-0.6, -0.4, spot)).toVar(), grass1: N = surface(SURFACE.grass, at.yx, 2.7).mul(vec3(0.5, 0.53, 0.36)), pebble: N = hash(floor(at.yx.div(0.035))).mul(smoothstep(0.03, 0.008, w)).mul(0.5).add(0.7), gravel: N = vec3(0.155, 0.142, 0.122).mul(pebble).mul(near.w.mul(0.5).add(0.7));
+      const yard: N = smoothstep(1.15, 1.35, q.sub(mix(float(2.5), float(0), lane))).mul(smoothstep(-0.6, -0.4, spot)).toVar(), grass1: N = sward(at.yx, 2.7).mul(0.55), pebble: N = hash(floor(at.yx.div(0.035))).mul(smoothstep(0.03, 0.008, w)).mul(0.5).add(0.7), gravel: N = vec3(0.155, 0.142, 0.122).mul(pebble).mul(near.w.mul(0.5).add(0.7));
       const weeds: N = smoothstep(0.42, 0.62, wide.y.mul(0.6).add(far.z.mul(0.45))); base.assign(mix(base, mix(gravel, grass1, weeds).mul(wide.z.mul(0.5).add(0.6)), yard)); slab.assign(slab.mul(yard.oneMinus())); dry.assign(max(dry, yard)); matte.assign(yard);
     });
     paint.assign(paint.mul(pave.oneMinus()));
   } });
 }
-/** White and yellow paint, worn by tires. data.x: 2 white, 3 yellow */
+/** What is written on the road: stop, and how fast one may drive */
+function words(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const put = (t: string, x: number, y: number, wide: number, high: number, font: string): void => { g.save(); g.font = `${font}`; const m = g.measureText(t), w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; g.translate(x, y); g.scale(wide / w, high / h); g.fillText(t, (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); g.restore(); };
+  [...'止まれ'].forEach((t, i) => put(t, 128, 175 + i * 337, 226, 276, '700 200px "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif')); ['30', '40', '50'].forEach((t, i) => put(t, 384 + i * 256, 512, 220, 960, '700 200px "Helvetica Neue", Arial, sans-serif'));
+  const t = new THREE.CanvasTexture(c); t.flipY = false; t.anisotropy = 16; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
+}
+/** What lies on the asphalt. data.x: 2 white, 3 yellow, 4 a manhole lid (uv -1 to 1), 5 a repair (y width, z length, w which), 6 writing (y which) */
 function paintLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
-  return asphalt(mirror, { free: true, lines: () => float(0) as N, ground: ({ near, wide, far, base, paint }: Ground) => {
-    const yellow: N = step(2.5, attribute('data', 'vec4').x), gone: N = smoothstep(0.42, 1, wide.w.mul(0.55).add(far.z.mul(0.3)).add(near.z.oneMinus().mul(0.4))).mul(0.8);
-    const white: N = mix(vec3(0.36, 0.35, 0.32), vec3(0.62, 0.61, 0.57), wide.z.mul(0.6).add(near.w.mul(0.4)));
-    base.assign(mix(mix(white, vec3(0.56, 0.35, 0.04), yellow), base, gone)); paint.assign(gone.oneMinus().mul(0.75));
+  const text = words();
+  return asphalt(mirror, { free: true, lines: () => float(0) as N, ground: ({ near, wide, far, base, paint, dry }: Ground) => {
+    const k: N = attribute('data', 'vec4'), t: N = uv(), gone: N = smoothstep(0.42, 1, wide.w.mul(0.55).add(far.z.mul(0.3)).add(near.z.oneMinus().mul(0.4))).mul(0.8).toVar(), wx: N = max(fwidth(t.x), fwidth(t.y)).max(0.0008).toVar();
+    const said: N = texture(text, vec2(k.y.add(t.x).div(4), t.y)).r, white: N = mix(vec3(0.36, 0.35, 0.32), vec3(0.62, 0.61, 0.57), wide.z.mul(0.6).add(near.w.mul(0.4))), amber: N = vec3(0.56, 0.35, 0.04);
+    If(k.x.greaterThan(5.5), () => { const on: N = smoothstep(0.35, 0.65, said).mul(gone.oneMinus()); base.assign(mix(base, mix(white, amber, step(0.5, k.y)), on)); paint.assign(on.mul(0.75)); })
+      .ElseIf(k.x.greaterThan(4.5), () => { // cut out and filled again: newer and darker, or older and paler, sealed with tar along the edge
+        const edge: N = min(min(t.x, k.y.sub(t.x)), min(t.y, k.z.sub(t.y))).add(wide.w.sub(0.5).mul(0.03)), inside: N = smoothstep(0, 0.02, edge), seam: N = smoothstep(0.045, 0.02, abs(edge.sub(0.02))).mul(smoothstep(0.06, 0.02, wx)); base.assign(base.mul(mix(float(1), mix(float(0.62), float(1.3), step(0.6, k.w)), inside)).mul(seam.mul(-0.75).add(1))); paint.assign(0);
+      }).ElseIf(k.x.greaterThan(3.5), () => { // iron: a rim, a ring of long studs, a field of small ones, worn bright on top
+        const r: N = t.length(), round: N = cover(r, 0.97, wx), turn: N = t.x.div(abs(t.y).add(0.0001)).atan().mul(step(0, t.y).mul(2).sub(1)), near1: N = smoothstep(0.12, 0.02, wx), g: N = fract(t.mul(6.5)).sub(0.5), stud: N = smoothstep(0.36, 0.28, max(abs(g.x), abs(g.y))), ray: N = smoothstep(0.3, 0.2, abs(fract(turn.mul(28 / (2 * Math.PI))).sub(0.5))).mul(cover(abs(r.sub(0.77)), 0.09, wx));
+        const top: N = mix(float(0.45), mix(stud.mul(step(r, 0.6)), ray, step(0.64, r)), near1).toVar(), rim: N = cover(abs(r.sub(0.93)), 0.035, wx), gap: N = cover(abs(r.sub(0.885)), 0.012, wx).mul(near1), iron: N = mix(vec3(0.03, 0.029, 0.028), vec3(0.16, 0.155, 0.147), max(top, rim)).mul(near.w.mul(0.4).add(0.75)).mul(gap.mul(-0.8).add(1));
+        base.assign(mix(base, iron, round)); paint.assign(0);
+      }).Else(() => { base.assign(mix(mix(white, amber, step(2.5, k.x)), base, gone)); paint.assign(gone.oneMinus().mul(0.75)); });
+    void dry;
   } });
 }
-/** Kerb stones: pale blocks a metre long, dark at the foot. */
+/** Kerb stones: pale blocks sixty centimetres long, dark at the foot. */
 function kerbLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   m.colorNode = Fn(() => {
-    const at: N = roadPlace().toVar(), n: N = roadNormal(), p: N = uv(), a: N = map4(grime.concrete, at.yx.div(3)).toVar(), w: N = fwidth(p.x).max(0.001);
-    const joint: N = cover(p.x.min(0.5), 0.008, w).mul(0.5), c: N = mix(vec3(0.2, 0.195, 0.185), vec3(0.34, 0.33, 0.31), a.x).mul(a.y.mul(-0.45).add(1)).mul(smoothstep(-0.05, 0.12, at.z).mul(0.5).add(0.5)).mul(joint.oneMinus());
+    const at: N = roadPlace().toVar(), n: N = roadNormal(), p: N = uv(), a: N = map4(grime.concrete, p.div(2.1)).toVar(), w: N = fwidth(p.x).max(0.001), piece: N = floor(p.x.div(0.6)), across: N = fract(p.x.div(0.6));
+    const joint: N = cover(min(across, across.oneMinus()).mul(0.6), 0.006, w).mul(smoothstep(0.12, 0.03, w)).mul(0.6), c: N = mix(vec3(0.2, 0.195, 0.185), vec3(0.34, 0.33, 0.31), a.x).mul(hash1(piece).mul(0.16).add(0.86)).mul(a.y.mul(-0.45).add(1)).mul(smoothstep(-0.05, 0.12, at.z).mul(0.5).add(0.5)).mul(joint.oneMinus());
     const cars: N = carLight(at, n).toVar();
     return hazed(c.mul(lampLight(at, n).add(cars.xyz).add(vec3(0.011, 0.011, 0.015))));
   })() as N;

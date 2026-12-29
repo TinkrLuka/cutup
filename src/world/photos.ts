@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { texture, vec2 } from 'three/tsl';
+import { mix, texture, vec2, vec3 } from 'three/tsl';
 import { FRONTS } from './fronts.ts';
 import type { N } from './night.ts';
 
@@ -34,3 +34,5 @@ export const loadPhotos = (): Promise<unknown> => loading ??= Promise.all([
 ]);
 /** p: metres, wide: metres one picture shows */
 export const surface = (layer: number, p: N, wide: number): N => (texture(surfaces, vec2(p.x, p.y.negate()).div(wide)) as N).depth(layer).rgb;
+/** lawn: the photograph has fallen leaves in it, which turn orange under street lamps. This keeps its blades and takes the brown out */
+export const turf = (p: N, wide: number, dead: N | number = 0.3): N => { const c: N = surface(SURFACE.grass, p, wide), l: N = c.r.mul(0.3).add(c.g.mul(0.6)).add(c.b.mul(0.1)); return mix(l.mul(vec3(0.74, 0.96, 0.46)), c, dead); };
