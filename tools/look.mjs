@@ -13,7 +13,7 @@ const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, dev
 const log = [];
 page.on('console', (m) => { if (!['log', 'info'].includes(m.type())) log.push(m.text().slice(0, 300)); });
 page.on('pageerror', (e) => log.push(String(e.stack ?? e).slice(0, 500)));
-await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}&scale=2${process.env.PART ? '&part=' + process.env.PART : ''}`);
+await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}&scale=2${process.env.PART ? '&part=' + process.env.PART : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
 await page.waitForFunction(() => window.cutup, null, { timeout: 60000 });
 await page.waitForTimeout(500);
 await page.addStyleTag({ content: 'body > *:not(canvas) { display: none !important }' });
