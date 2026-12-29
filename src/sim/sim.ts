@@ -58,7 +58,7 @@ export class Sim {
     if (car.wantsCrash) {
       car.wantsCrash = false;
       this.shape.mass = car.tune.mass;
-      crash.activate(0, this.shape, car.pose.x, car.pose.z, car.pose.yaw, car.vx, car.vz, car.yawRate);
+      crash.activate(0, this.shape, car.pose.x, car.pose.z, car.pose.yaw, car.vx, car.vz, car.yawRate, car.pose.s);
     }
     crash.canRight = car.hurt < 1 && !car.dead;
     crash.step(road, car.pose.s);

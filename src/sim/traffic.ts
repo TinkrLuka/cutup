@@ -23,7 +23,7 @@ export const STYLES: Style[] = [
   { share: 0.13, slow: 23.5, fast: 28, gap: 1.7, accel: 1.2, restless: 0.03, moveTime: 3.2, signal: 1.7, wander: 0.16 },
   { share: 0.14, slow: 26, fast: 32, gap: 1.05, accel: 1.4, restless: 0.12, moveTime: 2.8, signal: 1.1, wander: 0.42 },
 ];
-/** Where broken cars park, clear of the lanes. */
+/** Where broken cars park, clear of the lanes where the shoulder is wide enough. */
 const park = (): number => (LANES * LANE_WIDTH) / 2 + 1.3;
 
 export interface Honk { side: number; loud: number; tone: number; length: number }
@@ -168,7 +168,7 @@ export class Traffic {
   private lanesTaken(s: number, reach: number, skip: number): number {
     let mask = 0;
     for (let j = 0; j < MAX_TRAFFIC; j++) {
-      if (!this.live[j] || j === skip || this.wreck[j] === 2) continue;
+      if (!this.live[j] || j === skip || this.aside(j)) continue;
       if (Math.abs(this.s[j] - s) < reach) mask |= (1 << this.lane[j]) | (1 << this.goal[j]);
     }
     return mask;
@@ -279,6 +279,7 @@ export class Traffic {
       this.lean[i] += (this.yaw[i] * (this.moveT[i] > 0 ? 0.5 : 0) - this.lean[i]) * Math.min(1, dt * 5);
       this.watchPass(i, car);
       if (!this.crash.active[0] && Math.abs(this.s[i] - me.s) < 9 && Math.abs(this.d[i] - me.d) < 7) this.collide(i, road, car);
+      if (!this.crash.active[i + 1]) this.hold(i);
     }
   }
 
@@ -359,10 +360,27 @@ export class Traffic {
     this.timer[i] = STYLES[this.kind[i]].signal;
   }
 
+  /** How far from the middle this car can stand before a corner touches the wall. On the outside of a bend its ends stick out. */
+  private room(i: number, side: number): number {
+    const road = this.road!, l = this.halfLen[i], w = this.halfWid[i], s = this.s[i];
+    const k = road.at(s, this.pt).k, out = k * side < 0 ? (l * l * Math.abs(k)) / 2 : 0;
+    const wall = Math.min(road.edge(s, side), road.edge(s - l, side), road.edge(s + l, side));
+    return Math.max(0, wall - w * Math.cos(this.yaw[i]) - l * Math.abs(Math.sin(this.yaw[i])) - out);
+  }
+
+  /** Pushed, dodging or drifting: a car never goes into the wall. */
+  private hold(i: number): void {
+    const side = this.d[i] < 0 ? -1 : 1, room = this.room(i, side);
+    if (Math.abs(this.d[i]) > room) this.d[i] = side * room;
+  }
+
+  /** Parked and out of everyone's way. On a narrow road a broken car still sticks into the last lane. */
+  private aside(j: number): boolean { return this.wreck[j] === 2 && Math.abs(this.d[j]) - this.halfWid[j] > laneCentre(LANES - 1) + 1.35; }
+
   /** A broken car creeps to the nearest shoulder with its hazards on, then parks. */
   private limp(i: number, dt: number): void {
     const side = this.d[i] >= 0 ? 1 : -1;
-    const to = side * park();
+    const to = side * Math.min(park(), this.room(i, side) - 0.15);
     const left = Math.abs(to - this.d[i]);
     if (left < 0.05) this.wreck[i] = 2;
     const want = this.wreck[i] === 2 ? 0 : K.limpSpeed;
@@ -398,7 +416,7 @@ export class Traffic {
     let gap = 1e9;
     let lead = 0;
     for (let j = 0; j < MAX_TRAFFIC; j++) {
-      if (j === i || !this.live[j] || this.wreck[j] === 2) continue;
+      if (j === i || !this.live[j] || this.aside(j)) continue;
       const ds = this.s[j] - this.s[i];
       if (ds <= 0 || ds > 150) continue;
       const wide = Math.abs(this.d[j] - this.d[i]) < LANE_WIDTH / 2;
@@ -432,7 +450,7 @@ export class Traffic {
       for (let j = 0; j < MAX_TRAFFIC; j++) {
         if (j === i || !this.live[j]) continue;
         const ds = this.s[j] - this.s[i];
-        if (this.wreck[j] !== 2 && ds > 0 && ds < K.rowGap * 1.25 && this.speed[j] < slow) slow = this.speed[j];
+        if (!this.aside(j) && ds > 0 && ds < K.rowGap * 1.25 && this.speed[j] < slow) slow = this.speed[j];
       }
     }
 
@@ -523,7 +541,7 @@ export class Traffic {
     if (lane < 0 || lane >= LANES || (this.kind[i] === TRUCK && lane < LANES - 3)) return false;
     const s = this.s[i];
     for (let j = 0; j < MAX_TRAFFIC; j++) {
-      if (j === i || !this.live[j] || this.wreck[j] === 2 || (this.lane[j] !== lane && this.goal[j] !== lane)) continue;
+      if (j === i || !this.live[j] || this.aside(j) || (this.lane[j] !== lane && this.goal[j] !== lane)) continue;
       const ds = this.s[j] - s;
       const closing = this.speed[i] - this.speed[j];
       const own = this.halfLen[i] + this.halfLen[j] - 4.6; // longer vehicles need more room
@@ -654,7 +672,7 @@ export class Traffic {
     sh.halfWid = this.halfWid[i]; sh.halfLen = this.halfLen[i]; sh.height = this.height[i];
     sh.mass = this.massOf(i); sh.truck = this.kind[i] === TRUCK;
     const v = this.speed[i];
-    this.crash.activate(slot, sh, p.x + Math.cos(p.psi) * this.d[i], p.z + Math.sin(p.psi) * this.d[i], yaw, Math.sin(yaw) * v, -Math.cos(yaw) * v, 0);
+    this.crash.activate(slot, sh, p.x + Math.cos(p.psi) * this.d[i], p.z + Math.sin(p.psi) * this.d[i], yaw, Math.sin(yaw) * v, -Math.cos(yaw) * v, 0, this.s[i]);
     this.signal[i] = 0;
     this.moveT[i] = 0;
     this.dive[i] = this.lean[i] = 0;
