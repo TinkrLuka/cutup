@@ -94,7 +94,8 @@ for (const w of ways) {
   // no corners closer than half a metre, none on a straight line
   p = p.filter((q, i) => { const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length], c = Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / (dist(a, b) || 1); return dist(a, q) > 0.5 && c > 0.12; }); if (p.length < 3) continue;
   const n = nearest(mid), rnd = (Math.abs(Math.sin(w.id * 12.9898)) * 43758.5) % 1;
-  const levels = Number(t['building:levels']), high = parseFloat(t.height) || (levels ? levels * 3.6 + 1.5 : 0) || Math.min(46, (big > 300 ? 24 : big > 90 ? 17 : 9) * (0.7 + rnd * 0.9) * (R.tall ?? 1), R.low ?? 99);
+  let levels = Number(t['building:levels']), high = R.heights?.[w.id] || parseFloat(t.height) || (levels ? levels * 3.6 + 1.5 : 0) || Math.min(46, (big > 300 ? 24 : big > 90 ? 17 : 9) * (0.7 + rnd * 0.9) * (R.tall ?? 1), R.low ?? 99);
+  const cap = (R.lows ?? []).find((c) => dist(mid, c) < c[2]); if (cap && !t.height && high > cap[3]) high = cap[3];
   const low = parseFloat(t.min_height) || 0;
   houses.push({ p: p.map((q) => q.map(r1)), h: r1(Math.max(3, high)), ...(low ? { y: r1(low) } : {}), ...(t.building === 'train_station' || t.building === 'roof' || t.bridge ? { over: 1 } : {}), ...(R.kinds?.[w.id] ? { k: R.kinds[w.id] } : {}), id: w.id, d: n?.d });
 }

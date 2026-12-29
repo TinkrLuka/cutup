@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BOARDS, CLOSED, FISH, GATE, MORE, NAMES, NEWS, PLACES, SCREENS, SIGNS, SMALL, TALL, type Cell } from './shibuyaSheet.ts';
+import { BOARDS, CLOSED, FISH, GATE, LANTERNS, MORE, NAMES, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -74,6 +74,15 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   G.forEach(([t, back, ink, face], i) => a.cell(PLACES[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; line(g, t, w / 2, h * 0.54, w * 0.92, 92, face); }));
   a.cell(CLOSED, (g, w, h) => { fill(g, w, h, '#ffd21a'); g.fillStyle = '#101010'; line(g, '夜間工事 通行止め', w / 2, h * 0.54, w * 0.92, 60); });
   a.cell(GATE, (g, w, h) => { fill(g, w, h, '#0a1050', '#5a10a0'); g.fillStyle = '#fff'; line(g, '渋谷ひかり坂商店街', w / 2, h * 0.54, w * 0.74, 104); for (const x of [80, w - 80]) put(g, 'star', x, h / 2, 0.5); });
+
+  // red paper on hoops, thick black letters with a white rim
+  [['雷', '門'], ['小', '舟', '町']].forEach((t, i) => a.cell(LANTERNS[i], (g, w, h) => {
+    const r = g.createLinearGradient(0, 0, w, 0); r.addColorStop(0, '#8c0f10'); r.addColorStop(0.3, '#d6201c'); r.addColorStop(0.7, '#d6201c'); r.addColorStop(1, '#8c0f10'); g.fillStyle = r; g.fillRect(0, 0, w, h);
+    const each = h / t.length * 0.98; t.forEach((l, j) => { g.save(); g.translate(w / 2, h * 0.5 + (j - (t.length - 1) / 2) * each * 0.97 + each * 0.03); g.scale(t.length > 2 ? 1.75 : 1.5, 1); g.font = `900 ${each * 0.98}px ${MINCHO}`; g.lineJoin = 'round'; g.strokeStyle = '#f2e6d4'; g.lineWidth = each * 0.13; g.strokeText(l, 0, 0); g.strokeStyle = g.fillStyle = '#0d0a0a'; g.lineWidth = each * 0.085; g.strokeText(l, 0, 0); g.fillText(l, 0, 0); g.restore(); });
+    for (let y = 0; y < h; y += h / 34) { const f = g.createLinearGradient(0, y, 0, y + h / 34); f.addColorStop(0, 'rgba(0,0,0,.42)'); f.addColorStop(0.16, 'rgba(0,0,0,.05)'); f.addColorStop(0.55, 'rgba(255,190,140,.13)'); f.addColorStop(1, 'rgba(0,0,0,.3)'); g.fillStyle = f; g.fillRect(0, y, w, h / 34 + 1); }
+  }));
+  a.cell(PLAQUE, (g, w, h) => { fill(g, w, h, '#0f4a34', '#1a6044'); g.strokeStyle = '#c8973a'; g.lineWidth = 14; g.strokeRect(9, 9, w - 18, h - 18); g.fillStyle = '#e8bd55'; line(g, '山龍金', w / 2, h * 0.53, w * 0.86, 190, MINCHO, 900); });
+  a.cell(UPRIGHT, (g, w, h) => { fill(g, w, h, '#0f4a34', '#1a6044'); g.strokeStyle = '#c8973a'; g.lineWidth = 16; g.strokeRect(9, 9, w - 18, h - 18); g.fillStyle = '#e8bd55'; down(g, '浅草寺', w / 2, h * 0.51, h * 0.86, 150, MINCHO); });
 
   // what runs over the big screens between the adverts
   const s = new Sheet(SCREENS[0], SCREENS[1]);

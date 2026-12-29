@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
-import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, MACHIYA, PALACE, PAVE, PLASTER, STONEWALL, TIN } from './homesShape.ts';
+import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, TIN } from './homesShape.ts';
 import { fronts, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
@@ -100,6 +100,17 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       const on: N = step(id, 0.42), glassy: N = mix(vec3(0.014, 0.016, 0.02), vec3(1, 0.76, 0.46).mul(id.mul(0.9).add(0.35)).mul(smoothstep(0.1, 0.9, y.div(fh)).mul(0.6).add(0.4)), on);
       const wash: N = exp(p.y.mul(-0.085)).mul(exp(abs(x).sub(1.15).abs().mul(-1.5)).mul(0.75).add(0.35)).add(exp(k.w.sub(p.y).mul(-0.3)).mul(0.22));
       c.assign(mix(rock, vec3(0.02), hole)); shine.assign(mix(rock.mul(vec3(1, 0.77, 0.48)).mul(wash).mul(sill.mul(-0.5).add(1)).mul(0.95), mix(glassy, vec3(0.05, 0.045, 0.04), bar), hole)); gloss.assign(hole);
+    });
+    // painted wood, with lamps on the ground that shine up at it
+    If(is(LACQUER), () => {
+      const tone = (v: number): N => step(abs(k.z.sub(v)), 0.5), old: N = map4(grime.concrete, vec2(at.x.add(at.y), at.z.negate()).div(4)).toVar();
+      c.assign(vec3(0.44, 0.082, 0.032).mul(tone(0)).add(vec3(0.72, 0.68, 0.6).mul(tone(1))).add(vec3(0.05, 0.17, 0.12).mul(tone(2))).add(vec3(0.75, 0.46, 0.12).mul(tone(3))).add(vec3(0.32, 0.31, 0.29).mul(tone(4))).mul(old.x.mul(0.3).add(0.78)).mul(old.y.mul(-0.22).add(1)));
+      shine.assign(c.mul(vec3(1, 0.74, 0.46)).mul(k.w.mul(0.5)).mul(n.z.mul(-0.4).add(0.85)).mul(wear.w.mul(0.3).add(0.8))); gloss.assign(0.25);
+    });
+    If(is(RAFTERS), () => {
+      const gap = 0.42, x: N = abs(fract(p.x.div(gap)).sub(0.5)).mul(gap), bar: N = mix(cover(x, 0.1, wx), float(0.48), smoothstep(0.12, 0.3, wx)), row: N = step(1.15, p.y), tip: N = mix(cover(p.y, 0.1, wy).add(cover(abs(p.y.sub(1.2)), 0.07, wy)).clamp(0, 1), cover(abs(p.y.sub(0.17)), 0.1, wy), k.z);
+      const red: N = vec3(0.44, 0.082, 0.032), gapTone: N = mix(vec3(0.5, 0.4, 0.27), vec3(0.09, 0.02, 0.012), k.z), flat: N = mix(mix(gapTone.mul(row.mul(-0.35).add(1)), red, bar), vec3(0.8, 0.74, 0.62), tip.mul(bar)), rim: N = step(0.34, p.y).mul(k.z);
+      c.assign(mix(flat, vec3(0.3, 0.06, 0.025), rim)); shine.assign(c.mul(vec3(1, 0.72, 0.4)).mul(k.w.mul(0.5)).mul(mix(p.y.mul(0.16).add(0.62), float(0.7), k.z)));
     });
     // a road may lead through the hills: they open up before you
     // hills are a backdrop for the town they stand around: never from behind, never close by
