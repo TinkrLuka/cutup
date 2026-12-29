@@ -19,6 +19,8 @@ export function crackedGlassMaterial(): THREE.Material {
   return m;
 }
 
+const send = (a: THREE.BufferAttribute, low: number, high: number): void => { a.addUpdateRange(low * a.itemSize, (high - low + 1) * a.itemSize); a.needsUpdate = true; };
+
 /** A pool of flat pieces that always face the camera. */
 class Puffs {
   readonly mesh: THREE.InstancedMesh;
@@ -172,17 +174,18 @@ export class Effects {
   }
 
   update(dt: number, camera: THREE.Camera, ox = 0, oz = 0): void {
-    this.smoke.mesh.visible = this.sparks.mesh.visible = this.shards.visible = this.live;
-    if (!this.live || dt <= 0) return;
+    if (dt <= 0) return;
+    if (!this.live) { this.smoke.mesh.visible = this.sparks.mesh.visible = this.shards.visible = false; return; }
     let any = false;
     const e = camera.matrixWorld.elements;
     for (const s of [this.smoke, this.sparks]) {
       const m = s.mesh.instanceMatrix.array as Float32Array;
       const smoke = s === this.smoke;
+      let low = s.n, high = -1; // the pieces that changed: only those are sent to the graphics chip
       for (let i = 0; i < s.n; i++) {
         const o = i * 16;
-        if (s.age[i] >= s.life[i]) { if (m[o + 15] !== 0) m.fill(0, o, o + 16); continue; }
-        any = true;
+        if (s.age[i] >= s.life[i]) { if (m[o + 15] !== 0) { m.fill(0, o, o + 16); low = Math.min(low, i); high = i; } continue; }
+        any = true; low = Math.min(low, i); high = i;
         s.age[i] += dt;
         const t = Math.min(1, s.age[i] / s.life[i]);
         const k = i * 3;
@@ -207,15 +210,15 @@ export class Effects {
         const a = i * 4 + 3;
         s.look[a] *= smoke ? Math.exp((-1.9 * dt) / s.life[i]) * (t > 0.7 ? 1 - dt * 3 : 1) : Math.exp(-2.5 * dt);
       }
-      s.mesh.instanceMatrix.needsUpdate = true;
-      s.mesh.geometry.getAttribute('aLook').needsUpdate = true;
+      s.mesh.visible = high >= 0; if (high < 0) continue;
+      send(s.mesh.instanceMatrix, low, high); send(s.mesh.geometry.getAttribute('aLook') as THREE.BufferAttribute, low, high);
     }
     const m = this.shards.instanceMatrix.array as Float32Array;
-    let moved = false, block = -1;
+    let moved = false, block = -1, glass = false;
     const hilly = this.lifts.on;
     for (let i = 0; i < SHARD; i++) {
       if (this.sAge[i] > 14) { if (m[i * 16 + 15] !== 0) { m.fill(0, i * 16, i * 16 + 16); moved = true; } continue; }
-      any = true;
+      any = glass = true;
       this.sAge[i] += dt;
       const o = i * 3, r = i * 4;
       const still = this.sp[o + 1] <= 0.012 && Math.abs(this.sv[o]) + Math.abs(this.sv[o + 2]) < 0.05;
@@ -240,6 +243,7 @@ export class Effects {
       m[q + 8] = sb * ca * s; m[q + 9] = -sa * s; m[q + 10] = cb * ca * s; m[q + 11] = 0;
       m[q + 12] = this.sp[o]; m[q + 13] = this.sp[o + 1] + (hilly ? this.lifts.at(this.sp[o], this.sp[o + 2]) : 0); m[q + 14] = this.sp[o + 2]; m[q + 15] = 1;
     }
+    this.shards.visible = glass || moved;
     if (moved) this.shards.instanceMatrix.needsUpdate = true;
     for (const c of this.chunks) {
       if (!c.on || !c.object) continue;
