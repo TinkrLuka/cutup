@@ -8,6 +8,7 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 | --- | --- |
 | W A S D or arrows | Drive (hold brake when stopped to reverse) |
 | Space | Handbrake |
+| Shift | Drift: hold while steering, gas sets the angle |
 | Two fingers on the trackpad | Look around the car; let go and the view glides back behind it |
 | Q | Grip or Drift handling |
 | T, [ and ] | Traffic on/off, less, more |
