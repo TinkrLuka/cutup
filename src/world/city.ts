@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalize, positionWorld, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import type { Route } from '../sim/route.ts';
 import type { RoadPoint } from '../sim/road.ts';
 import { Rng } from '../sim/rng.ts';
-import { cover, grime, hash, hash1, hazed, lampLight, map4, night, type N } from './night.ts';
+import { cover, grime, hash, hash1, hazed, lampLight, map4, night, roadPlace, type N } from './night.ts';
 import { spot, type Sign, type SignSheet } from './signs.ts';
 
 // Buildings around the route. Walls are plain boxes; windows, the rooms behind them, balconies and stains are
@@ -29,8 +29,11 @@ class Boxes {
 
 export interface City { group: THREE.Group; lots: Lot[] }
 
-export function buildCity(road: Route, sheet: SignSheet): City {
-  const rng = new Rng(41), lots: Lot[] = [], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+export interface Plot { seed: number; rows: [number, number][]; rings: number; far: boolean;
+  /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean }
+
+export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
+  const rng = new Rng(plot.seed), lots: Lot[] = [], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const path: { x: number; z: number; w: number; y: number; s: number }[] = [];
   for (let s = 0; s < road.length; s += 3) { road.at(s, pt); path.push({ x: pt.x, z: pt.z, w: road.edge(s), y: road.height(s), s }); }
 
@@ -38,7 +41,12 @@ export function buildCity(road: Route, sheet: SignSheet): City {
     const dx = x - b.x, dz = z - b.z, c = Math.cos(b.a), s = Math.sin(b.a);
     return Math.abs(dx * c + dz * s) < b.w / 2 + grow && Math.abs(-dx * s + dz * c) < b.l / 2 + grow;
   };
+  const tail: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }; road.at(road.length, tail);
   const free = (b: Lot): boolean => {
+    if (plot.fenced) for (const u of [-1, 1]) for (const v of [-1, 1]) {
+      const c = Math.cos(b.a), n = Math.sin(b.a), x = b.x + u * b.w / 2 * c - v * b.l / 2 * n, z = b.z + u * b.w / 2 * n + v * b.l / 2 * c;
+      if (-z < 0.6 || (x - tail.x) * Math.sin(tail.psi) - (z - tail.z) * Math.cos(tail.psi) > -0.6) return false;
+    }
     const r = Math.hypot(b.w, b.l) / 2;
     for (const p of path) if (Math.hypot(p.x - b.x, p.z - b.z) < r + p.w + 3 && inside(b, p.x, p.z, p.w + 1.6) && b.h > p.y - 2.5) return false;
     for (const o of lots) {
@@ -64,8 +72,7 @@ export function buildCity(road: Route, sheet: SignSheet): City {
   };
 
   // first row along the raised road, close enough to touch from a balcony
-  const from = road.parts.gate[0] + 70, to = road.parts.city[1];
-  for (const side of [-1, 1]) {
+  for (const [from, to] of plot.rows) for (const side of [-1, 1]) {
     for (let s = from; s < to;) {
       const l = rng.range(9, 24), w = rng.range(11, 19), y = road.height(s), half = road.edge(s);
       const tall = rng.next(), h = Math.max(8, y + (tall < 0.3 ? rng.range(-7, 2) : tall < 0.8 ? rng.range(5, 19) : rng.range(20, 44)));
@@ -75,7 +82,7 @@ export function buildCity(road: Route, sheet: SignSheet): City {
     }
   }
   // second and third rows
-  for (let ring = 0; ring < 3; ring++) for (const side of [-1, 1]) for (let s = from; s < to; s += rng.range(17, 30)) {
+  for (const [from, to] of plot.rows) for (let ring = 0; ring < plot.rings; ring++) for (const side of [-1, 1]) for (let s = from; s < to; s += rng.range(17, 30)) {
     const w = rng.range(14, 26), l = rng.range(14, 28), half = road.edge(s);
     add(s, side * (half + 32 + ring * 34 + rng.range(-6, 9)), w, l, rng.next() < 0.25 ? rng.range(38, 74) : rng.range(12, 38), rng.next() < 0.5 ? 1 : 0, rng.range(-0.3, 0.3));
   }
@@ -83,7 +90,7 @@ export function buildCity(road: Route, sheet: SignSheet): City {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const p of path) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
   const S = 640;
-  for (let x = x0 - S; x < x1 + S; x += 46) for (let z = z0 - S; z < z1 + S; z += 46) {
+  if (plot.far) for (let x = x0 - S; x < x1 + S; x += 46) for (let z = z0 - S; z < z1 + S; z += 46) {
     const px = x + rng.range(-9, 9), pz = z + rng.range(-9, 9);
     let near = 1e9; for (let i = 0; i < path.length; i += 6) near = Math.min(near, Math.hypot(path[i].x - px, path[i].z - pz));
     if (near < 120) continue;
@@ -92,6 +99,21 @@ export function buildCity(road: Route, sheet: SignSheet): City {
     lots.push({ x: px, z: pz, a: Math.floor(px / 300) * 0.35 + 0.2, w: rng.range(20, 36), l: rng.range(20, 36), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
 
+  return dress(road, lots, sheet);
+}
+
+/** Towers all around, far enough away that they may travel with you. */
+export function skyline(road: Route, sheet: SignSheet): City {
+  const rng = new Rng(23), lots: Lot[] = [];
+  for (let i = 0; i < 330; i++) {
+    const a = rng.range(0, Math.PI * 2), r = Math.sqrt(rng.range(0.2, 1)) * 980, high = Math.max(0, Math.sin(a * 2 + 0.7)) ** 3, h = rng.next() < 0.08 + high * 0.5 ? rng.range(70, 100 + high * 120) : rng.range(18, 52);
+    lots.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, a: rng.range(-0.4, 0.4), w: rng.range(20, 38), l: rng.range(20, 38), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
+  }
+  return dress(road, lots, sheet);
+}
+
+function dress(road: Route, lots: Lot[], sheet: SignSheet): City {
+  const pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const walls = new Boxes(), ads = new Boxes();
   const paint = [[0.42, 0.4, 0.37], [0.3, 0.27, 0.24], [0.5, 0.48, 0.45], [0.24, 0.2, 0.17], [0.36, 0.37, 0.39], [0.44, 0.37, 0.29], [0.2, 0.21, 0.23]];
   const at = (b: Lot, u: number, v: number, y: number): number[] => { const c = Math.cos(b.a), s = Math.sin(b.a); return [b.x + u * c - v * s, y, b.z + u * s + v * c]; };
@@ -160,9 +182,12 @@ export function buildCity(road: Route, sheet: SignSheet): City {
     }
   }
   const group = new THREE.Group();
-  group.add(walls.mesh(facade()), ads.mesh(advert(sheet.texture)));
+  looks ??= { wall: facade(), ad: advert(sheet.texture) };
+  group.add(walls.mesh(looks.wall)); if (ads.pos.length) group.add(ads.mesh(looks.ad));
   return { group, lots };
 }
+
+let looks: { wall: THREE.Material; ad: THREE.Material } | null = null;
 
 function advert(t: THREE.Texture): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
@@ -180,7 +205,7 @@ function facade(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
     const info: N = attribute('info', 'vec4') as N, seed: N = floor(info.x.mul(4096).add(0.5)).div(4096), kind: N = info.y, fh: N = info.z, wide: N = info.w, uv: N = attribute('uv', 'vec2').toVar();
-    const nor: N = normalize(attribute('normal', 'vec3')), at: N = attribute('place', 'vec3'), tint: N = attribute('tint', 'vec3');
+    const nor: N = normalWorldGeometry, own: N = attribute('place', 'vec3'), at: N = roadPlace(), tint: N = attribute('tint', 'vec3');
     const toEye: N = cameraPosition.sub(positionWorld), dist: N = toEye.length(), eye: N = toEye.div(dist);
     const roof: N = step(8.5, kind), plain: N = step(6.5, kind);
     const wu: N = max(fwidth(uv.x), 0.002), wv: N = max(fwidth(uv.y), 0.002);
@@ -191,7 +216,7 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const side3: N = vec3(nor.x, nor.z, nor.y); void side3;
     const toRoad: N = vec3(0, at.y.greaterThan(0).select(float(-0.96), float(0.96)), 0.28);
     const lamps: N = vec3(0).toVar();
-    If(at.x.greaterThan(-100), () => { lamps.assign(lampLight(at, mix(attribute('lean', 'vec3') as N, normalize(toRoad), 0.12))); });
+    If(own.x.greaterThan(-100), () => { lamps.assign(lampLight(at, mix(attribute('lean', 'vec3') as N, normalize(toRoad), 0.12))); });
     const light: N = vec3(1, 0.72, 0.47).mul(glowUp).add(vec3(0.007, 0.008, 0.013)).add(lamps).toVar();
 
     const tiles: N = max(cover(abs(mod(uv.x, 0.24).sub(0.12)), 0.006, wu), cover(abs(mod(uv.y, 0.07).sub(0.035)), 0.004, wv)).mul(smoothstep(0.05, 0.01, wv));

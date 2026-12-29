@@ -12,7 +12,7 @@ const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, dev
 const log = [];
 page.on('console', (m) => { if (!['log', 'info'].includes(m.type())) log.push(`${m.type()}: ${m.text().slice(0, 500)}`); });
 page.on('pageerror', (e) => log.push(`pageerror: ${String(e.stack ?? e).slice(0, 700)}`));
-await page.goto(`http://127.0.0.1:${port}/?test&map=tokyo${process.env.AT ? '&at=' + process.env.AT : ''}${mode === 'shot' ? '&scale=2' : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
+await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}${process.env.PART ? '&part=' + encodeURIComponent(process.env.PART) : ''}${process.env.AT ? '&at=' + process.env.AT : ''}${mode === 'shot' ? '&scale=2' : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
 const t0 = Date.now();
 await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }).catch(() => {});
 console.log('ready in', Date.now() - t0, 'ms');
@@ -22,7 +22,7 @@ if (mode === 'shot') {
   for (const a of rest) {
     const [car, eye] = a.split('@'), [s, d = 0, mph = 0, free = 0] = car.split(',').map(Number), e = eye?.split(',').map(Number);
     await page.evaluate((e) => { window.cutup.eye = e ? { at: e.slice(0, 3), to: e.slice(3, 6), fov: e[6] ?? 40 } : null; }, e ?? null);
-    await page.evaluate(([s, d, mph]) => { const c = window.cutup; c.traffic.setEnabled(false, c.car); c.car.place(c.road, s, d, mph / 2.237); c.traffic.setEnabled(true, c.car); c.rig.snap(); }, [s, d, mph]);
+    await page.evaluate(([s, d, mph]) => { const c = window.cutup; c.traffic.setEnabled(false, c.car); c.road.ensure(s + 2400); c.car.place(c.road, s, d, mph / 2.237); c.traffic.setEnabled(true, c.car); c.rig.snap(); }, [s, d, mph]);
     await page.waitForTimeout(free ? free * 1000 : 260);
     await page.screenshot({ path: `shots/t-${s}${e ? '-eye' : ''}.png` });
   }

@@ -22,6 +22,7 @@ import { daylight, live, street } from './render/rx7Coat.ts';
 import { SPECS, type PresetId } from './sim/params.ts';
 import { Road, useLanes } from './sim/road.ts';
 import { Route } from './sim/route.ts';
+import { Endless } from './sim/endless.ts';
 import { Tokyo } from './world/tokyo.ts';
 import { Sim } from './sim/sim.ts';
 
@@ -43,7 +44,7 @@ async function boot(): Promise<void> {
   let preset: PresetId = 'grip';
 
   // ---- simulation
-  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? 'highway', route = map === 'tokyo' ? new Route() : null;
+  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? 'highway', route = map === 'tokyo' ? new Endless(Number(query.get('seed')) || 3, query.get('part') ?? undefined) : map === 'loop' ? new Route() : null;
   if (route) useLanes(3, 3.4, 1.1);
   const road = route ?? new Road(Number(query.get('seed')) || 7);
   const sim = await Sim.create(road, SPECS[preset], settings.tunes[preset]);

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, positionWorld, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
 import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
 import type { Mirror } from './mirror.ts';
@@ -70,7 +70,7 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     base = mix(base, base.mul(vec3(0.92, 0.97, 1.04)), damp);
 
     const far1: N = positionWorld.sub(cameraPosition), dist: N = far1.length(), view: N = far1.div(dist);
-    const flatN: N = normalize(attribute('normal', 'vec3')), grain: N = near.xy.sub(0.5).mul(2);
+    const flatN: N = normalWorldGeometry, grain: N = near.xy.sub(0.5).mul(2);
     const n: N = normalize(vec3(grain.y.mul(0.8), grain.x.mul(0.8), 1).mul(vec3(float(1).sub(pool), float(1).sub(pool), 1)));
 
     const cars: N = carLight(at, n).toVar();
@@ -132,7 +132,7 @@ export function metal(): THREE.MeshBasicNodeMaterial {
     const c: N = mix(k.xyz.mul(w.z.mul(0.5).add(0.65)), vec3(0.09, 0.045, 0.022), rust.mul(0.7));
     const light: N = lampLight(at, n).add(carLight(at, n).xyz).add(vec3(0.03, 0.028, 0.03));
     // long soft highlight along rails under each lamp
-    const v: N = normalize(positionWorld.sub(cameraPosition)), edge: N = float(1).sub(abs(dot(v, normalize(attribute('normal', 'vec3'))))).pow(4);
+    const v: N = normalize(positionWorld.sub(cameraPosition)), edge: N = float(1).sub(abs(dot(v, normalWorldGeometry))).pow(4);
     return hazed(c.mul(light).add(light.mul(edge).mul(k.w).mul(0.25)));
   })() as N;
   return m;
