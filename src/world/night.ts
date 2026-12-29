@@ -18,6 +18,8 @@ export const night = {
   sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))).setGroup(renderGroup) as N,
   count: uniform(1, 'int').setGroup(renderGroup) as N,
   time: uniform(0).setGroup(renderGroup) as N,
+  /** metres the road moves in one picture */
+  travel: uniform(0).setGroup(renderGroup) as N,
   /** 1 while drawing what mirrors see: there lamps have their true strength, far beyond what a screen can show */
   mirrored: uniform(0).setGroup(renderGroup) as N,
   lamps: uniform(1).setGroup(renderGroup) as N,
@@ -53,13 +55,22 @@ export const lampColor = (k: N): N => {
 };
 /** 1 inside the tunnel, soft at its mouths */
 export const inTunnel = (s: N): N => smoothstep(-5, 5, s.sub(night.tunnel.x)).mul(smoothstep(-5, 5, night.tunnel.y.sub(s)));
-export const TUBE = { high: 5.0, out: 5.65, gap: 3.4, color: [1, 0.5, 0.12] };
+export const TUBE = { high: 5.0, out: 5.65, gap: 3.4, long: 2.1, color: [1, 0.5, 0.12] };
+/** the eye adds up about three pictures: things in a row that pass faster than that melt together instead of hopping */
+const HELD = 3;
+/** 1 while a row with this spacing passes slowly enough to see its single pieces, 0 when they melt */
+export const single = (gap: number): N => smoothstep(0.75, 0.2, night.travel.mul(HELD / 2 / gap));
+/** Row of lamps, each `long` of every `gap` metres, middle of one at 0: how lit the row is at s, averaged over the way it moves and over the pixel. */
+export const lampRow = (s: N, gap: number, long: number, pixel: N): N => {
+  const x: N = s.div(gap).add(long / gap / 2), half: N = max(night.travel.mul(HELD), pixel).div(gap).max(0.004).div(2), sum = (v: N): N => floor(v).mul(long / gap).add(min(fract(v), long / gap));
+  return mix(float(long / gap), sum(x.add(half)).sub(sum(x.sub(half))).div(half.mul(2)), smoothstep(1, 0.6, half.mul(2))); // more than a whole step: one even line
+};
 /** Two rows of sodium lamps so close together that they light like two long lines, with a ripple right beside them. */
 const tubeLight = (at: N, n: N): N => {
   let sum: N = float(0.16);
   for (const k of [-1, 1]) {
     const v: N = vec2(float(k * TUBE.out).sub(at.y), float(TUBE.high).sub(at.z)), r: N = length(v).max(0.18), e: N = clamp(dot(n.yz, v.div(r)).mul(0.86).add(0.14), 0, 1).div(r);
-    sum = sum.add(e.mul(cos(at.x.mul(Math.PI * 2 / TUBE.gap)).mul(0.45).mul(exp(r.mul(-1.1))).add(1)).mul(1.5));
+    sum = sum.add(e.mul(cos(at.x.mul(Math.PI * 2 / TUBE.gap)).mul(0.45).mul(single(TUBE.gap)).mul(exp(r.mul(-1.1))).add(1)).mul(1.5));
   }
   return vec3(...(TUBE.color as [number, number, number])).mul(sum);
 };

@@ -13,7 +13,7 @@ const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, dev
 const log = [];
 page.on('console', (m) => { if (!['log', 'info'].includes(m.type())) log.push(m.text().slice(0, 300)); });
 page.on('pageerror', (e) => log.push(String(e.stack ?? e).slice(0, 500)));
-await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}&scale=2`);
+await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}&scale=2${process.env.PART ? '&part=' + process.env.PART : ''}`);
 await page.waitForFunction(() => window.cutup, null, { timeout: 60000 });
 await page.waitForTimeout(500);
 await page.addStyleTag({ content: 'body > *:not(canvas) { display: none !important }' });
@@ -93,6 +93,22 @@ if (mode === 'beat') {
   for (const k in spots) {
     const v = rows.map((r) => r[k]), jump = v.slice(1).map((x, i) => Math.abs(x - v[i])).sort((a, b) => a - b), back = v.slice(1, -1).map((x, i) => (x - v[i]) * (v[i + 2] - x) < 0 ? Math.min(Math.abs(x - v[i]), Math.abs(v[i + 2] - x)) : 0);
     console.log(`${k.padEnd(8)} from ${Math.min(...v).toFixed(0)} to ${Math.max(...v).toFixed(0)}, step usual ${jump[jump.length >> 1].toFixed(1)} largest ${jump.at(-1).toFixed(1)}, back and forth ${(back.reduce((a, b) => a + b, 0) / back.length).toFixed(2)} | ${v.filter((_, i) => i % 3 === 0).map((x) => x.toFixed(0)).join(' ')}`);
+  }
+}
+if (mode === 'film') {
+  // pictures in a row, exactly as shown while driving: metre, mph. Also how much each part of the picture pumps up and down
+  for (const a of rest) {
+    const [s, mph = 120, look = 0] = a.split(',').map(Number), shots = [], n = 24;
+    await page.evaluate(async ([s, mph]) => { window.put(s, 0, mph); await window.steps(50); }, [s, mph]);
+    for (let i = 0; i < n; i++) { await page.evaluate(async (look) => { if (look) { const r = window.cutup.rig; r.turnX = look * Math.PI / 180; r.held = 9; } await window.steps(1); }, look); shots.push(await snap()); }
+    const r = await page.evaluate(async (shots) => {
+      const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), W = 42, H = 25, F = []; g.canvas.width = W; g.canvas.height = H;
+      for (const b of shots) { const im = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob(), { resizeWidth: W, resizeHeight: H, resizeQuality: 'high' }); g.drawImage(im, 0, 0); const D = g.getImageData(0, 0, W, H).data; F.push(Float32Array.from({ length: W * H }, (_, k) => Math.max(D[k * 4], D[k * 4 + 1], D[k * 4 + 2]))); }
+      // brightness that goes up in one picture and down in the next, or the other way round
+      const rows = []; for (let y = 0; y < H; y++) { let line = ''; for (let x = 0; x < W; x++) { let t = 0; for (let f = 1; f + 1 < F.length; f++) { const k = y * W + x, u = F[f][k] - F[f - 1][k], v = F[f][k] - F[f + 1][k]; if (u * v > 0) t += Math.min(Math.abs(u), Math.abs(v)); } const v = t / (F.length - 2); rows.sum = (rows.sum ?? 0) + v; line += v < 1 ? '.' : v < 9.5 ? Math.round(v) : '#'; } rows.push(line); }
+      const all = F.map((f) => f.reduce((a, b) => a + b, 0) / f.length); return { map: rows.join('\n'), flicker: +(rows.sum / W / H).toFixed(2), whole: all.map((v) => v.toFixed(1)).join(' ') };
+    }, shots);
+    console.log(a, 'flicker', r.flicker, '\nwhole picture', r.whole, '\n' + r.map); await sheet(shots.slice(0, 9).map((b, i) => [b, `picture ${i}`]), 3, `film-${process.env.NAME ?? ''}${s}-${mph}${look ? '-look' : ''}`, 735);
   }
 }
 console.log(log.length ? [...new Set(log)].slice(0, 5).join('\n') : 'console clean');

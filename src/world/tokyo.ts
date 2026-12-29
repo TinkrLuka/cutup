@@ -7,7 +7,7 @@ import type { Traffic } from '../sim/traffic.ts';
 import type { Road } from '../sim/road.ts';
 import { Route } from '../sim/route.ts';
 import { Endless, type Part, type Placed } from '../sim/endless.ts';
-import { panels, tunnel } from './tunnel.ts';
+import { panels, tubes, tunnel } from './tunnel.ts';
 import { bridge, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { buildCity, skyline, type City } from './city.ts';
@@ -37,7 +37,7 @@ export class Tokyo {
   /** the road you drive on, and while building: the piece being built and the group it goes into */
   private road: Road; private shape: Shape;
   private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: false };
-  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; water: THREE.Material };
+  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material };
   private groups = new Map<Part, THREE.Group>(); private sky: THREE.Group | null = null; private ground!: THREE.Mesh;
   private sheet: SignSheet = signs();
   private wetRoad: THREE.Mesh[] = []; private plainRoad: THREE.Mesh[] = [];
@@ -61,7 +61,7 @@ export class Tokyo {
     this.road = route; this.shape = new Shape(route); this.into = this.group;
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
-    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), water: water() };
+    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water() };
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -185,7 +185,7 @@ export class Tokyo {
       m.box(s, w(s) - 0.02, 0.42, 0.45, 0.16, 0.42, [0.33, 0.34, 0.33, 0.2]);
       const h = route.height(s); if (h > 5 && !this.span.water && clear(s) && !this.crossing(s, h)) { c.box(s, 0, -h, 2.2, 3.4, h - 3.6); c.box(s, 0, -3.9, 2.4, 9.5, 1.1); }
     }
-    if (mouth) { const t = new Shape(route); tunnel(route, mouth, c, t, m, l); this.keep(t.mesh(this.stuff.panels), -4); }
+    if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t.mesh(this.stuff.panels), -4); this.keep(rows.mesh(this.stuff.tubes), -5); }
     if (this.span.water) {
       const a = 34, b = to - 34, sea = new Shape(route); bridge(route, a, b, c, m, l);
       // level water, wide, in strips across the road; quays at both ends
@@ -360,7 +360,7 @@ export class Tokyo {
     for (const o of this.wetRoad) o.visible = true; for (const o of this.plainRoad) o.visible = false;
     // speed blur: where was each spot of the road on the last picture?
     this.nowView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (this.fresh || this.leap(camera)) this.wasView.copy(this.nowView);
+    const leapt = this.leap(camera); if (this.fresh || leapt) this.wasView.copy(this.nowView);
     this.fresh = false;
     const back = this.nowView.clone().invert();
     this.before.value.multiplyMatrices(this.wasView, back); this.toCar.value.copy(hide[0].matrixWorld).invert().multiply(back);
@@ -371,7 +371,7 @@ export class Tokyo {
 
   private last = new THREE.Vector3(); private here = new THREE.Vector3();
   /** the camera was put somewhere else, by a reset for example */
-  private leap(camera: THREE.Camera): boolean { this.here.setFromMatrixPosition(camera.matrixWorld); const far = this.here.distanceTo(this.last); this.last.copy(this.here); return far > 6; }
+  private leap(camera: THREE.Camera): boolean { this.here.setFromMatrixPosition(camera.matrixWorld); const far = this.here.distanceTo(this.last); this.last.copy(this.here); if (far < 6) night.travel.value += (far - night.travel.value) * 0.15; return far > 6; }
 
   private pipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.RenderPipeline {
     if (this.post) return this.post;
