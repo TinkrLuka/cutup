@@ -9,6 +9,8 @@ import { HALF_WIDTH, LANES, LANE_WIDTH, laneCentre, type Road, type RoadPoint, t
 export const MAX_TRAFFIC = 130;
 
 /** Driver types. Each has its own speed, patience, following distance and reactions. */
+/** half length, half width and height of the detailed cars, metres */
+export const MODEL_SIZE: [number, number, number][] = [[2.3475, 0.8475, 1.525], [1.6975, 0.7375, 1.79], [2.18, 0.8475, 1.46]];
 export const COMMUTER = 0, TRUCK = 1, SPEEDER = 2, NERVOUS = 3, DISTRACTED = 4;
 export interface Style {
   share: number; slow: number; fast: number;
@@ -65,6 +67,8 @@ export class Traffic {
   readonly halfWid = new Float64Array(MAX_TRAFFIC);
   readonly height = new Float64Array(MAX_TRAFFIC);
   readonly shade = new Float64Array(MAX_TRAFFIC);
+  /** which detailed car it is: 0 none, 1 taxi, 2 small box car, 3 saloon */
+  readonly model = new Uint8Array(MAX_TRAFFIC);
   readonly live = new Uint8Array(MAX_TRAFFIC);
   /** drives on the streets of a town, where lanes lead every way */
   readonly town = new Uint8Array(MAX_TRAFFIC);
@@ -248,7 +252,7 @@ export class Traffic {
 
   /** A new car: its size, its driver, its habits. `small`: no trucks here. */
   fresh(i: number, small = false, kind = -1, lane = 0, hog = false, daft = false): void {
-    const r = this.rng;
+    const r = this.rng, street = kind < 0;
     if (kind < 0) { let pick = r.next(); kind = 0; while (kind < STYLES.length - 1 && pick > STYLES[kind].share) pick -= STYLES[kind++].share; if (kind === TRUCK && (small || r.next() < 0.45)) kind = COMMUTER; }
     const truck = kind === TRUCK, style = STYLES[kind]; this.town[i] = 0;
     const big = !truck && r.next() < K.vans;
@@ -256,6 +260,9 @@ export class Traffic {
     this.halfWid[i] = truck ? 1.22 : big ? 1.08 : r.range(0.88, 0.97);
     this.height[i] = truck ? r.range(3.2, 3.6) : big ? r.range(2.3, 2.9) : r.range(1.35, 1.7);
     this.shade[i] = r.range(0.16, 0.72);
+    // most private cars are one of the detailed ones, taxis are everywhere in town. Picked from a number it already has, so everything else stays as it was
+    const pick = this.shade[i] * 7919.7 % 1, taxis = street ? 0.33 : 0.12, m = truck || big ? 0 : pick < taxis ? 1 : pick < taxis + 0.28 ? 2 : pick < taxis + (street ? 0.55 : 0.62) ? 3 : 0;
+    this.model[i] = m; if (m) { [this.halfLen[i], this.halfWid[i], this.height[i]] = MODEL_SIZE[m - 1]; }
     this.live[i] = 1;
     this.yaw[i] = this.pyaw[i] = 0;
     this.lane[i] = this.goal[i] = lane;

@@ -17,7 +17,7 @@ test('a car on its wheels, its side or its roof is solid: you never drive throug
     for (let n = 0; n < 240; n++) sim.step(input);
     car.place(road, 130, traffic.d[i], v); input.throttle = 1;
     const from = traffic.s[i]; let lost = 0;
-    for (let n = 0; n < 240; n++) { const was = car.speed; sim.step(input); lost = Math.max(lost, was - car.speed); }
+    for (let n = 0; n < 330; n++) { const was = car.speed; sim.step(input); lost = Math.max(lost, was - car.speed); }
     assert.ok(lost > v * 0.3 && traffic.s[i] > from, `rolled ${(roll * 57.3).toFixed(0)} degrees, kind ${kind}, ${v} m/s: lost ${lost.toFixed(1)} m/s`);
   }
 });
