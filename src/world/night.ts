@@ -44,7 +44,7 @@ export const night = {
 export const loadMap = (name: string): THREE.Texture => {
   const t = new THREE.Texture();
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.flipY = false;
-  maps.push(new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}tokyo/${name}.png`).then((l) => { t.image = l.image; t.needsUpdate = true; }));
+  maps.push(new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}tokyo/${name}.webp`).then((l) => { t.image = l.image; t.needsUpdate = true; }));
   return t;
 };
 const maps: Promise<unknown>[] = [];

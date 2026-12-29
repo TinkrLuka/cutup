@@ -99,7 +99,7 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   const v = (a: number): THREE.Vector2 => new THREE.Vector2(a, a);
   const tex = (name: string, srgb = false, repeat = 1): THREE.Texture => {
     const t = new THREE.Texture();
-    if (!other?.without.test(name)) waiting.push(loader.loadAsync(`${other?.own.test(name) ? other.base : base}tex/${name}.png`).then((l) => { t.image = l.image; t.needsUpdate = true; }));
+    if (!other?.without.test(name)) waiting.push(loader.loadAsync(`${other?.own.test(name) ? other.base : base}tex/${name}.webp`).then((l) => { t.image = l.image; t.needsUpdate = true; }));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat, repeat);
     t.anisotropy = 8;

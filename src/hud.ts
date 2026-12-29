@@ -6,7 +6,7 @@ const NUM = Array.from({ length: 500 }, (_, i) => String(i));
 const TENTHS = Array.from({ length: 2000 }, (_, i) => (i / 10).toFixed(1));
 
 const HELP: [string, string, string][] = [
-  ['W / Up', 'Gas', ''], ['S / Down', 'Brake, reverse', ''], ['A D / Left Right', 'Steer', ''], ['Space', 'Handbrake', ''], ['Shift', 'Drift (hold while steering)', ''], ['E', 'Nitro (hold with gas)', ''], ['Two fingers', 'Look around', ''],
+  ['W / Up', 'Gas', ''], ['S / Down', 'Brake, reverse', ''], ['A D / Left Right', 'Steer', ''], ['Space', 'Handbrake', ''], ['Shift', 'Drift (hold while steering)', ''], ['E', 'Nitro (hold with gas)', ''], ['B', 'Look behind (hold)', ''], ['Two fingers', 'Look around', ''],
   ['C', 'Car', 'car'], ['F', 'Siren and lights', 'siren'], ['Q', 'Handling', 'feel'], ['T', 'Traffic', 'traffic'], ['[ ]', 'Less, more traffic', ''],
   ['R', 'Reset and fix car', ''], ['G', 'Garage', ''], ['Esc', 'Pause', ''], ['M', 'Sound', 'sound'], ['N', 'Map', 'map'], ['V', 'Rain', 'rain'], ['H', 'Hide this list', ''],
 ];

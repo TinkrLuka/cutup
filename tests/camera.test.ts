@@ -111,3 +111,17 @@ test('look: stays under the tunnel ceiling', () => {
   const endless = new Endless(3, 'yellow tunnel'), t = setup(400, 0, 40, endless), [a, b] = endless.tunnel(400);
   for (let i = 0; i < 300; i++) { t.rig.look(i % 90 < 45 ? -20 : 0, -30, t.state.ms); t.step(); assert.ok(t.state.s > a && t.state.s < b); if (i > 60) assert.ok(t.cam.position.y < 4.3, `${t.cam.position.y}`); }
 });
+
+test('look behind: at once while held, back at once when let go, between the walls and under the ceiling', () => {
+  for (const mode of ['chase', 'hood'] as const) for (const d of [-5, 0, 5]) {
+    const t = setup(1590, d, 40); t.rig.mode = mode;
+    for (let i = 0; i < 30; i++) t.step();
+    const ahead = (): number => { const f = new THREE.Vector3(); t.cam.getWorldDirection(f); return f.x * Math.sin(t.pose.yaw) - f.z * Math.cos(t.pose.yaw); };
+    const place = (): number => (t.cam.position.x - t.pose.x) * Math.sin(t.pose.yaw) - (t.cam.position.z - t.pose.z) * Math.cos(t.pose.yaw);
+    assert.ok(ahead() > 0.9 && (mode === 'hood' || place() < -2));
+    t.rig.behind = true; t.step();
+    assert.ok(ahead() < -0.9, `${mode} at ${d}: ${ahead()}`); assert.ok(mode === 'hood' ? place() < -1.9 : place() > 2);
+    for (let i = 0; i < 120; i++) { t.step(); const a = t.across(); assert.ok(Math.abs(a.d) < loop.edge(a.s), `outside the wall at ${a.d}`); assert.ok(ahead() < -0.85); }
+    t.rig.behind = false; t.step(); assert.ok(ahead() > 0.85);
+  }
+});

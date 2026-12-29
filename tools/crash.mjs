@@ -69,6 +69,44 @@ const say = async (n) => console.log(n, '|', await page.evaluate(() => window.cu
 const film = async (first, every, count) => { await run(first); for (let i = 0; i < count; i++) { await snap(); await run(every); } };
 const S = 2125; // straight, going down 7 percent
 const SCENES = {
+  // every everyday car from behind, whole and with a bent rear corner
+  async tails() {
+    for (const k of process.env.KIND ? [Number(process.env.KIND)] : [0, 1, 2, 3, 4]) for (const hit of [0, 1, 2]) {
+      await stage(S, 3.4, 40, [[6, 0, 40, k]]); await run(4);
+      const l = [2.27, 2, 2.35, 3.2, 4.6][k], w = [0.88, 0.85, 0.87, 1.06, 1.23][k];
+      if (hit) await page.evaluate(([l, w, hit]) => { const c = window.cutup, t = c.traffic, r = c.road, p = r.at(t.s[0], { x: 0, z: 0, psi: 0, k: 0 }), f = [Math.sin(p.psi), -Math.cos(p.psi)], q = [Math.cos(p.psi), Math.sin(p.psi)], x = p.x + q[0] * t.d[0] - f[0] * l + q[0] * w * 0.8, z = p.z + q[1] * t.d[0] - f[1] * l + q[1] * w * 0.8;
+        c.crash.begin(); c.crash.dent(1, p.x + q[0] * t.d[0], p.z + q[1] * t.d[0], p.psi, x, 0.7, z, f[0] * 0.9 - q[0] * 0.4, f[1] * 0.9 - q[1] * 0.4, hit * 5, 0.8, 0, 0, 0); }, [l, w, hit]);
+      if (hit) await run(40);
+      await page.evaluate(() => window.cutup.park(0)); await run(30);
+      await look(0, [-l - 3.2, 2.6, 1.5], [-l + 0.5, 0.4, 1], 30);
+    }
+    await sheet('tails', 3, 800);
+  },
+  // standing still with an angry driver behind: the charge, looking back, then from behind
+  async charge() {
+    await stage(S, 0.4, 0, [[-75, 0, 0, 0]]); await page.evaluate(() => { const t = window.cutup.traffic; t.hot[0] = 1; t.enrage(0, 3); });
+    await run(150); await page.keyboard.down('b');
+    for (let i = 0; i < 6; i++) { await run(24); if (await page.evaluate(() => window.cutup.crash.active[0])) break; await snap(); }
+    await page.keyboard.up('b'); for (let i = 0; i < 60 && !(await page.evaluate(() => window.cutup.crash.active[0])); i++) await run(3);
+    for (let i = 0; i < 6; i++) { await run(12); await snap(); } await run(150); await snap(); console.log(await page.evaluate(() => JSON.stringify({ dead: window.cutup.car.dead, up: window.cutup.crash.upright[0], hurt: window.cutup.car.hurt })));
+    await sheet('charge', 4, 640);
+  },
+  // the devil sign: calm and angry, close and from the driver's seat
+  async sign() {
+    const hot = (rage) => page.evaluate((rage) => { const t = window.cutup.traffic; t.hot[0] = 1; t.level[0] = 2; if (rage) t.enrage(0, 2); }, rage);
+    for (const k of [0, 2]) for (const rage of [0, 1]) { await stage(S, 3.4, 40, [[6, 0, 40, k]]); await hot(rage); await run(8); await look(0, rage ? [-4.6, 1.5, 2] : [4.4, 1.6, 2], [0, 0, 1.3], 34); }
+    await stage(S, 0.4, 45, [[9, 3.4, 45, 0], [22, 0, 45, 1], [40, 3.4, 45, 2]]); await hot(0); await run(12); await snap();
+    await stage(S, 0.4, 45, [[-15, 0, 45, 0], [22, 0, 45, 1]]); await hot(1); await run(12); await page.keyboard.down('b'); await run(3); await snap(); await page.keyboard.up('b');
+    await sheet('sign', 2, 960);
+  },
+  // the view while B is held, chase and hood
+  async behind() {
+    for (const mode of ['chase', 'hood']) for (const b of [false, true]) {
+      await stage(S, 0.4, 60, [[-14, 0, 60, 0], [-22, -3.4, 60, 2], [12, 3.4, 60, 1]]); await page.evaluate((m) => { window.cutup.rig.mode = m; }, mode); await run(20);
+      if (b) await page.keyboard.down('b'); await run(3); await snap(); if (b) await page.keyboard.up('b');
+    }
+    await page.evaluate(() => { window.cutup.rig.mode = 'chase'; }); await sheet('behind', 2, 900);
+  },
   // point 3 and 4: the car in front after 5, 10, 20, 40 mph faster
   async others() {
     for (const [kind, k] of [['sedan', 0], ['minivan', 2]]) {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -8,7 +9,7 @@ import { rx7Glass } from '../src/render/rx7Glass.ts';
 import { HALF_BODY, HALF_LENGTH } from '../src/sim/car.ts';
 
 async function build(): Promise<ReturnType<typeof assembleRx7>> {
-  const file = readFileSync(new URL('../public/rx7/car.glb', import.meta.url));
+  const file = gunzipSync(readFileSync(new URL('../public/rx7/car.glb.packed', import.meta.url)));
   const gltf = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, '');
   const mats: Record<string, THREE.Material> = {};
   gltf.scene.traverse((o) => { if (o instanceof THREE.Mesh) { const n = o.material.name; mats[n] ??= Object.assign(new THREE.MeshPhysicalNodeMaterial(), { name: n, transparent: /glass|decal|lens|smoke|lampclear/.test(n) }); } });
