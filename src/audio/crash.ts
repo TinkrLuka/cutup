@@ -10,7 +10,7 @@ export type Pane = 0 | 1 | 2;
 
 /** One part of the noise of two cars folding: its colour, how long it lasts, how unevenly it comes, when it starts. */
 interface Layer { hz: number; wide: number; gain: number; secs: number; rough: number; late: number }
-/** The crash Luka picked: heard from the driver's seat, deep, the body takes the edge off. */
+/** The crash that was picked: heard from the driver's seat, deep, the body takes the edge off. */
 const SMASH: Layer[] = [{ hz: 48, wide: 0.8, gain: 2.9, secs: 0.1, rough: 0.1, late: 0 }, { hz: 130, wide: 0.9, gain: 1.9, secs: 0.1, rough: 0.3, late: 0.001 }, { hz: 380, wide: 1.1, gain: 1, secs: 0.12, rough: 0.6, late: 0.003 }, { hz: 1000, wide: 1.2, gain: 0.42, secs: 0.09, rough: 0.8, late: 0.002 }, { hz: 2600, wide: 1.3, gain: 0.1, secs: 0.05, rough: 0.8, late: 0 }, { hz: 600, wide: 1.3, gain: 0.12, secs: 0.35, rough: 0.9, late: 0.08 }];
 
 /** The body of a hard crash: one torn roar in layers, not a row of separate clicks. */
