@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BANNERS, BOARDS, CLOSED, CURTAINS, ELECTRIC, FISH, FLAGS, GATE, LAMPSIGNS, LANTERNS, MORE, MOUNTAIN_PLATE, NAMES, NEW, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, STATION, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
+import { BANNERS, BOARDS, CLOSED, CURTAINS, ELECTRIC, FISH, FLAGS, GATE, LAMPSIGNS, LANTERNS, MORE, MOUNTAIN_PLATE, NAMES, NEW, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, STALLS, STATION, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -89,6 +89,9 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
     (g, w, h) => { fill(g, w, h, '#7a18c8', '#3a0a8a'); thick(g, '声と音楽', w / 2, h * 0.34, w * 0.88, 104, '#ffffff', '#2a0458'); g.fillStyle = '#ffd6ff'; line(g, '新譜 店頭試聴 2F', w / 2, h * 0.8, w * 0.8, 46); },
     (g, w, h) => { fill(g, w, h, '#ff9a00', '#ff7a00'); thick(g, '中古カメラ', w / 2, h * 0.34, w * 0.9, 94, '#14100a', '#fff2c8', 0.12); g.fillStyle = '#fff'; line(g, 'その場で査定 現金払い', w / 2, h * 0.8, w * 0.88, 46); }];
   E.forEach((f, i) => a.cell(ELECTRIC[i], f));
+  // boards of the food stalls: the name of the house, what it cooks beside it, noodles in red at the end
+  const F: [string, string, string, string][] = [['はなちゃん', 'ラーメン', '焼とり', '明太子'], ['ひさご', 'おでん', '天ぷら', '玉子焼'], ['まるよし', 'ラーメン', '餃子', '牛タン'], ['たけのや', '焼きそば', 'もつ鍋', '地酒'], ['なみき', 'ラーメン', '串焼', '明太子'], ['みやこ鳥', '焼とり', 'おでん', 'ビール'], ['だるま軒', 'ラーメン', '替玉', '餃子'], ['かもめ', '鉄板焼', '海鮮', '焼酎']];
+  F.forEach(([name, main, p, q], i) => a.cell(STALLS[i], (g, w, h) => { fill(g, w, h, i % 3 === 1 ? '#fff4dc' : '#e6fbf8'); g.fillStyle = '#10161c'; line(g, name, w * 0.34, h * 0.36, w * 0.58, 84, i % 2 ? MINCHO : FONT); g.fillStyle = '#cf1418'; line(g, main, w * 0.34, h * 0.77, w * 0.54, 54); g.fillStyle = '#10161c'; line(g, p, w * 0.76, h * 0.3, w * 0.2, 44, FONT, 700); line(g, q, w * 0.76, h * 0.7, w * 0.2, 44, FONT, 700); g.fillStyle = '#cf1418'; g.fillRect(w * 0.885, 0, w * 0.115, h); g.fillStyle = '#fff'; down(g, i % 2 ? '屋台' : 'めん', w * 0.943, h / 2, h * 0.8, 52); }));
   // small square signs, 256 x 256
   const Q: [string, string, string, string?][] = [['2F 焼肉', '#b01016', '#ffe25a'], ['3F 酒場', '#14100c', '#ffb040'], ['4F 歯科', '#ffffff', '#0a78b8'], ['5F 麻雀', '#0c6a38', '#ffffff'], ['6F 占い', '#4a1488', '#ffd0ff'], ['空室有', '#ffd000', '#101010'], ['両替', '#0a7a40', '#ffffff'], ['駐車場', '#0a58c8', '#ffffff'], ['酒', '#ffffff', '#c01018'], ['茶', '#0c5a30', '#f4f0d0'], ['湯', '#c01830', '#ffffff'], ['宿', '#101838', '#ffd890'], ['本', '#f4e8c8', '#40240c'], ['質', '#ffe000', '#d01010']];
   Q.forEach(([t, back, ink], i) => a.cell(SMALL[i], (g, w, h) => { fill(g, w, h, back); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 7; g.strokeRect(12, 12, w - 24, h - 24); const [p, q] = t.split(' '); if (q) { line(g, p, w / 2, h * 0.3, w * 0.7, 76); line(g, q, w / 2, h * 0.68, w * 0.78, 104); } else line(g, t, w / 2, h * 0.53, w * 0.76, 170); }));

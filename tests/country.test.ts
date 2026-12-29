@@ -6,7 +6,8 @@ import { Sim } from '../src/sim/sim.ts';
 import { useLanes } from '../src/sim/road.ts';
 import { onLane } from '../src/sim/area.ts';
 import { AREAS } from '../src/areas/index.ts';
-import { LINKS } from '../src/sim/japan.ts';
+import { LINKS, PLACES } from '../src/sim/japan.ts';
+import { WHERE } from '../src/world/measures.ts';
 import type { Controls } from '../src/sim/car.ts';
 
 useLanes(3, 3.4, 1.1);
@@ -56,3 +57,5 @@ test('town traffic: follows its lanes, stops at red, does not drive into each ot
 test('winter begins and ends inside a tunnel, never under the open sky', () => {
   for (const l of LINKS) if (!AREAS[l.a].snow !== !AREAS[l.b].snow) assert.ok(l.via.some((v) => v.theme.includes('tunnel')), `${l.a} to ${l.b}`);
 });
+
+test('every town has a green sign with its name', () => { assert.deepEqual(WHERE.map((w) => w[0]).sort(), Object.keys(PLACES).sort()); });
