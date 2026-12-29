@@ -34,23 +34,23 @@ function grown(shade: (kind: N, deep: N, own: N, n: N, high: N) => N, cutOut: ((
   if (cutOut) { m.opacityNode = cutOut(kind, deep); m.alphaToCoverage = true; m.alphaTest = 0.08; }
   return m;
 }
-/** `whole`: trees further off, without the ragged tips */
+/** bark: long ridges with dark cracks. around: once around the trunk */
+const barkLook = (around: N, high: N, a: N, b: N): N => { const w: N = map4(grime.concrete, vec2(around.mul(2), high.mul(0.42))).toVar(), v: N = map4(grime.wear, vec2(around.mul(5), high.mul(0.23))).toVar(), crack: N = smoothstep(0.3, 0.7, w.x.mul(0.5).add(v.y.mul(0.55))); return mix(a.mul(0.55), mix(a, b, w.y), crack).mul(v.z.mul(0.5).add(0.7)); };
+/** Cedars. `whole`: trees further off, closed shapes with the needles painted on */
 export function treeMaterial(whole = false): THREE.MeshBasicNodeMaterial {
+  const cell = (q: N): N => q.mul(0.485).add(0.5).clamp(0.008, 0.992).add(1).div(2), bough = (): N => texture(leaves, cell(varying(attribute('glow', 'vec3')).xy)) as N;
+  const far = (): N => { const p: N = vec2(positionWorld.x.mul(0.8).add(positionWorld.z), positionWorld.y).div(1.9).toVar(), g: N = p, q: N = abs(fract(p.mul(0.5)).mul(2).sub(1)).mul(1.5).sub(0.75); return (texture(leaves, cell(q)) as N).grad(g.dFdx().mul(0.36), g.dFdy().mul(0.36)); };
   return grown((kind, deep, light, n, high) => {
-    const w: N = map4(grime.wear, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(3.1)).toVar(), frond: N = w.w.mul(0.9).add(0.45);
-    const needles: N = mix(vec3(0.028, 0.045, 0.02), vec3(0.075, 0.125, 0.05), light.w.mul(0.5).add(deep.mul(0.5))).mul(frond), bark: N = vec3(0.115, 0.075, 0.05).mul(w.y.mul(0.8).add(0.5));
+    const pic: N = (whole ? far() : bough()).toVar(), needles: N = mix(pic.rgb, vec3(0.72, 1, 0.62).mul(dot(pic.rgb, vec3(0.3, 0.55, 0.15))), 0.5).mul(light.w.mul(0.35).add(0.62)), bark: N = barkLook(whole ? positionWorld.x.add(positionWorld.z) : deep, positionWorld.y, vec3(0.15, 0.088, 0.055), vec3(0.2, 0.15, 0.115));
     const moon: N = dot(n, vec3(...MOON)).max(0).mul(0.85).add(0.16), up: N = exp(high.sub(7).max(0).mul(-0.22)); // lamps reach only the lower boughs
-    return mix(bark, needles, kind).mul(light.xyz.mul(up).mul(2.1).add(vec3(0.3, 0.42, 0.6).mul(moon))).mul(mix(float(1), deep.mul(0.75).add(0.32), kind));
-  }, whole ? null : (kind, deep) => { // ragged tips; from far away a bough is whole
-    const p: N = positionWorld, wide: N = fwidth(p.y).max(fwidth(p.x.add(p.z))), rough: N = map4(grime.wear, vec2(p.x.add(p.z), p.y.mul(0.7)).div(1.5)).w, need: N = deep.sub(0.3).mul(0.95).mul(kind);
-    return mix(smoothstep(-0.05, 0.05, rough.sub(need)), float(1), smoothstep(0.03, 0.09, wide).max(kind.oneMinus()));
-  });
+    return mix(bark, needles, kind).mul(light.xyz.mul(up).mul(2.1).add(vec3(0.33, 0.42, 0.5).mul(moon))).mul(mix(float(1), deep.mul(whole ? 0.75 : 0.85).add(whole ? 0.32 : 0.2), kind));
+  }, whole ? null : (kind) => mix(float(1), bough().a, kind));
 }
 /** Broad-leaved street trees, lit by the lamps among them. */
 export function leafMaterial(): THREE.MeshBasicNodeMaterial {
   const twig = (light: N): N => { const k: N = varying(attribute('glow', 'vec3')), kind: N = varying(light), col: N = step(0.62, kind).sub(step(0.86, kind)), row: N = step(0.86, kind); return texture(leaves, k.xy.mul(0.49).add(0.5).clamp(0.008, 0.992).add(vec2(col, row)).div(2)) as N; };
   return grown((kind, deep, light, n, high) => {
-    const pic: N = twig(light.w), leaf: N = mix(pic.rgb, vec3(0.92, 1, 0.78).mul(dot(pic.rgb, vec3(0.3, 0.55, 0.15))), 0.4).mul(0.82).mul(deep.mul(0.75).add(0.35)).mul(fract(light.w.mul(37)).mul(0.35).add(0.85)), bark: N = mix(vec3(0.13, 0.115, 0.095), vec3(0.075, 0.066, 0.055), map4(grime.wear, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(1.7)).y), up: N = exp(high.sub(4.2).abs().mul(-0.16));
+    const pic: N = twig(light.w), leaf: N = mix(pic.rgb, vec3(0.9, 1, 0.76).mul(dot(pic.rgb, vec3(0.3, 0.55, 0.15))), 0.55).mul(0.95).mul(deep.mul(0.95).add(0.17)).mul(fract(light.w.mul(37)).mul(0.35).add(0.85)), bark: N = barkLook(deep, positionWorld.y, vec3(0.115, 0.1, 0.085), vec3(0.17, 0.155, 0.135)), up: N = exp(high.sub(4.2).abs().mul(-0.16));
     // lamps stand among the crowns: bright from the side and below, the top against the sky dark
     return mix(bark, leaf, kind).mul(light.xyz.mul(up).mul(n.y.mul(-0.22).add(0.95)).mul(2.5).add(vec3(0.05, 0.045, 0.045)));
   }, (kind) => mix(float(1), twig(attribute('light', 'vec4').w).a, kind));

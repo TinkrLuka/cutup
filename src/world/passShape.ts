@@ -273,16 +273,40 @@ h.quad(at(-1.15, -1.15), at(1.15, -1.15), at(1.15, 1.15), at(-1.15, 1.15));
   return h.done('', 0);
 }
 
-/** A street tree: a trunk, a few limbs, and twigs as pictures on crossed cards. */
+/** a round limb through spots, thinner towards its end. uv.y goes once around, for the bark */
+function limbs(h: Heap, path: V[], radii: number[], sides: number): void {
+  let e: V = [1, 0, 0], was: number[] = []; path.forEach((p, k) => {
+    const a = path[Math.max(0, k - 1)], b = path[Math.min(path.length - 1, k + 1)], d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), f0 = unit(over(d, Math.abs(d[0]) > 0.9 ? [0, 0, 1] : e)); e = unit(over(f0, d)); const now: number[] = [];
+    for (let i = 0; i <= sides; i++) { const t = i / sides * Math.PI * 2, n: V = [e[0] * Math.cos(t) + f0[0] * Math.sin(t), e[1] * Math.cos(t) + f0[1] * Math.sin(t), e[2] * Math.cos(t) + f0[2] * Math.sin(t)]; now.push(h.add([p[0] + n[0] * radii[k], p[1] + n[1] * radii[k], p[2] + n[2] * radii[k]], n, [0, 0, 0], 0, i / sides)); }
+    if (was.length) for (let i = 0; i < sides; i++) h.quad(was[i], was[i + 1], now[i + 1], now[i]); was = now;
+  });
+}
+/** A street tree, as a zelkova grows: a trunk that opens into limbs like a fan, branches, and twigs as pictures on small cards, thick in places, open in others. */
 function broadleaf(): Raw {
-  const h = new Heap(), R = new Rng(23), limb = (a: V, b: V, r0: number, r1: number): void => { const d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), e = unit(over([0.3, 0.1, 1], d)), f = over(d, e); let was: number[] = []; for (let i = 0; i <= 6; i++) { const t = i / 6 * Math.PI * 2, n: V = [e[0] * Math.cos(t) + f[0] * Math.sin(t), e[1] * Math.cos(t) + f[1] * Math.sin(t), e[2] * Math.cos(t) + f[2] * Math.sin(t)], now = [h.add([a[0] + n[0] * r0, a[1] + n[1] * r0, a[2] + n[2] * r0], n, [0, 0, 0], 0, 0), h.add([b[0] + n[0] * r1, b[1] + n[1] * r1, b[2] + n[2] * r1], n, [0, 0, 0], 0, 0)]; if (i) h.quad(was[0], now[0], now[1], was[1]); was = now; } };
-  limb([0, -0.3, 0], [0.12, 2.6, 0.05], 0.19, 0.14); const mid: V = [0, 5.2, 0], tips: V[] = [[0.1, 7.1, 0]];
-  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + R.range(-0.35, 0.35), r = R.range(1.3, 2.3), k: V = [0.12 + Math.cos(a) * r * 0.45, 4 + R.range(-0.3, 0.6), 0.05 + Math.sin(a) * r * 0.45], tip: V = [Math.cos(a) * r, 5.4 + R.range(-0.7, 1.2), Math.sin(a) * r]; limb([0.12, 2.6, 0.05], k, 0.1, 0.07); limb(k, tip, 0.07, 0.02); tips.push(tip, [k[0] * 1.3, k[1] + 0.7, k[2] * 1.3]); }
-  for (const t of tips) for (let q = 0; q < 13; q++) {
-    const u = R.range(-1, 1), a = R.range(0, 6.28), f = Math.sqrt(1 - u * u), r = R.range(0.25, 0.95), p: V = [t[0] + f * Math.cos(a) * r * 1.1, t[1] + u * r * 0.85, t[2] + f * Math.sin(a) * r * 1.1], n = unit([p[0] - mid[0], (p[1] - mid[1]) * 1.2 + 0.5, p[2] - mid[2]]);
-    // cards stand every way; the light sees the round crown
-    const w = unit([R.range(-1, 1), R.range(-0.7, 0.7), R.range(-1, 1)]), size = R.range(0.62, 0.95), e = unit(over(w, [R.range(-1, 1), 1, R.range(-1, 1)]), size), g = unit(over(w, e), size), out = Math.min(1, Math.hypot(p[0], (p[1] - 5.2) * 1.1, p[2]) / 2.9), pic = Math.floor(R.range(0, 4)), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [pic & 1 ? -x : x, pic & 2 ? -y : y, 0], 1, out);
+  const h = new Heap(), R = new Rng(23), fork: V = [0.1, 2.35, 0.04], tips: [V, number][] = [], mid: V = [0, 5.1, 0];
+  limbs(h, [[0, -0.3, 0], [0.01, 0.08, 0], [0.03, 0.5, 0.01], [0.06, 1.4, 0.02], fork], [0.33, 0.25, 0.185, 0.155, 0.165], 10);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * 6.28 + R.range(-0.35, 0.35), r = R.range(1.25, 2.35), high = R.range(5, 6.7), at = (t: number, bend: number): V => [fork[0] + Math.cos(a + bend) * r * t ** 1.25, fork[1] + (high - fork[1]) * t, fork[2] + Math.sin(a + bend) * r * t ** 1.25], w = R.range(-0.25, 0.25);
+    limbs(h, [[fork[0], fork[1] - 0.35, fork[2]], at(0.18, 0), at(0.45, w), at(0.75, w * 0.5), at(1, 0)], [0.1, 0.092, 0.066, 0.04, 0.012], 7); tips.push([at(1, 0), 1], [at(0.72, w), 0.9]);
+    for (const [t, side] of [[0.42, 1], [0.62, -1]]) { const b = at(t, w * t), q = a + side * R.range(0.6, 1.1), l = R.range(0.8, 1.35), e: V = [b[0] + Math.cos(q) * l, b[1] + R.range(0.35, 1), b[2] + Math.sin(q) * l]; limbs(h, [b, [(b[0] + e[0]) / 2, (b[1] + e[1]) / 2 + 0.12, (b[2] + e[2]) / 2], e], [0.045, 0.03, 0.01], 5); tips.push([e, R.range(0.7, 1)]); }
+  }
+  tips.push([[0.15, 6.7, 0], 0.95]);
+  for (const [t, big] of tips) for (let q = 0; q < 13 * big; q++) {
+    const u = R.range(-1, 1), a = R.range(0, 6.28), f = Math.sqrt(1 - u * u), r = R.range(0.3, 1) ** 0.6 * big * 0.86, p: V = [t[0] + f * Math.cos(a) * r, t[1] + u * r * 0.62, t[2] + f * Math.sin(a) * r], n = unit([p[0] - mid[0] + (p[0] - t[0]) * 1.6, (p[1] - mid[1]) * 1.1 + (p[1] - t[1]) * 1.8 + 0.3, p[2] - mid[2] + (p[2] - t[2]) * 1.6]);
+    // cards stand every way; the light sees the clump they belong to. Low twigs hang
+    const w = unit([R.range(-1, 1), R.range(-0.8, 0.8), R.range(-1, 1)]), size = R.range(0.36, 0.56), e = unit(over(w, [R.range(-1, 1), 1, R.range(-1, 1)]), size), g = unit(over(w, e), size), out = Math.min(1, Math.hypot(p[0], (p[1] - 5.1) * 1.2, p[2]) / 2.7) * (0.62 + 0.38 * (u * 0.5 + 0.5)), pic = Math.floor(R.range(0, 4)), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [pic & 1 ? -x : x, pic & 2 ? -y : y, 0], 1, out);
     h.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1));
+  }
+  return h.done('', 0);
+}
+/** A Japanese cedar, 17 m: a straight bare trunk, and boughs that leave it level and hang at their ends, as pictures on cards. */
+function sugi(rows: number, each: number): Raw {
+  const h = new Heap(), R = new Rng(rows), TALL = 17; limbs(h, [[0, -1.5, 0], [0, 0.1, 0], [0, 1, 0], [0.04, 7, 0], [0, TALL - 0.8, 0]], [0.42, 0.34, 0.27, 0.19, 0.03], 8);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < each; i++) {
+    const t = (j + R.range(0, 0.9)) / rows, y = 3.4 + t * (TALL - 4), l = (2.75 * (1 - t) ** 0.72 + 0.4) * R.range(0.78, 1.12), a = (i + (j % 2) / 2 + R.range(-0.18, 0.18)) / each * 6.283, c = Math.cos(a), s = Math.sin(a), wide = l * 0.5 + 0.22, tilt = R.range(-0.5, 0.5), drop = l * R.range(0.12, 0.34);
+    // two bends: out from the trunk, then down
+    const row = (u: number, d: number, v: number, out: number): [number, number] => { const x = c * u * l, z = s * u * l, w = wide * (0.55 + 0.45 * Math.sin(Math.min(1, u + 0.25) * Math.PI * 0.8)), at = (k: number): number => h.add([x - s * k * w * Math.cos(tilt), y - d + k * w * Math.sin(tilt) - Math.abs(k) * w * 0.3, z + c * k * w * Math.cos(tilt)], unit([c * 0.7 - s * k * 0.4, 0.62, s * 0.7 + c * k * 0.4]), [k, v, 0], 1, out); return [at(-1), at(1)]; };
+    const p = row(0.04, -0.12, -0.96, 0.12), q = row(0.55, drop * 0.2, 0, 0.6), e = row(1.06, drop, 0.97, 1); h.quad(p[0], p[1], q[1], q[0]); h.quad(q[0], q[1], e[1], e[0]);
   }
   return h.done('', 0);
 }
@@ -297,4 +321,4 @@ function shrub(): Raw {
 }
 
 /** the shapes that stand there many times */
-export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => cedar(9, 11), grove: () => cedar(5, 7), bush, blossom: cherry, leaf: broadleaf, shrub };
+export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => sugi(19, 6), grove: () => cedar(9, 9), bush, blossom: cherry, leaf: broadleaf, shrub };
