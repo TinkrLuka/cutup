@@ -44,7 +44,7 @@ export function treeMaterial(whole = false): THREE.MeshBasicNodeMaterial {
     const pic: N = (whole ? far() : bough()).toVar(), needles: N = mix(pic.rgb, vec3(0.72, 1, 0.62).mul(dot(pic.rgb, vec3(0.3, 0.55, 0.15))), 0.5).mul(light.w.mul(0.35).add(0.62)), bark: N = barkLook(whole ? positionWorld.x.add(positionWorld.z) : deep, positionWorld.y, vec3(0.15, 0.088, 0.055), vec3(0.2, 0.15, 0.115));
     const moon: N = dot(n, vec3(...MOON)).max(0).mul(0.85).add(0.16), up: N = exp(high.sub(7).max(0).mul(-0.22)); // lamps reach only the lower boughs
     return mix(bark, needles, kind).mul(light.xyz.mul(up).mul(2.1).add(vec3(0.33, 0.42, 0.5).mul(moon))).mul(mix(float(1), deep.mul(whole ? 0.75 : 0.85).add(whole ? 0.32 : 0.2), kind));
-  }, whole ? null : (kind) => mix(float(1), bough().a, kind));
+  }, whole ? (kind, deep) => mix(float(1), far().a, kind.mul(smoothstep(0.35, 0.8, deep))) : (kind) => mix(float(1), bough().a, kind));
 }
 /** Broad-leaved street trees, lit by the lamps among them. */
 export function leafMaterial(): THREE.MeshBasicNodeMaterial {
@@ -55,15 +55,24 @@ export function leafMaterial(): THREE.MeshBasicNodeMaterial {
     return mix(bark, leaf, kind).mul(light.xyz.mul(up).mul(n.y.mul(-0.22).add(0.95)).mul(2.5).add(vec3(0.05, 0.045, 0.045)));
   }, (kind) => mix(float(1), twig(attribute('light', 'vec4').w).a, kind));
 }
+/** a twig in full bloom, drawn once: some two hundred five-petalled flowers, pale pink with a dark red eye, between them buds and a little bark */
+function blossomTwig(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'), W = c.width = c.height = 512, g = c.getContext('2d')!; let seed = 7; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.strokeStyle = '#3a2520'; for (let k = 0; k < 7; k++) { g.lineWidth = 7 - k * 0.6; g.beginPath(); g.moveTo(W / 2, W); g.quadraticCurveTo(W / 2 + (k - 3) * 22, W * 0.6, W * (0.12 + k * 0.127), W * (0.42 - Math.sin(k / 6 * Math.PI) * 0.28)); g.stroke(); }
+  const all = Array.from({ length: 250 }, () => { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.43; return [W / 2 + Math.cos(a) * r * W, W * 0.47 + Math.sin(a) * r * W * 0.98, 12 + rnd() * 9, rnd() * 6.283, rnd()]; });
+  all.forEach(([x, y, r, turn, own], n) => { const back = n / all.length, lay = 0.62 + rnd() * 0.38, tone = 0.66 + back * 0.34; g.save(); g.translate(x, y); g.rotate(turn); g.scale(1, lay);
+    for (let k = 0; k < 5; k++) { g.save(); g.rotate(k * 1.2566); const f = g.createRadialGradient(0, r * 0.2, 0, 0, r * 0.6, r); f.addColorStop(0, `rgb(${Math.round(232 * tone)},${Math.round(150 * tone)},${Math.round(172 * tone)})`); f.addColorStop(0.45, `rgb(${Math.round(248 * tone)},${Math.round((206 + own * 14) * tone)},${Math.round((218 + own * 10) * tone)})`); f.addColorStop(1, `rgb(${Math.round(255 * tone)},${Math.round((232 + own * 14) * tone)},${Math.round((238 + own * 10) * tone)})`); g.fillStyle = f; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-r * 0.75, r * 0.35, -r * 0.5, r * 1.05, -r * 0.1, r * 1.0); g.lineTo(0, r * 0.88); g.lineTo(r * 0.1, r * 1.0); g.bezierCurveTo(r * 0.5, r * 1.05, r * 0.75, r * 0.35, 0, 0); g.fill(); g.restore(); }
+    g.fillStyle = `rgba(150,40,62,${0.5 + own * 0.4})`; g.beginPath(); g.arc(0, 0, r * 0.15, 0, 7); g.fill(); g.restore(); });
+  // the colour runs on under the clear parts, or the rims would turn dark in the distance
+  const p = g.getImageData(0, 0, W, W), d = p.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 250) { const t = d[i + 3] / 255; d[i] = d[i] * t + 236 * (1 - t); d[i + 1] = d[i + 1] * t + 198 * (1 - t); d[i + 2] = d[i + 2] * t + 208 * (1 - t); if (d[i + 3] === 0) d[i + 3] = 1; } g.putImageData(p, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 8; return t;
+}
 export function blossomMaterial(): THREE.MeshBasicNodeMaterial {
+  const twig = blossomTwig(), pic = (): N => texture(twig, (varying(attribute('glow', 'vec3')) as N).xy.mul(0.5).add(0.5)) as N;
   return grown((kind, deep, light, n, high) => {
-    const petals: N = mix(vec3(0.62, 0.3, 0.38), vec3(0.98, 0.72, 0.78), deep), bark: N = vec3(0.09, 0.055, 0.045), under: N = n.y.mul(-0.35).add(0.75), glow: N = light.xyz.mul(1.6).add(vec3(0.05, 0.035, 0.03));
-    return mix(bark, petals, kind).mul(glow.mul(under).add(vec3(0.2, 0.25, 0.36).mul(dot(n, vec3(...MOON)).max(0).mul(0.8).add(0.2)))).mul(mix(float(1), smoothstep(1, 5, high).mul(0.4).add(0.7), kind));
-  }, (kind) => { // every card is a handful of five-petalled flowers
-    const k: N = varying(attribute('glow', 'vec3')), q: N = k.xy.mul(1.75).add(k.z), cell: N = floor(q), own: N = hash1(cell.x.add(cell.y.mul(7.1))), v: N = fract(q).sub(0.5).sub(vec2(own.sub(0.5), fract(own.mul(17)).sub(0.5)).mul(0.24)), r: N = v.length(), wide: N = fwidth(q.x).max(fwidth(q.y));
-    const petal: N = cos(v.y.atan(v.x).mul(5).add(own.mul(6))).mul(0.12).add(0.37), flower: N = smoothstep(wide, wide.negate(), r.sub(petal));
-    return mix(mix(flower, float(0.72), smoothstep(0.35, 0.9, wide)), float(1), kind.oneMinus());
-  });
+    const petals: N = pic().rgb.mul(deep.mul(0.8).add(0.25)), bark: N = barkLook(deep, positionWorld.y, vec3(0.075, 0.05, 0.042), vec3(0.12, 0.085, 0.07)), under: N = n.y.mul(-0.35).add(0.75), glow: N = light.xyz.mul(1.6).add(vec3(0.05, 0.035, 0.03));
+    return mix(bark, petals, kind).mul(glow.mul(under).add(vec3(0.2, 0.25, 0.36).mul(dot(n, vec3(...MOON)).max(0).mul(0.8).add(0.2)))).mul(mix(float(1), smoothstep(1, 5, high).mul(0.3).add(0.75), kind));
+  }, (kind) => mix(float(1), pic().a, kind));
 }
 /** 1 on the mountain: there the sky is dark enough for the moon */
 export const moonlit = uniform(0);

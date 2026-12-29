@@ -218,10 +218,10 @@ if (way < 0) board(lit, s - 0.72, 0, 8, 4.4, 1.05, [2, 0, 0, 0.75], cut(BOARD.pl
   cedars.forEach((_, i) => { bins[Math.min(BINS - 1, Math.floor(along[i] / n * BINS)) + (away[i] < 26 ? 0 : BINS)].push(i); });
   const crowds = [...bins.map((ids1, i) => crowd(i < BINS ? 'tree' : 'grove', pickOf(cedars, ids1), pickOf(glows, ids1))), crowd('bush', bushes, bushLight), crowd('blossom', blooms, bloomLight)].filter((q) => q.many);
 
-  // ---- the city at the foot of the mountain
-  const first: Lot[] = []; for (let i = 0; i < 700 && first.length < 190; i++) {
-    const p = path[Math.floor(rng.next() * path.length)], out = (rng.next() < 0.75 ? -hill : hill) * rng.range(wideOff + 262, wideOff + 640), along = p.x * ax + p.z * az, x = ax * along - az * out, z = az * along + ax * out; if (fence(x, z) < 26 || land(x, z).y > -0.5 || first.some((q) => Math.hypot(q.x - x, q.z - z) < 36)) continue;
-    const h = rng.next() < 0.12 ? rng.range(60, 96) : rng.range(12, 40); first.push({ x, z, a: rng.range(-0.5, 0.5), w: rng.range(16, 30), l: rng.range(16, 30), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
+  // ---- the small town at the foot of the mountain, its lights seen from above
+  const first: Lot[] = []; for (let i = 0; i < 1100 && first.length < 270; i++) {
+    const p = path[Math.floor(rng.next() * path.length)], out = (rng.next() < 0.75 ? -hill : hill) * rng.range(wideOff + 262, wideOff + 640), along = p.x * ax + p.z * az, x = ax * along - az * out, z = az * along + ax * out; if (fence(x, z) < 26 || land(x, z).y > -0.5 || first.some((q) => Math.hypot(q.x - x, q.z - z) < 25)) continue;
+    const h = rng.next() < 0.03 ? rng.range(24, 34) : rng.range(6, 13); first.push({ x, z, a: rng.range(-0.5, 0.5), w: rng.range(9, 17), l: rng.range(9, 18), h, kind: h > 20 ? 0 : 2, seed: rng.next(), s: -1e4, d: 0 });
   }
   const city = buildCity(route, sheet, { seed: plan.seed, rows: [], rings: 0, far: false, fenced: true, first }); for (const b of first) { if (b.h > 60) glint([b.x, b.h + 6, b.z], [1, 0.03, 0.02], 9); const some = [[1, 0.8, 0.55], [0.8, 0.95, 1], [1, 0.45, 0.16], [0.35, 1, 0.75]][Math.floor(rng.next() * 4)]; glint([b.x + b.w * 0.7, rng.range(3, 14), b.z], some, rng.range(4, 9)); }
 
@@ -259,20 +259,6 @@ function bush(): Raw {
   for (let q = 0; q < 26; q++) { const a = R.range(0, 6.28), up = R.range(0.1, 1.2), r = R.range(0.2, 0.95), c = Math.cos(a), s = Math.sin(a), x = c * r, z = s * r, l = R.range(0.5, 0.95), t = a + R.range(-0.7, 0.7), ct = Math.cos(t), st = Math.sin(t), n = [ct * 0.7, 0.7, st * 0.7]; h.tri(h.add([x - st * 0.32, up, z + ct * 0.32], n, [0, 0, 0], 1, 0.3), h.add([x + st * 0.32, up, z - ct * 0.32], n, [0, 0, 0], 1, 0.3), h.add([x + ct * l, up + R.range(-0.25, 0.5), z + st * l], n, [0, 0, 0], 1, 1)); }
   return h.done('', 0);
 }
-/** A cherry tree in full bloom: crooked trunk, and clouds of blossom made of many small clusters. */
-function cherry(): Raw {
-  const h = new Heap(), R = new Rng(11), limb = (a: V, b: V, r0: number, r1: number): void => { const d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), e = unit(over([0.3, 0.1, 1], d)), f = over(d, e); let was: number[] = []; for (let i = 0; i <= 6; i++) { const t = i / 6 * Math.PI * 2, n = [e[0] * Math.cos(t) + f[0] * Math.sin(t), e[1] * Math.cos(t) + f[1] * Math.sin(t), e[2] * Math.cos(t) + f[2] * Math.sin(t)], now = [h.add([a[0] + n[0] * r0, a[1] + n[1] * r0, a[2] + n[2] * r0], n, [0, 0, 0], 0, 0), h.add([b[0] + n[0] * r1, b[1] + n[1] * r1, b[2] + n[2] * r1], n, [0, 0, 0], 0, 0)]; if (i) h.quad(was[0], was[1], now[1], now[0]); was = now; } };
-  limb([0, -0.6, 0], [0.25, 1.9, 0.1], 0.3, 0.22); const tips: V[] = [];
-  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + R.range(-0.3, 0.3), r = R.range(1.9, 2.9), mid: V = [0.25 + Math.cos(a) * r * 0.5, 3.2 + R.range(-0.2, 0.5), 0.1 + Math.sin(a) * r * 0.5], tip: V = [Math.cos(a) * r, 4.6 + R.range(-0.4, 1.1), Math.sin(a) * r]; limb([0.25, 1.9, 0.1], mid, 0.15, 0.1); limb(mid, tip, 0.1, 0.04); tips.push(tip, [mid[0] * 1.2, mid[1] + 1.7, mid[2] * 1.2]); }
-  tips.push([0, 6.1, 0]);
-  for (const t of tips) for (let q = 0; q < 74; q++) {
-    const u = R.range(-1, 1), a = R.range(0, 6.28), f = Math.sqrt(1 - u * u), n: V = [f * Math.cos(a), u, f * Math.sin(a)], r = R.range(0.82, 1.28), p: V = [t[0] + n[0] * r * 1.25, t[1] + n[1] * r * 0.85, t[2] + n[2] * r * 1.25], size = R.range(0.24, 0.4), tilt = R.range(0, 6.28);
-    const e = unit(over(n, [Math.cos(tilt), 0.4, Math.sin(tilt)]), size), g = unit(over(n, e), size), deep = R.next(), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [x, y, deep * 40], 1, deep);
-h.quad(at(-1.15, -1.15), at(1.15, -1.15), at(1.15, 1.15), at(-1.15, 1.15));
-  }
-  return h.done('', 0);
-}
-
 /** a round limb through spots, thinner towards its end. uv.y goes once around, for the bark */
 function limbs(h: Heap, path: V[], radii: number[], sides: number): void {
   let e: V = [1, 0, 0], was: number[] = []; path.forEach((p, k) => {
@@ -295,6 +281,23 @@ function broadleaf(light = false): Raw {
     const u = R.range(-1, 1), a = R.range(0, 6.28), f = Math.sqrt(1 - u * u), r = R.range(0.3, 1) ** 0.6 * big * 0.86, p: V = [t[0] + f * Math.cos(a) * r, t[1] + u * r * 0.62, t[2] + f * Math.sin(a) * r], n = unit([p[0] - mid[0] + (p[0] - t[0]) * 1.6, (p[1] - mid[1]) * 1.1 + (p[1] - t[1]) * 1.8 + 0.3, p[2] - mid[2] + (p[2] - t[2]) * 1.6]);
     // cards stand every way; the light sees the clump they belong to. Low twigs hang
     const w = unit([R.range(-1, 1), R.range(-0.8, 0.8), R.range(-1, 1)]), size = R.range(0.36, 0.56) * (light ? 1.5 : 1), e = unit(over(w, [R.range(-1, 1), 1, R.range(-1, 1)]), size), g = unit(over(w, e), size), out = Math.min(1, Math.hypot(p[0], (p[1] - 5.1) * 1.2, p[2]) / 2.7) * (0.62 + 0.38 * (u * 0.5 + 0.5)), pic = Math.floor(R.range(0, 4)), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [pic & 1 ? -x : x, pic & 2 ? -y : y, 0], 1, out);
+    h.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1));
+  }
+  return h.done('', 0);
+}
+/** A cherry tree in full bloom: a short dark trunk, long limbs that spread level, and twigs full of blossom as pictures on cards. */
+function cherry(): Raw {
+  const h = new Heap(), R = new Rng(11), fork: V = [0.2, 1.65, 0.08], tips: [V, number][] = [], mid: V = [0, 3.9, 0];
+  limbs(h, [[0, -0.6, 0], [0, 0.05, 0], [0.04, 0.4, 0.01], [0.14, 1.05, 0.05], fork], [0.42, 0.33, 0.25, 0.22, 0.24], 9);
+  for (let i = 0; i < 7; i++) {
+    const a = i / 7 * 6.28 + R.range(-0.3, 0.3), r = R.range(2.1, 3.3), high = R.range(3.7, 5.6), w = R.range(-0.4, 0.4), at = (t: number, bend: number): V => [fork[0] + Math.cos(a + bend) * r * t, fork[1] + (high - fork[1]) * t ** 0.8, fork[2] + Math.sin(a + bend) * r * t];
+    limbs(h, [[fork[0], fork[1] - 0.4, fork[2]], at(0.16, 0), at(0.42, w), at(0.72, w * 0.4), at(1, 0)], [0.15, 0.13, 0.09, 0.05, 0.014], 6); tips.push([at(1, 0), 1], [at(0.68, w * 0.5), 0.95]);
+    for (const [t, side] of [[0.4, 1], [0.64, -1], [0.84, 1]]) { const b = at(t, w * 0.6), q = a + side * R.range(0.6, 1.2), l = R.range(0.8, 1.5), e: V = [b[0] + Math.cos(q) * l, b[1] + R.range(-0.1, 0.7), b[2] + Math.sin(q) * l]; limbs(h, [b, [(b[0] + e[0]) / 2, (b[1] + e[1]) / 2 + 0.15, (b[2] + e[2]) / 2], e], [0.05, 0.032, 0.01], 4); tips.push([e, R.range(0.65, 0.95)]); }
+  }
+  tips.push([[0.2, 5.7, 0], 0.9]);
+  for (const [t, big] of tips) for (let q = 0; q < 12 * big; q++) {
+    const u = R.range(-1, 1), a = R.range(0, 6.28), f = Math.sqrt(1 - u * u), r = R.range(0.3, 1) ** 0.6 * big * 0.82, p: V = [t[0] + f * Math.cos(a) * r, t[1] + u * r * 0.55, t[2] + f * Math.sin(a) * r], n = unit([p[0] - mid[0] + (p[0] - t[0]) * 1.8, (p[1] - mid[1]) + (p[1] - t[1]) * 2 + 0.2, p[2] - mid[2] + (p[2] - t[2]) * 1.8]);
+    const w = unit([R.range(-1, 1), R.range(-0.8, 0.8), R.range(-1, 1)]), size = R.range(0.34, 0.52), e = unit(over(w, [R.range(-1, 1), 1, R.range(-1, 1)]), size), g = unit(over(w, e), size), pic = Math.floor(R.range(0, 4)), out = 0.55 + 0.45 * (u * 0.5 + 0.5) * R.range(0.8, 1), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [pic & 1 ? -x : x, pic & 2 ? -y : y, 0], 1, out);
     h.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1));
   }
   return h.done('', 0);
