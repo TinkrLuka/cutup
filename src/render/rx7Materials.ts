@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraPosition, cubeTexture, float, lights, materialColor, materialEmissive, materialMetalness, materialRoughness, mix, normalWorld, output, positionWorld, reflect, smoothstep, vec3 } from 'three/tsl';
 import { mirrored, coat, live, street } from './rx7Coat.ts';
+import { paint } from './rx7Paint.ts';
 
 // The look of the RX-7. Same surfaces and numbers as the model's own viewer
 // (~/Games/rx7-model/viewer/src/materials.ts), rebuilt for the game's WebGPU renderer.
@@ -21,13 +22,13 @@ const paintAtNight = (): Node => {
   const grey = c.dot(vec3(0.5, 0.4, 0.1));
   // under warm lamps the orange goes brownish and dull; the shine comes from the clear coat above it
   const p = attribute<'vec3'>('position', 'vec3') as Node, t = street.tail as Node, away = vec3(p.x.abs().sub(t.x), p.y.sub(t.y), p.z.sub(t.z)), glow = vec3(1, 0.06, 0.02).mul(t.w).div(away.dot(away).mul(26).add(0.35)).mul(smoothstep(-0.9, -0.1, away.z));
-  return mix(c, vec3(grey), 0.1).mul(vec3(0.62, 0.86, 0.5)).mul(mix(float(0.06), float(1), smoothstep(0.1, 0.72, ao))).mul(mix(float(0.45), float(1), smoothstep(0.1, 0.9, positionWorld.y.sub(street.floor)))).add(glow.mul(ao));
+  return mix(c, vec3(grey), 0.1).mul(paint.night).mul(mix(float(0.06), float(1), smoothstep(0.1, 0.72, ao))).mul(mix(float(0.45), float(1), smoothstep(0.1, 0.9, positionWorld.y.sub(street.floor)))).add(glow.mul(ao));
 };
 const paintLook = (): Node => {
   if (live.cube) return paintAtNight();
   const c = output.rgb, ao = attribute<'float'>('_ao', 'float');
-  const lit = smoothstep(0.03, 0.62, c.r);
-  const hue = mix(vec3(0.86, 0.72, 0.5), vec3(0.94, 0.94, 0.15), lit);
+  const lit = smoothstep(0.03, 0.62, c.r.max(c.g).max(c.b));
+  const hue = mix(paint.shade, paint.sun, lit);
   const hollow = mix(float(0.1), float(1), smoothstep(0.1, 0.72, ao)); // scoops and gaps go dark, sun or not
   const low = mix(float(0.74), float(1), smoothstep(0.1, 0.85, positionWorld.y)); // less light reaches the panels near the road
   return c.mul(hue).mul(hollow).mul(low);
@@ -183,7 +184,7 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
     m.clearcoat = 0;
     if (name !== 'orange') m.envMapIntensity = (live.cube ? 0 : SKY * 0.35);
     if (name === 'smoke') m.specularIntensity = 0;
-    m.outputNode = coat(env, name === 'orange' ? paintLook() : name === 'smoke' ? output.rgb : plainLook(), strength, float(tint), name === 'orange');
+    m.outputNode = coat(env, name === 'orange' ? paintLook() : name === 'smoke' ? output.rgb : plainLook(), name === 'orange' ? paint.gloss : strength, float(tint), name === 'orange');
   }
   // bent and torn-off panels show their inside
   for (const name of ['orange', 'black', 'hoodblack', 'gloss']) { all[name].side = two; all[name].shadowSide = THREE.BackSide; }

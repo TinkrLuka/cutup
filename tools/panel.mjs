@@ -9,7 +9,7 @@ const log = [];
 page.on('console', (m) => { if (m.type() !== 'log' && m.type() !== 'info') log.push(m.text().slice(0, 300)); });
 page.on('pageerror', (e) => log.push(String(e).slice(0, 400)));
 const shot = (n) => page.screenshot({ path: `shots/${n}.png` });
-await page.goto(`http://127.0.0.1:${port}/?test`);
+await page.goto(`http://127.0.0.1:${port}/?test&tune`);
 await page.waitForFunction(() => window.cutup, null, { timeout: 60000 });
 await page.waitForTimeout(500);
 await page.keyboard.press('KeyP');
@@ -23,7 +23,7 @@ const seen = await page.evaluate(() => [...document.querySelectorAll('#panel .sl
 await page.evaluate(() => { const i = document.getElementById('s-flipAt'); i.value = '9'; i.dispatchEvent(new Event('input')); });
 await page.waitForTimeout(400);
 await shot('p2-search');
-console.log('typing "flip" shows', seen, 'sliders; traffic still on:', await page.evaluate(() => window.cutup.traffic.enabled), '; saved:', await page.evaluate(() => localStorage.getItem('cutup.settings.v2')));
+console.log('typing "flip" shows', seen, 'sliders; traffic still on:', await page.evaluate(() => window.cutup.traffic.enabled), '; saved:', await page.evaluate(() => localStorage.getItem('cutup.tune.v1')));
 await page.reload();
 await page.waitForFunction(() => window.cutup, null, { timeout: 60000 });
 console.log('after reload:', await page.evaluate(() => JSON.stringify(window.cutup.settings.changes())));
