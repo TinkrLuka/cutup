@@ -1,9 +1,9 @@
 import { contour, depth, netOf, onLane, rimOf, type AreaHouse, type AreaMap, type Field, type Lane, type Spot } from '../sim/area.ts';
 import { Rng } from '../sim/rng.ts';
 import { raw, split, type Raw } from './raw.ts';
-import { BLOCKS, canopy, castle, HILL, HOME, MACHIYA, oldHouse, steelTower, wheel, type Ground as Homes } from './homesShape.ts';
+import { BLOCKS, canopy, castle, HILL, HOME, MACHIYA, PAVE, STONEWALL, oldHouse, steelTower, wheel, type Ground as Homes } from './homesShape.ts';
 import { FRONTS } from './fronts.ts';
-import { BOARDS, NAMES, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
+import { BOARDS, SHOPS, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
 
 // The shapes of a town, worked out from its street plan: road, kerbs, paint, lights, houses with shops, signs, railways.
 // Metres east (x), north (y) and up. Only numbers in here: no materials and no page, so it runs in the background worker.
@@ -75,9 +75,8 @@ const inside = (p: Spot[], x: number, y: number): boolean => { let on = false; f
 
 export function buildTown(map: AreaMap, field: Field): TownMade {
   const net = netOf(map), rim = rimOf(field, 0.04), rnd = new Rng(map.houses.length * 31 + 7), f = (x: number, y: number): number => depth(field, x, y);
-  const floor = new Pile('area-floor', -3), paint = new Pile('area-paint', -2), metal = new Pile('metal', -4), stone = new Pile('area-kerb', -4), glow = new Pile('glow', -4), shop = new Pile('street-shop', -4), sign = new Pile('shibuya-sign', -3), screen = new Pile('shibuya-screen', -3), signal = new Pile('area-signal', -3), concrete = new Pile('concrete', -4), glass = new Pile('area-glass', -4), walls = new Walls(), home = new Pile('area-home', -4), front1 = new Pile('area-wall', -4), style = map.style ?? 'neon', quiet = style === 'wood' || style === 'post' || style === 'suburb';
+  const floor = new Pile('area-floor', -3), paint = new Pile('area-paint', -2), metal = new Pile('metal', -4), stone = new Pile('area-kerb', -4), glow = new Pile('glow', -4), shop = new Pile('area-shop', -4), sign = new Pile('shibuya-sign', -3), screen = new Pile('shibuya-screen', -3), signal = new Pile('area-signal', -3), concrete = new Pile('concrete', -4), glass = new Pile('area-glass', -4), walls = new Walls(), home = new Pile('area-home', -4), front1 = new Pile('area-wall', -4), style = map.style ?? 'neon', quiet = style === 'wood' || style === 'post' || style === 'suburb';
   const lamps: TownLamp[] = [], halo: number[][] = [], sources: TownLamp[] = [];
-  const cx = field.x0 + field.nx / 2, cy = field.y0 + field.ny / 2; void cx; void cy;
   const gates = map.gates.map((g) => { const [x, y] = map.nodes[g.node], s = map.streets.find((q) => q.a === g.node || q.b === g.node)!, l = s.a === g.node ? s.p : [...s.p].reverse(); let i = 1; while (i < l.length - 1 && Math.hypot(l[i][0] - x, l[i][1] - y) < 12) i++; return { x, y, a: Math.atan2(x - l[i][0], y - l[i][1]) }; });
   /** beyond a gate the road that leads away takes over */
   const gone = (x: number, y: number, more = 0): boolean => gates.some((g) => { const dx = x - g.x, dy = y - g.y, on = dx * Math.sin(g.a) + dy * Math.cos(g.a); return on > more && on < 130 && Math.abs(dx * Math.cos(g.a) - dy * Math.sin(g.a)) < 16 + Math.max(0, on) * 0.4; });
@@ -88,8 +87,22 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const lane = (x: number, y: number): boolean => lanes[Math.round((y - field.y0) / 2) * NW + Math.round((x - field.x0) / 2)] > 0;
 
   // ---- ground: the material finds road and pavement by itself; here only big flat squares
+  // open water: where it runs the ground stops, except under streets, which cross it as bridges
+  const canals = map.water.flatMap((l, i) => { const w = map.canal?.[i] ?? 0; return w ? [{ p: l.p, w }] : []; }), wet = (x: number, y: number): number => { let m = 99; for (const c of canals) for (let i = 1; i < c.p.length; i++) { const [a, b] = [c.p[i - 1], c.p[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); m = Math.min(m, Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) - c.w / 2); } return m; }, SIDEWALK = -3.4;
+  const water = new Pile('area-water', -3), quay = new Pile('area-quay', -4), tiles = (x: number, y: number, q: number): void => { const c = wet(x + q / 2, y + q / 2), r = q * 0.71; if (c > r) { floor.quad([x, y, 0], [x + q, y, 0], [x + q, y + q, 0], [x, y + q, 0], [0, 0, 1], [x, y, x + q, y + q], [ROAD]); return; } if (q > 0.6) { for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) tiles(x + i * q / 2, y + j * q / 2, q / 2); return; } if (c > 0 || f(x + q / 2, y + q / 2) > SIDEWALK) floor.quad([x, y, 0], [x + q, y, 0], [x + q, y + q, 0], [x, y + q, 0], [0, 0, 1], [x, y, x + q, y + q], [ROAD]); };
+  for (const c of canals) for (let i = 1; i < c.p.length; i++) {
+    const [a, b] = [c.p[i - 1], c.p[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.1) continue; const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l; if (Math.max(Math.abs((a[0] + b[0]) / 2 - (map.box[0] + map.box[2]) / 2) - l / 2, 0) > (map.box[2] - map.box[0]) / 2 + 90 || Math.max(Math.abs((a[1] + b[1]) / 2 - (map.box[1] + map.box[3]) / 2) - l / 2, 0) > (map.box[3] - map.box[1]) / 2 + 90) continue;
+    const big = c.w > 12, low = big ? -3.1 : -1.5, walk = big ? 3.4 : 0, P = (t: number, o: number, z: number): V => [a[0] + ux * t + uy * o, a[1] + uy * t - ux * o, z];
+    water.at((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).quad(P(-1, c.w / 2 - walk, low), P(l + 1, c.w / 2 - walk, low), P(l + 1, walk - c.w / 2, low), P(-1, walk - c.w / 2, low), [0, 0, 1], [0, 0, l, c.w], []);
+    for (const k of [-1, 1]) for (let t = 0; t < l; t += 6) { const e = Math.min(l, t + 6), M = P((t + e) / 2, k * c.w / 2, 0), dry = f(M[0], M[1]) < SIDEWALK + 0.3, A = Math.atan2(ux, uy), W: V = [-uy * k, ux * k, 0], wall = (o: number, z0: number, z1: number): void => { const p = P(k > 0 ? t : e, k * o, z0), q = P(k > 0 ? e : t, k * o, z0); quay.at(p[0], p[1]).quad(q, p, [p[0], p[1], z1], [q[0], q[1], z1], W, [t, z0, e, z1], [STONEWALL, 0.4, 6, 3]); };
+      wall(c.w / 2, low, 0.02); if (big) { wall(c.w / 2 - walk, low, -1.7); const q = [P(t, k * (c.w / 2 - walk), -1.7), P(e, k * (c.w / 2 - walk), -1.7), P(e, k * c.w / 2, -1.7), P(t, k * c.w / 2, -1.7)]; if (k > 0) q.reverse(); quay.quad(q[0], q[1], q[2], q[3], [0, 0, 1], [t, 0, e, walk], [PAVE, 0.4, 6, 3]); const R = P((t + e) / 2, k * (c.w / 2 - walk + 0.15), -1.7); for (const h of [0.5, 1.02]) metal.box(R[0], R[1], -1.7 + h, A, 0.05, e - t, 0.05, [0.32, 0.33, 0.34, 0.4]); metal.box(R[0], R[1], -1.7, A, 0.07, 0.07, 1.05, [0.32, 0.33, 0.34, 0.4]); const L = P((t + e) / 2, k * (c.w / 2 - 0.04), -1.15); glow.box(L[0], L[1], -1.2, A, 0.06, 0.5, 0.1, [1, 0.72, 0.38, 3]); }
+      if (dry) { const R = P((t + e) / 2, k * (c.w / 2 + 0.3), 0); concrete.box(R[0], R[1], 0, A, 0.4, e - t, 0.24, []); for (const h of [0.62, 1]) metal.box(R[0], R[1], h, A, 0.05, e - t, 0.05, [0.3, 0.31, 0.32, 0.4]); metal.box(R[0], R[1], 0.2, A, 0.08, 0.08, 0.85, [0.3, 0.31, 0.32, 0.4]); if (big && Math.round(t / 6) % 3 === 0) sources.push({ x: R[0] - uy * k * 4, y: R[1] + ux * k * 4, h: 4, c: [1, 0.8, 0.66], power: 0.35 }); } }
+  }
+  if (canals.length) contour(field, SIDEWALK, (x0, y0, x1, y1) => { const x = (x0 + x1) / 2, y = (y0 + y1) / 2, l = Math.hypot(x1 - x0, y1 - y0); if (l < 0.02 || wet(x, y) > 0.4) return; const a = Math.atan2(x1 - x0, y1 - y0); concrete.box(x, y, -1.1, a, 0.34, l + 0.1, 2.05, [], true); });
+
   const Q = 25; for (let x = field.x0; x < field.x0 + field.nx - Q; x += Q) for (let y = field.y0; y < field.y0 + field.ny - Q; y += Q) {
     if (gone(x + Q / 2, y + Q / 2, 18)) continue;
+    if (canals.length && wet(x + Q / 2, y + Q / 2) < Q * 0.75) { floor.at(x, y); tiles(x, y, Q); continue; }
     const whole = !gates.some((g) => Math.hypot(g.x - x - Q / 2, g.y - y - Q / 2) < 45), step = whole ? Q : Q / 10;
     for (let i = x; i < x + Q - 0.01; i += step) for (let j = y; j < y + Q - 0.01; j += step) { if (!whole && gone(i + step / 2, j + step / 2, 0.5)) continue; floor.at(x, y).quad([i, j, 0], [i + step, j, 0], [i + step, j + step, 0], [i, j + step, 0], [0, 0, 1], [i, j, i + step, j + step], [ROAD]); }
   }
@@ -189,11 +202,11 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       if (quiet && lane(X + nx * 2, Y + ny * 2)) { home.at(a[0], a[1]).quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], first], [a[0], a[1], first], [nx, ny, 0], [0, 0, l, first], [style === 'suburb' ? HOME : MACHIYA, seed, l, first]); if (style !== 'suburb') { canopy(home, a, b, [nx, ny], 3.05, 0.95, seed); sources.push({ x: X + nx * 1.7, y: Y + ny * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) }); } if (!front || near > front.w) front = { a, b, l, n: [nx, ny], w: near }; return; }
       const n = Math.max(1, Math.round(l / 6.5)), long = l / n, lit = tower ? 0.8 : 1;
       for (let k = 0; k < n; k++) {
-        const A: Spot = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], B: Spot = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n], s = rnd.next(), style = s < 0.45 ? rnd.next() * 0.44 : s < 0.62 ? 0.46 + rnd.next() * 0.25 : s < 0.86 ? 0.73 + rnd.next() * 0.19 : 0.95, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, style];
+        const A: Spot = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], B: Spot = [a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n], trade = SHOPS[Math.floor(rnd.next() * SHOPS.length)], shut = rnd.next() < 0.13 + (1 - lit) * 0.3, high = first - 0.75, own = [Math.floor(rnd.next() * 1000) / 1000, long, high, shut ? -1 : trade.room];
         shop.at(A[0], A[1]).quad([A[0], A[1], 0], [B[0], B[1], 0], [B[0], B[1], high], [A[0], A[1], high], [nx, ny, 0], [0, 0, long, high], own);
-        const shut = style > 0.93, c = style < 0.45 ? [0.95, 0.98, 1] : [1, 0.82, 0.6]; if (!shut) sources.push({ x: (A[0] + B[0]) / 2 + nx * 1.6, y: (A[1] + B[1]) / 2 + ny * 1.6, h: 2.2, c, power: 0.3 * lit * Math.min(1.4, long / 5) });
+        const c = [3, 4, 5, 7, 14].includes(trade.room) ? [1, 0.8, 0.56] : [0.97, 0.97, 0.95]; if (!shut) sources.push({ x: (A[0] + B[0]) / 2 + nx * 1.6, y: (A[1] + B[1]) / 2 + ny * 1.6, h: 2.2, c, power: 0.2 * lit * Math.min(1.4, long / 5) });
         // name of the shop above its window
-        const put = NAMES[Math.floor(rnd.next() * NAMES.length)], w = Math.min(long - 0.3, 0.62 * put.wide), M: Spot = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; walls.wall(A, B, high, first, [info(l)[0], 8, fh, long], shut ? [0.08, 0.08, 0.085] : tint);
+        const put = trade.name, w = Math.min(long - 0.3, 0.62 * put.wide), M: Spot = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; walls.wall(A, B, high, first, [info(l)[0], 8, fh, long], shut ? [0.08, 0.08, 0.085] : tint);
         if (!shut && w > 2) board(sign, M, [nx, ny], w, high + 0.06, 0.6, put, 0.09, 0.85);
       }
       if (!front || near + Math.min(l, 14) * 0.2 > front.w) front = { a, b, l, n: [nx, ny], w: near + Math.min(l, 14) * 0.2 };
@@ -201,9 +214,12 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     walls.flat(p, tall, [seed, 9, 3, 1], tint); if (base > 0) walls.flat(p, base, [seed, 8, 3, 1], tint, true);
     // machines on the roof, seen from the highway and against the sky
     for (let k = 0; k < Math.min(4, 1 + tall / 14); k++) { const x = mx + rnd.range(-4, 4), y = my + rnd.range(-4, 4); if (inside(p, x, y) && inside(p, x + 2, y + 2) && inside(p, x - 2, y - 2)) walls.box(x, y, tall, seed * 6, rnd.range(1.6, 3.2), rnd.range(1.4, 2.6), rnd.range(1.2, 3), [seed, 7, 3, 2], [0.3, 0.3, 0.3]); }
+    // houses at the canal turn their boards to the water
+    if (canals.length && map.style === 'canal' && !base && tall > 9) p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 4) return; const n: Spot = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l], X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2, d = wet(X + n[0] * 4, Y + n[1] * 4), d0 = wet(X, Y); if (d0 > 13 || d > d0 - 3) return; const far = Math.abs(X - (map.heart ?? 0)); if (far > 190 || rnd.next() < far / 260) return;
+      const c = BOARDS[Math.floor(rnd.next() * BOARDS.length)], w = Math.min(l * 0.92, (tall - 4) * c.wide, 22), hh = w / c.wide, y0 = Math.max(3.4, tall - hh - rnd.range(0.4, 2)); board(sign, [X, Y], n, w, y0, hh, c, 0.3, 0.85); if (y0 > 9) { const c2 = BOARDS[Math.floor(rnd.next() * BOARDS.length)], w2 = Math.min(w, (y0 - 4) * c2.wide); board(sign, [X, Y], n, w2, 3.8, w2 / c2.wide, c2, 0.3, 0.8); } sources.push({ x: X + n[0] * 5, y: Y + n[1] * 5, h: 9, c: [1, 0.85, 0.75], power: 0.5 }); });
     const s = front as { a: Spot; b: Spot; l: number; n: Spot; w: number } | null; if (!s || base > 0) continue;
     // signs: near the great crossing on most houses, further off on few
-    const M: Spot = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], q = map.scramble, away = q ? Math.hypot(M[0] - q[0], M[1] - q[1]) : 200, busy = widest(s.a[0] + s.n[0] * 6, s.a[1] + s.n[1] * 6), share = map.signs ?? 0.4, lively = q ? Math.max(share * 0.35, Math.min(1, 1.12 - away / 260)) : share, ux = (s.b[0] - s.a[0]) / s.l, uy = (s.b[1] - s.a[1]) / s.l;
+    const M: Spot = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], q = map.scramble, away = q ? Math.hypot(M[0] - q[0], M[1] - q[1]) : 200, busy = widest(s.a[0] + s.n[0] * 6, s.a[1] + s.n[1] * 6), share = map.signs ?? 0.4, busyAt = map.busyAt, lively = busyAt && Math.hypot(M[0] - busyAt[0], (M[1] - busyAt[1]) * 3) < 150 ? 0.85 : q ? Math.max(share * 0.35, Math.min(1, 1.12 - away / 260)) : share, ux = (s.b[0] - s.a[0]) / s.l, uy = (s.b[1] - s.a[1]) / s.l;
     const lit = (w: number, y0: number, hh: number): void => { sources.push({ x: M[0] + s.n[0] * 5, y: M[1] + s.n[1] * 5, h: Math.min(11, y0 + hh / 2), c: [1, 0.92, 0.86], power: Math.min(0.5, w * hh * 0.004) }); };
     if (rnd.next() < lively && tall > 10 && !tower && !glassy) { // lit boxes stacked at one end of the front, as high as the house goes
       const e = rnd.next() < 0.5 ? 0.6 : s.l - 0.6, x = s.a[0] + ux * e, y = s.a[1] + uy * e, w = rnd.range(0.95, 1.45), end = Math.min(tall - 1.2, away < 170 ? 24 : 13); let at = rnd.range(4.6, 5.6), n = 0;
@@ -261,7 +277,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const crowds: Raw[] = []; { const T = 200, bins = new Map<string, number[]>(); trees.forEach((q, i) => { const k = `${Math.floor(q[0] / T)},${Math.floor(q[2] / T)}`; bins.set(k, [...(bins.get(k) ?? []), i]); });
     for (const ids of bins.values()) { const g = (a: number[][], n: number): { a: Float32Array<ArrayBuffer>; n: number } => ({ a: new Float32Array(a.flat()), n }), l = ids.map((i) => trees[i]), X = l.map((q) => q[0]), Z = l.map((q) => q[2]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z); crowds.push({ stuff: 'leaf', order: -1, index: new Uint32Array(0), many: l.length, attrs: { spot: g(l.map((q) => q.slice(0, 4)), 4), turn: g(l.map((q) => q.slice(4, 6)), 2), light: g(ids.map((i) => treeLight[i]), 4) }, ball: [(x0 + x1) / 2, 5, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 12] }); } }
   const haloRaw = raw('halo', 3, [0, 1, 2, 0, 2, 3], { position: [[-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3], uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2], spot: [halo.flatMap((h) => [h[0], h[2], -h[1]]), 3], glow: [halo.flatMap((h) => h.slice(3, 6)), 3], wide: [halo.map((h) => h[6]), 1] }); haloRaw.many = halo.length;
-  return { meshes: [...[floor, paint, metal, stone, glow, shop, sign, screen, signal, concrete, glass, home, front1].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
+  return { meshes: [...[floor, paint, metal, stone, glow, shop, sign, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
 }
 const gapTo = (a: Lane, b: Lane): number => { const p = onLane(a, a.long / 2, { x: 0, y: 0, psi: 0 }); let d = 9; for (let i = 0; i < b.x.length; i++) d = Math.min(d, Math.hypot(b.x[i] - p.x, b.y[i] - p.y)); const q = onLane(b, b.long / 2, { x: 0, y: 0, psi: 0 }); return Math.min(4.4, Math.max(2.6, Math.min(d, Math.abs((q.x - p.x) * Math.cos(p.psi) - (q.y - p.y) * Math.sin(p.psi))))); };
 const buf = new Float32Array(1), bits = new Uint32Array(buf.buffer);

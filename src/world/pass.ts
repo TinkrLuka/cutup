@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cos, cross, dot, exp, float, floor, fract, fwidth, mix, modelWorldMatrix, normalize, normalWorldGeometry, positionLocal, positionWorld, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cos, cross, dot, exp, float, floor, fract, fwidth, mix, modelWorldMatrix, normalize, normalWorldGeometry, positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { grime, hash1, hazed, map4, night, type N } from './night.ts';
+import { leaves } from './photos.ts';
 import { MOON } from './passShape.ts';
 
 // ---- materials ------------------------------------------------------------------------------------------------
@@ -47,13 +48,12 @@ export function treeMaterial(whole = false): THREE.MeshBasicNodeMaterial {
 }
 /** Broad-leaved street trees, lit by the lamps among them. */
 export function leafMaterial(): THREE.MeshBasicNodeMaterial {
+  const twig = (light: N): N => { const k: N = varying(attribute('glow', 'vec3')), kind: N = varying(light), col: N = step(0.62, kind).sub(step(0.86, kind)), row: N = step(0.86, kind); return texture(leaves, k.xy.mul(0.49).add(0.5).clamp(0.008, 0.992).add(vec2(col, row)).div(2)) as N; };
   return grown((kind, deep, light, n, high) => {
-    const leaf: N = mix(vec3(0.05, 0.085, 0.022), mix(vec3(0.13, 0.19, 0.05), vec3(0.2, 0.19, 0.05), light.w), deep), bark: N = vec3(0.13, 0.105, 0.08), up: N = exp(high.sub(3.5).abs().mul(-0.12));
-    return mix(bark, leaf, kind).mul(light.xyz.mul(up).mul(n.y.mul(0.25).add(0.95)).mul(1.7).add(vec3(0.05, 0.045, 0.045)));
-  }, (kind) => { // every card is a twig of small leaves
-    const k: N = varying(attribute('glow', 'vec3')), q: N = k.xy.mul(3.4).add(k.z), cell: N = floor(q), own: N = hash1(cell.x.add(cell.y.mul(7.1))), v: N = fract(q).sub(0.5).sub(vec2(own.sub(0.5), fract(own.mul(17)).sub(0.5)).mul(0.4)), a: N = own.mul(6.28), r: N = vec2(v.x.mul(cos(a)).sub(v.y.mul(sin(a))), v.x.mul(sin(a)).add(v.y.mul(cos(a))).mul(1.9)).length(), wide: N = fwidth(q.x).max(fwidth(q.y));
-    return mix(mix(smoothstep(wide, wide.negate(), r.sub(0.44)), float(0.6), smoothstep(0.35, 0.9, wide)), float(1), kind.oneMinus());
-  });
+    const pic: N = twig(light.w), leaf: N = pic.rgb.mul(deep.mul(0.75).add(0.35)).mul(fract(light.w.mul(37)).mul(0.35).add(0.85)), bark: N = mix(vec3(0.13, 0.115, 0.095), vec3(0.075, 0.066, 0.055), map4(grime.wear, vec2(positionWorld.x.add(positionWorld.z), positionWorld.y).div(1.7)).y), up: N = exp(high.sub(4.2).abs().mul(-0.16));
+    // lamps stand among the crowns: bright from the side and below, the top against the sky dark
+    return mix(bark, leaf, kind).mul(light.xyz.mul(up).mul(n.y.mul(-0.22).add(0.95)).mul(2.5).add(vec3(0.05, 0.045, 0.045)));
+  }, (kind) => mix(float(1), twig(attribute('light', 'vec4').w).a, kind));
 }
 export function blossomMaterial(): THREE.MeshBasicNodeMaterial {
   return grown((kind, deep, light, n, high) => {

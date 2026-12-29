@@ -1,13 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraPosition, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
-import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, MACHIYA, PLASTER, STONEWALL, TIN } from './homesShape.ts';
-import { fronts, surface, SURFACE } from './photos.ts';
+import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, MACHIYA, PAVE, PLASTER, STONEWALL, TIN } from './homesShape.ts';
+import { fronts, rooms, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
 
-export type HomeStuff = 'area-wall' | 'area-home';
-export const homeMaterials = (): Record<HomeStuff, THREE.Material> => ({ 'area-wall': frontLook(), 'area-home': homeLook() });
+export type HomeStuff = 'area-wall' | 'area-home' | 'area-shop';
+export const homeMaterials = (): Record<HomeStuff, THREE.Material> => ({ 'area-wall': frontLook(), 'area-home': homeLook(), 'area-shop': shopLook() });
 /** light on a wall or roof of a town: street lamps, cars, the glow of the streets from below, the night sky from above */
 const lightOn = (at: N, n: N): N => lampLight(at, n).add(carLight(at, n).xyz).add(vec3(1, 0.76, 0.54).mul(exp(at.z.max(0).mul(-0.07)).mul(0.1))).add(vec3(0.02, 0.023, 0.034).mul(n.z.max(0).mul(0.8).add(0.55)));
 
@@ -64,6 +64,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
     }).ElseIf(is(BOARDS), () => { c.assign(wood.mul(1.6).add(vec3(0.024, 0.014, 0.009)).mul(wear.x.mul(0.6).add(0.7))); })
     .ElseIf(is(PLASTER), () => { const v: N = cover(abs(mod(p.x, 0.95).sub(0.475)).sub(0.475).abs(), 0.06, wx); c.assign(mix(vec3(0.6, 0.56, 0.48).mul(conc.x.mul(0.3).add(0.72)).mul(conc.y.mul(-0.5).add(1)), wood.mul(1.4).add(0.012), max(v, cover(abs(p.y.sub(0.08)), 0.09, wy)))); })
     .ElseIf(is(STONEWALL), () => { const big: N = surface(SURFACE.stone, p, 5.2), one: N = surface(SURFACE.stone, p.add(3.3), 13); c.assign(big.mul(one.mul(0.8).add(0.55)).mul(0.95).mul(smoothstep(0.3, 0.8, wear.y).mul(-0.35).add(1))); })
+    .ElseIf(is(PAVE), () => { c.assign(surface(SURFACE.pavers, p, 2.2).mul(1.2).mul(wear.y.mul(0.5).add(0.7))); gloss.assign(0.6); })
     .ElseIf(is(TIN), () => { c.assign(mix(surface(SURFACE.tin, p, 2.1), surface(SURFACE.rust, p, 2.4), step(0.6, fract(seed.mul(41)))).mul(wear.x.mul(0.5).add(0.6))); gloss.assign(0.3); })
     .ElseIf(is(HOME), () => {
       // two floors of a plain family house: panels, sliding windows with shutter boxes, pipes
@@ -87,6 +88,26 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
     const light: N = lightOn(at, n).toVar(), flat: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(3);
     // wet tiles and glass take up the glow of the sky over the city
     return hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12))));
+  })() as N;
+  return m;
+}
+
+/** Shop windows. uv: metres. data: seed, width, height, which room (below 0: closed for the night) */
+function shopLook(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.colorNode = Fn(() => {
+    const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), wide: N = k.y, high: N = k.z, seed: N = k.x, wx: N = fwidth(p.x).max(0.0015), wy: N = fwidth(p.y).max(0.0015), at: N = roadPlace().toVar(), n: N = roadNormal();
+    const eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, right: N = normalize(cross(vec3(0, 1, 0), nor)), into: N = dot(eye, nor).negate().max(0.04), dir: N = vec2(dot(eye, right), eye.y).div(into);
+    // follow the look to the walls of the room, then find that spot in the picture
+    const deep = 5, tx: N = dir.x.greaterThan(0).select(wide.sub(p.x), p.x).div(abs(dir.x).max(1e-3)), ty: N = dir.y.greaterThan(0).select(high.sub(p.y), p.y).div(abs(dir.y).max(1e-3)), t: N = min(min(tx, ty), deep), hit: N = p.add(dir.mul(t)), near: N = float(6).div(t.add(6));
+    const q: N = vec2(hit.x.div(wide).sub(0.5).mul(near).add(0.5), hit.y.div(high).sub(0.5).mul(near).negate().add(0.5)).clamp(0.004, 0.996), room: N = k.w.max(0), cell: N = vec2(mod(room, 4), floor(room.div(4)));
+    // the size of a dot in the picture comes from the glass, or it would jump at the corners of the room
+    const g: N = vec2(p.x.div(wide), p.y.div(high)), pic: N = (texture(rooms, cell.add(q).div(4)) as N).grad(g.dFdx().div(4).mul(near), g.dFdy().div(4).mul(near)).rgb;
+    const bays: N = floor(wide.div(2.3)).max(1), bay: N = wide.div(bays), inBay: N = mod(p.x, bay), rim: N = max(cover(min(inBay, bay.sub(inBay)), 0.03, wx), max(cover(abs(p.y.sub(2.4)), 0.025, wy), max(step(p.y, 0.14), step(high.sub(0.06), p.y)))), door: N = cover(abs(abs(inBay.sub(bay.mul(0.5))).sub(0.03)), 0.012, wx).mul(step(abs(floor(p.x.div(bay)).sub(floor(bays.mul(0.5)))), 0.5)).mul(step(p.y, 2.4));
+    const steel: N = mix(vec3(0.24, 0.24, 0.245), vec3(0.05, 0.045, 0.04), step(0.5, fract(seed.mul(13.1)))).mul(lightOn(at, n).add(0.08)), sheen: N = float(1).sub(into).pow(4).mul(0.5).add(0.03);
+    const open: N = mix(pic.mul(1.2).mul(sheen.oneMinus()).add(vec3(0.13, 0.11, 0.12).mul(sheen)), steel, max(rim, door));
+    const old: N = map4(grime.wear, p.div(5).add(seed)).toVar(), slat: N = mix(sin(p.y.mul(Math.PI * 2 / 0.075)).mul(0.28).add(0.72), float(0.72), smoothstep(0.015, 0.04, wy)), grey: N = mix(vec3(0.34, 0.34, 0.33), vec3(0.3, 0.27, 0.21), step(0.5, fract(seed.mul(7.7)))).mul(slat).mul(old.y.mul(0.5).add(0.6)).mul(smoothstep(0.55, 0.9, old.w).mul(-0.4).add(1)).mul(lightOn(at, n));
+    return hazed(mix(open, grey, step(k.w, -0.5)));
   })() as N;
   return m;
 }

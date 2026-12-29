@@ -1,6 +1,8 @@
-# Cutup: driving test
+# Cutup
 
-A plain gray highway for testing how driving feels. No art, no cops, no cities yet.
+Weave through traffic at night in a small Japan: eleven real places with their real streets (Shibuya, Shinjuku, Ginza, Tokyo Tower, Yanaka, Yokohama, Magome, Kyoto, Osaka, Himeji, Onomichi), and highways, tunnels, bridges and a mountain pass between them. Every way out leads somewhere. Press N for the map and pick where to start.
+
+Street plans and house outlines: © OpenStreetMap contributors, Open Database Licence (openstreetmap.org/copyright). The files in `src/areas` are made from it by `tools/area.mjs` and are under the same licence. Everything else that is not ours is listed in `CREDITS.md`.
 
 Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 
@@ -12,14 +14,14 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 | E | Nitro: hold with the gas; the bottle lasts 5 s and fills by itself, faster while drifting |
 | Two fingers on the trackpad | Look around the car; let go and the view glides back behind it |
 | Q | Grip or Drift handling |
-| T, [ and ] | Traffic on/off, less, more |
+| N | Map |
 | R | Reset |
 | G | Garage |
 | Esc | Pause menu |
 | M | Sound |
 | H | Hide or show the key list |
 
-Traffic is on from the start (up to 130 cars). Driver types: commuter, truck, speeder, nervous, distracted. Their numbers are the `STYLES` table in `src/sim/traffic.ts`.
+How full a road is depends on where you are, and on luck (up to 130 cars). Driver types: commuter, truck, speeder, nervous, distracted. Their numbers are the `STYLES` table in `src/sim/traffic.ts`.
 
 Controller: left stick, triggers, A or RB handbrake, X car, B reset, D-pad up traffic, Start panel.
 

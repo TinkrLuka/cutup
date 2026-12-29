@@ -86,7 +86,7 @@ export class Tokyo {
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
       wall: facade(), advert: inFront(advert(this.sheet.texture)), board: inFront(board(this.sheet.texture)), halo: halo(), yard: yard(), lampFace: lampFace(),
       baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), leaf: leafMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror), ...areaMaterials(this.mirror), ...homeMaterials() };
-    this.stuff.bush = this.stuff.tree;
+    this.stuff.bush = this.stuff.tree; this.stuff['area-quay'] = this.stuff['area-home'];
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -105,7 +105,7 @@ export class Tokyo {
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'osaka-water') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }

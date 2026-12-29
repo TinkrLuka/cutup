@@ -7,7 +7,7 @@ import type { Pile, TownLamp } from './areaShape.ts';
 
 type V = [number, number, number];
 /** what a face is made of, as the material reads it from data.x. data: kind, seed, width, height */
-export const KAWARA = 0, MACHIYA = 1, BOARDS = 2, PLASTER = 3, STONEWALL = 4, TIN = 5, HOME = 6, BLOCKS = 7, KEEP = 8, HILL = 9;
+export const KAWARA = 0, MACHIYA = 1, BOARDS = 2, PLASTER = 3, STONEWALL = 4, TIN = 5, HOME = 6, BLOCKS = 7, KEEP = 8, HILL = 9, PAVE = 10;
 /** the smallest box around a house. a: heading of its long side; w across it, l along it; fill: how much of the box the house takes */
 export interface Box { x: number; y: number; a: number; w: number; l: number; fill: number }
 export function boxOf(p: Spot[]): Box {

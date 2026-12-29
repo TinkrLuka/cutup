@@ -273,5 +273,19 @@ h.quad(at(-1.15, -1.15), at(1.15, -1.15), at(1.15, 1.15), at(-1.15, 1.15));
   return h.done('', 0);
 }
 
+/** A street tree: a trunk, a few limbs, and twigs as pictures on crossed cards. */
+function broadleaf(): Raw {
+  const h = new Heap(), R = new Rng(23), limb = (a: V, b: V, r0: number, r1: number): void => { const d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), e = unit(over([0.3, 0.1, 1], d)), f = over(d, e); let was: number[] = []; for (let i = 0; i <= 6; i++) { const t = i / 6 * Math.PI * 2, n: V = [e[0] * Math.cos(t) + f[0] * Math.sin(t), e[1] * Math.cos(t) + f[1] * Math.sin(t), e[2] * Math.cos(t) + f[2] * Math.sin(t)], now = [h.add([a[0] + n[0] * r0, a[1] + n[1] * r0, a[2] + n[2] * r0], n, [0, 0, 0], 0, 0), h.add([b[0] + n[0] * r1, b[1] + n[1] * r1, b[2] + n[2] * r1], n, [0, 0, 0], 0, 0)]; if (i) h.quad(was[0], now[0], now[1], was[1]); was = now; } };
+  limb([0, -0.3, 0], [0.12, 2.6, 0.05], 0.19, 0.14); const mid: V = [0, 5.2, 0], tips: V[] = [[0.1, 7.1, 0]];
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + R.range(-0.35, 0.35), r = R.range(1.3, 2.3), k: V = [0.12 + Math.cos(a) * r * 0.45, 4 + R.range(-0.3, 0.6), 0.05 + Math.sin(a) * r * 0.45], tip: V = [Math.cos(a) * r, 5.4 + R.range(-0.7, 1.2), Math.sin(a) * r]; limb([0.12, 2.6, 0.05], k, 0.1, 0.07); limb(k, tip, 0.07, 0.02); tips.push(tip, [k[0] * 1.3, k[1] + 0.7, k[2] * 1.3]); }
+  for (const t of tips) for (let q = 0; q < 13; q++) {
+    const u = R.range(-1, 1), a = R.range(0, 6.28), f = Math.sqrt(1 - u * u), r = R.range(0.25, 0.95), p: V = [t[0] + f * Math.cos(a) * r * 1.1, t[1] + u * r * 0.85, t[2] + f * Math.sin(a) * r * 1.1], n = unit([p[0] - mid[0], (p[1] - mid[1]) * 1.2 + 0.5, p[2] - mid[2]]);
+    // cards stand every way; the light sees the round crown
+    const w = unit([R.range(-1, 1), R.range(-0.7, 0.7), R.range(-1, 1)]), size = R.range(0.62, 0.95), e = unit(over(w, [R.range(-1, 1), 1, R.range(-1, 1)]), size), g = unit(over(w, e), size), out = Math.min(1, Math.hypot(p[0], (p[1] - 5.2) * 1.1, p[2]) / 2.9), pic = Math.floor(R.range(0, 4)), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [pic & 1 ? -x : x, pic & 2 ? -y : y, 0], 1, out);
+    h.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1));
+  }
+  return h.done('', 0);
+}
+
 /** the shapes that stand there many times */
-export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => cedar(9, 11), grove: () => cedar(5, 7), bush, blossom: cherry, leaf: cherry };
+export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => cedar(9, 11), grove: () => cedar(5, 7), bush, blossom: cherry, leaf: broadleaf };

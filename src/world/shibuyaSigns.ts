@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BOARDS, CLOSED, FISH, GATE, NAMES, NEWS, SCREENS, SIGNS, SLIDES, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
+import { BOARDS, CLOSED, FISH, GATE, MORE, NAMES, NEWS, SCREENS, SIGNS, SLIDES, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -65,6 +65,8 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   // names above the shop windows, 1024 x 128
   const N: [string, string, string, string, string?][] = [['月見屋ラーメン', '#c4141a', '#ffffff', '深夜三時まで'], ['ドラッグあおぞら', '#0a63c8', '#ffffff', '薬・化粧品'], ['喫茶ゆうべ', '#2e160c', '#ffd694', 'SINCE 1968', MINCHO], ['コンビニ よりみち', '#ffffff', '#e8500a', '24時間営業'], ['古着ねこや', '#12905c', '#ffffff', 'USED & VINTAGE', ROUND], ['ゲーム銀河', '#1a10a0', '#6ffbff', 'クレーンゲーム'], ['焼鳥とり助', '#120e0c', '#ff9a2a', '炭火', MINCHO], ['カモメ堂', '#f0f4f8', '#0a50b0', '靴とかばん'], ['ほしぞらカラオケ', '#e8187a', '#ffffff', '学生割引', ROUND], ['でんきの流星', '#e0101a', '#ffffff', '免税'], ['花屋すみれ', '#f2e6ff', '#6a2fc0', '花束 鉢植え', ROUND], ['牛丼まんぷく', '#f08a00', '#2a1008', '並盛 四百円']];
   N.forEach(([t, back, ink, sub, face], i) => a.cell(NAMES[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; line(g, t, w * 0.4, h * 0.53, w * 0.66, 92, face); line(g, sub, w * 0.86, h * 0.54, w * 0.22, 40, FONT, 700); g.globalAlpha = 0.7; g.fillRect(0, h - 7, w, 7); g.globalAlpha = 1; }));
+  const M: [string, string, string, string, string?][] = [['コンビニ まるはち', '#0a7a3c', '#ffffff', '24時間営業'], ['古本よみびと', '#efe3c4', '#3a2410', '本・漫画', MINCHO], ['仕立屋いとまき', '#15161a', '#f0e6d2', 'WEAR', MINCHO], ['和菓子こはる', '#5a1a30', '#ffe9d0', 'おみやげ', MINCHO], ['定食かまど', '#1a1410', '#ffce7a', '昼も夜も', MINCHO], ['青果やおはち', '#1e6b2c', '#fff7c8', '産地直送'], ['珈琲と本 灯台', '#f2ede2', '#24364a', 'COFFEE'], ['うどん三番町', '#0d2a52', '#ffffff', '手打ち', MINCHO]];
+  M.forEach(([t, back, ink, sub, face], i) => a.cell(MORE[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; line(g, t, w * 0.4, h * 0.53, w * 0.66, 92, face); line(g, sub, w * 0.86, h * 0.54, w * 0.22, 40, FONT, 700); }));
   // small square signs, 256 x 256
   const Q: [string, string, string, string?][] = [['2F 焼肉', '#b01016', '#ffe25a'], ['3F 酒場', '#14100c', '#ffb040'], ['4F 歯科', '#ffffff', '#0a78b8'], ['5F 麻雀', '#0c6a38', '#ffffff'], ['6F 占い', '#4a1488', '#ffd0ff'], ['空室有', '#ffd000', '#101010'], ['両替', '#0a7a40', '#ffffff'], ['駐車場', '#0a58c8', '#ffffff'], ['酒', '#ffffff', '#c01018'], ['茶', '#0c5a30', '#f4f0d0'], ['湯', '#c01830', '#ffffff'], ['宿', '#101838', '#ffd890'], ['本', '#f4e8c8', '#40240c'], ['質', '#ffe000', '#d01010']];
   Q.forEach(([t, back, ink], i) => a.cell(SMALL[i], (g, w, h) => { fill(g, w, h, back); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 7; g.strokeRect(12, 12, w - 24, h - 24); const [p, q] = t.split(' '); if (q) { line(g, p, w / 2, h * 0.3, w * 0.7, 76); line(g, q, w / 2, h * 0.68, w * 0.78, 104); } else line(g, t, w / 2, h * 0.53, w * 0.76, 170); }));

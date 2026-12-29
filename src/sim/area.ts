@@ -10,7 +10,7 @@ export interface AreaMap {
   gates: { node: number; to: string; name: string }[]; signals: number[]; crossings: [number, number, number, number][]; /** crossings along the way people walk */ walks: Spot[][];
   houses: AreaHouse[]; trees: Spot[]; rails: AreaLine[]; decks: AreaLine[]; water: AreaLine[];
   /** a crossing painted all over: middle and reach */ scramble?: [number, number, number]; /** share of houses with lit signs */ signs?: number; /** how many of the places for trees have one */ green?: number;
-  /** what kind of place: neon, fine, canal, bay (city), wood (Kyoto), post (post town), castle, suburb */ style?: string;
+  /** what kind of place: neon, fine, canal, bay (city), wood (Kyoto), post (post town), castle, suburb */ style?: string; /** width of each water line that is open water between walls; the others lie under the streets */ canal?: number[]; /** where the signs are thickest */ busyAt?: Spot; /** metres east where the canal is brightest */ heart?: number;
   /** great landmarks: kind, place, heading in degrees, height or radius, width */ marks?: [string, number, number, number, number, number][];
 }
 export interface AreaLine { p: Spot[]; layer: number; lanes: number }
