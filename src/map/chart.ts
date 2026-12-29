@@ -10,7 +10,7 @@ const W = 1200, H = 700, K = 0.815; // K: how much narrower a degree east is tha
 interface View { x: number; y: number; w: number; h: number; lon: number; lat: number; per: number }
 const LAND: View = { x: 0, y: 0, w: W, h: H, lon: 130.35, lat: 37.3, per: 148 }, CITY: View = { x: 842, y: 330, w: 334, h: 346, lon: 139.5, lat: 35.79, per: 1010 };
 const put = (v: View, [lon, lat]: P): P => [v.x + (lon - v.lon) * K * v.per, v.y + (v.lat - lat) * v.per];
-const txt = (n: number): string => n.toFixed(1), TOKYO = ['shibuya', 'kabukicho', 'ginza', 'tokyotower', 'yanaka', 'minatomirai'];
+const txt = (n: number): string => n.toFixed(1), TOKYO = ['shibuya', 'kabukicho', 'ginza', 'tokyotower', 'yanaka', 'asakusa', 'denenchofu', 'minatomirai'];
 const line = (p: P[]): string => { // a road that bends softly through its points
   let d = `M${txt(p[0][0])} ${txt(p[0][1])}`; for (let i = 0; i < p.length - 1; i++) { const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], e = p[Math.min(p.length - 1, i + 2)]; d += `C${txt(b[0] + (c[0] - a[0]) / 6)} ${txt(b[1] + (c[1] - a[1]) / 6)} ${txt(c[0] - (e[0] - b[0]) / 6)} ${txt(c[1] - (e[1] - b[1]) / 6)} ${txt(c[0])} ${txt(c[1])}`; } return d;
 };
@@ -19,7 +19,7 @@ const landIn = (v: View): string => (coast as P[][]).map((r) => `M${r.map((q) =>
 /** names that would lie on a road or on each other go to another side */
 const SIDE: Record<string, [number, number, string]> = { asakusa: [11, 4, 'start'], denenchofu: [-11, 8, 'end'], gion: [12, -10, 'start'], dotonbori: [10, 20, 'start'], himeji: [-11, -4, 'end'], onomichi: [0, 24, 'middle'], magome: [-12, 6, 'end'], shibuya: [-10, 14, 'end'], kabukicho: [-10, 0, 'end'], ginza: [11, 5, 'start'], tokyotower: [10, 16, 'start'], yanaka: [11, -4, 'start'], minatomirai: [-11, 6, 'end'] };
 
-const HUSH = new Set(['Nihonbashi', 'Iriya', 'Meguro', 'Hakozaki Junction', 'Akasaka', 'Shimbashi', 'Ichinohashi Junction', 'Umeda', 'Waseda']), LEFT = new Set(['Kobe harbour', 'Irohazaka, Nikko', 'Sasago Tunnel', 'Hakone', 'Setagaya', 'Yamate Tunnel', 'Hodogaya Tunnel']);
+const HUSH = new Set(['Setagaya', 'Ueno', 'Tatsumi', 'Nihonbashi', 'Iriya', 'Meguro', 'Hakozaki Junction', 'Hodogaya Tunnel', 'Akasaka', 'Shimbashi', 'Ichinohashi Junction', 'Umeda', 'Waseda']), LEFT = new Set(['Kobe harbour', 'Irohazaka, Nikko', 'Sasago Tunnel', 'Hakone', 'Setagaya', 'Yamate Tunnel', 'Hodogaya Tunnel']);
 export class Chart {
   pick: string; private road: Country; private me: () => { s: number; d: number; yaw: number };
   private names = Object.keys(PLACES);

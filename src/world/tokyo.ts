@@ -107,7 +107,7 @@ export class Tokyo {
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'shrub' || stuff === 'leaf' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }
@@ -148,7 +148,7 @@ export class Tokyo {
     const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(FAR_OFF); light.fill(0);
     for (let j = 0; j < f.ny; j++) put.set(made.deep.subarray(j * f.nx, (j + 1) * f.nx), j * TOWN_SIZE);
     for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
-    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb'].includes(t.map.style ?? ''); night.paving.value = ({ wood: 1, post: 2, suburb: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps;
+    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps;
     this.toPour = made.meshes.map((raw) => ({ raw, t }));
   }
   private toPour: { raw: Raw; t: Town }[] = [];

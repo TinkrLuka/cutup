@@ -26,3 +26,5 @@ export const VENDING = many(2, (i) => [1024 + i * 512, 0, 512, 1024], [2048, 102
 export const PLACES = many(6, (i) => i < 2 ? [3584, 1664 + i * 128, 512, 128] : [2048 + (i - 2) * 512, 1920, 512, 128]);
 /** the giant lanterns of Asakusa, and the name plates of its gates: lying and standing */
 export const LANTERNS = many(2, (i) => [i * 1024, 2304, 1024, 768]), PLAQUE = cell(SIGNS, 2048, 2304, 768, 272), UPRIGHT = cell(SIGNS, 2816, 2304, 272, 512);
+/** old streets: split curtains, two to one; tall cloth banners and lit paper signs, one to nearly four */
+export const CURTAINS = many(4, (i) => [3088 + (i % 2) * 504, 2304 + (i >> 1) * 252, 504, 252]), BANNERS = many(3, (i) => [2048 + i * 128, 2576, 128, 496]), LAMPSIGNS = many(5, (i) => i < 3 ? [2432 + i * 128, 2576, 128, 340] : [3088 + (i - 3) * 100, 2808, 100, 264]);

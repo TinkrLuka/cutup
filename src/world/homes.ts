@@ -57,7 +57,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       const clay: N = mix(vec3(0.44, 0.33, 0.19), vec3(0.62, 0.58, 0.5), step(0.5, fract(seed.mul(17)))).mul(conc.x.mul(0.35).add(0.7)).mul(conc.y.mul(-0.4).add(1));
       // slats: thin and close; from afar an even tone
       const slats = (gap: number, w: number, v: N, wv: N): N => mix(cover(abs(fract(v.div(gap)).sub(0.5)).mul(gap), w / 2, wv), float(w / gap), smoothstep(gap * 0.3, gap * 0.8, wv));
-      const home: N = step(fract(id.mul(131.3)), mix(float(0.72), float(0.5), upper)), tall: N = high.sub(0.6), inY: N = y.sub(0.28).div(tall), which: N = floor(id2.mul(8));
+      const home: N = step(fract(id.mul(131.3)), mix(float(0.52), float(0.36), upper)), tall: N = high.sub(0.6), inY: N = y.sub(0.28).div(tall), which: N = floor(id2.mul(8));
       // paper windows with the lamp behind them, and now and then the shadow of what stands in the room
       const paper: N = (texture(street, vec2(mod(which, 4).add(x.div(bay).clamp(0.01, 0.99)).mul(0.125), floor(which.div(4)).add(inY.oneMinus().clamp(0.01, 0.99)).mul(0.25))) as N).grad(p.dFdx().div(vec2(bay.mul(8), tall.mul(4))), p.dFdy().div(vec2(bay.mul(8), tall.mul(4)))).rgb;
       const slatted: N = step(id, 0.34).mul(upper.oneMinus()), lattice: N = slats(0.085, 0.042, x, wx).mul(slatted), win: N = step(0.28, y).mul(step(y, high.sub(0.32)));
