@@ -22,6 +22,8 @@ export interface Controls {
   handbrake: number;
   /** Shift: swing the tail out and hold it there */
   drift?: number;
+  /** E: open the nitrous bottle */
+  nitro?: number;
   /** true when steering comes from a stick, which needs no key shaping */
   analog: boolean;
 }
@@ -77,8 +79,10 @@ export class Car {
   /** turbo pressure, 1 = full (10 psi). Two turbos take turns: the first builds early, the second joins near 4,500 rpm */
   boost = 0;
   downshifts = 0;
-  /** nitrous flowing, 0..1. Nothing in the game turns it on yet; the sound follows it */
+  /** nitrous flowing, 0..1; the sound, the flames and the camera follow it */
   nitro = 0;
+  /** what is left in the bottle, 0..1. Fills up by itself, faster in a held drift. */
+  bottle = 1; private spent = false;
   /** handbrake as pulled right now, 0..1 */
   lever = 0;
 
@@ -175,6 +179,7 @@ export class Car {
 
   /** Put the car on the road, rolling at the given speed. */
   place(road: Road | null, s: number, d: number, speed = 0): void {
+    this.nitro = 0; this.bottle = 1; this.spent = false;
     const p = this.pose;
     if (road) {
       road.at(s, this.pt);
@@ -222,6 +227,7 @@ export class Car {
     const reverse = this.gear < 0;
     const wantGo = this.dead ? 0 : reverse ? input.brake : input.throttle;
     const wantStop = reverse ? input.throttle : input.brake;
+    this.nitrous(input.nitro ?? 0, wantGo, dt);
     this.throttle += clamp(wantGo - this.throttle, -K.gasOff * dt, K.gasOn * dt);
     this.brake += clamp(wantStop - this.brake, -K.brakeOff * dt, K.brakeOn * dt);
 
@@ -506,10 +512,19 @@ export class Car {
     w[j] += half;
   }
 
+  /** An empty bottle has to fill to a fifth and the key be let go before it flows again: no stutter at the bottom. */
+  private nitrous(key: number, gas: number, dt: number): void {
+    if (this.bottle <= 0) this.spent = true;
+    if (!key && this.bottle > 0.2) this.spent = false;
+    const flows = key > 0 && gas > 0.3 && this.gear > 0 && !this.dead && !this.spent;
+    this.nitro += ((flows ? 1 : 0) - this.nitro) * (1 - Math.exp(-(flows ? 9 : 14) * dt)); if (!flows && this.nitro < 0.01) this.nitro = 0;
+    this.bottle = clamp(this.bottle + (flows ? -1 / K.nosTime : (1 + (K.nosDrift - 1) * this.drift) / K.nosFill) * dt, 0, 1);
+  }
+
   private engineTorque(): number {
     const { spec, tune } = this;
     if (this.limitCut > 0) return 0;
-    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 - K.hurtPower * Math.min(1, this.hurt));
+    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 + K.nosPower * this.nitro) * (1 - K.hurtPower * Math.min(1, this.hurt));
     const drag = K.engineBrake * this.torquePeak * tune.power * (this.rpm / spec.redline);
     if (this.rpm <= spec.idle * 1.05 && this.throttle < 0.02) return 0;
     return full * (1 - spec.boostHelp * (1 - this.boost)) * this.throttle - drag * (1 - this.throttle);

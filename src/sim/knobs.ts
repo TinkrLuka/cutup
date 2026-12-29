@@ -33,6 +33,9 @@ export const GROUPS = {
   'Corner help': {
     bendGrip: ['Extra grip in bends', 0.45, 0, 1.5], bendBite: ['Bite when you lift or brake', 0.12, 0, 0.8], bendSlow: ['Too fast for the bend: slows you (m/s2)', 12, 0, 25], bendEdge: ['Share of grip used before it slows you', 0.7, 0.5, 1.5],
   },
+  'Nitro': {
+    nosPower: ['Extra power (share)', 0.7, 0, 2], nosTime: ['Bottle lasts (s)', 5, 1, 20], nosFill: ['Fills up in (s)', 25, 2, 90], nosDrift: ['Fills faster in a drift (times)', 3, 1, 10], nosView: ['Wider view (degrees)', 9, 0, 25],
+  },
   'Shift drift': {
     shiftAngle: ['Drift angle (rad)', 0.55, 0.1, 1.1], shiftOff: ['Angle left off the gas', 0.55, 0, 1], shiftLoose: ['Tail lets go by', 0.3, 0, 0.7], shiftHelp: ['Holds the angle', 1.5, 0, 4], shiftKeep: ['Keeps your speed', 0.42, 0, 1], shiftFrom: ['Works from (m/s)', 9, 0, 30], shiftBack: ['Straightens over (s)', 0.9, 0.1, 3],
   },

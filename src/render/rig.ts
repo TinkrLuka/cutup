@@ -136,7 +136,7 @@ export class Rig {
     const nr = clamp(this.nudgeR.step(0, dt), -0.07, 0.07);
     const kick = clamp(this.kick.step(0, dt), -0.4, 0.4);
 
-    const wantFov = tune.fov + tune.speedFov * Math.pow(fast, 0.9) + push * K.camFovPush;
+    const wantFov = tune.fov + tune.speedFov * Math.pow(fast, 0.9) + push * K.camFovPush + car.nitro * K.nosView;
     this.fov = this.fresh ? wantFov : this.fov + (wantFov - this.fov) * (1 - Math.exp(-K.camFovSpeed * dt));
     this.fresh = false;
 

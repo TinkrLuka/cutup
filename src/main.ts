@@ -1,3 +1,4 @@
+import { Flame } from './render/flame.ts';
 import * as THREE from 'three/webgpu';
 import { Sound } from './audio/sound.ts';
 import { BUDGET, PHONE } from './device.ts';
@@ -334,6 +335,7 @@ async function boot(): Promise<void> {
   };
 
   // the car does not reflect itself, nor anything that uses its own reflections
+  const flame = new Flame(new THREE.Vector3(0.6, 0.27, 2.12), 1); if (tokyo) model.root.add(flame.mesh);
   const notInPaint: THREE.Object3D[] = [model.root, trafficMesh.group, effects.group, skids.mesh, ...(model.glass ? [model.glass.group] : [])];
   const here = { x: 0, z: 0, psi: 0, k: 0 };
   const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -452,7 +454,8 @@ async function boot(): Promise<void> {
     sound.update(car, settings.camera.volume, dt, tokyo ? 1 : 0);
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
     input.feel(Math.min(0.5, Math.max(0, slip - 1.1) * 0.25) + car.scrape * 0.4, car.scrape * 0.3, now);
-    hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, car.hurt, dt);
+    flame.update(car.nitro * (0.6 + 0.4 * car.throttle), dt);
+    hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, car.hurt, dt, car.bottle, car.nitro > 0.3);
     sincePerf += dt;
     if (sincePerf > 0.25) {
       sincePerf = 0;

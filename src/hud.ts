@@ -4,7 +4,7 @@ const NUM = Array.from({ length: 500 }, (_, i) => String(i));
 const TENTHS = Array.from({ length: 2000 }, (_, i) => (i / 10).toFixed(1));
 
 const HELP: [string, string, string][] = [
-  ['W / Up', 'Gas', ''], ['S / Down', 'Brake, reverse', ''], ['A D / Left Right', 'Steer', ''], ['Space', 'Handbrake', ''], ['Shift', 'Drift (hold while steering)', ''], ['Two fingers', 'Look around', ''],
+  ['W / Up', 'Gas', ''], ['S / Down', 'Brake, reverse', ''], ['A D / Left Right', 'Steer', ''], ['Space', 'Handbrake', ''], ['Shift', 'Drift (hold while steering)', ''], ['E', 'Nitro (hold with gas)', ''], ['Two fingers', 'Look around', ''],
   ['Q', 'Car', 'car'], ['T', 'Traffic', 'traffic'], ['[ ]', 'Less, more traffic', ''],
   ['R', 'Reset and fix car', ''], ['P', 'Tuning sliders', ''], ['M', 'Sound', 'sound'], ['N', 'Map', 'map'], ['H', 'Hide this list', ''],
 ];
@@ -21,7 +21,7 @@ export class Hud {
   private help = el('help');
   private toastFor = 0;
   private live: Record<string, HTMLElement> = {};
-  private last = { mph: -1, gear: -9, hurt: 0, rev: -1, hot: false, fps: -1, worst: -1 };
+  private last = { mph: -1, gear: -9, hurt: 0, rev: -1, hot: false, fps: -1, worst: -1, bottle: -1, flowing: false };
   private revText = Array.from({ length: 101 }, (_, i) => `scaleX(${i / 100})`);
 
   constructor() {
@@ -61,7 +61,10 @@ export class Hud {
     if (!on) this.toast('Press H to bring the keys back');
   }
 
-  update(mph: number, gear: number, rev: number, hot: boolean, hurt: number, dt: number): void {
+  update(mph: number, gear: number, rev: number, hot: boolean, hurt: number, dt: number, bottle = 1, flowing = false): void {
+    const b = Math.round(bottle * 200);
+    if (b !== this.last.bottle) { this.last.bottle = b; el('nos-left').style.transform = `scaleX(${b / 200})`; }
+    if (flowing !== this.last.flowing) { this.last.flowing = flowing; el('nos').classList.toggle('on', flowing); }
     const h = Math.min(100, Math.round(hurt * 100));
     if (h !== this.last.hurt) { this.last.hurt = h; el('hurt').textContent = h > 0 ? `Damage ${h}%` : ''; }
     const l = this.last;

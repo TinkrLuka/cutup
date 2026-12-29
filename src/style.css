@@ -10,6 +10,10 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; backgrou
 #revs { grid-column: 1 / -1; height: 4px; margin-top: 8px; background: rgb(0 0 0 / .32); }
 #rev { display: block; height: 100%; width: 100%; background: #f4f5f6; transform-origin: 0 0; transform: scaleX(0); }
 #revs.hot #rev { background: #ff5a3c; }
+#nos { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; }
+#nos i { flex: 1; height: 5px; background: rgb(0 0 0 / .32); }
+#nos b { display: block; height: 100%; background: #59b4ff; transform-origin: 0 0; }
+#nos.on b { background: #d6ecff; }
 #perf { left: 16px; top: 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
 #toast { left: 50%; top: 16%; transform: translateX(-50%); font-size: 20px; font-weight: 600; opacity: 0; transition: opacity .25s; }
 #toast.on { opacity: 1; }
