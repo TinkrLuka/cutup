@@ -9,7 +9,7 @@ import { BOARDS, KAWARA, placer, STONEWALL, type Ground } from './homesShape.ts'
 type V = [number, number, number];
 const wood = (seed: number): number[] => [BOARDS, seed, 1, 1], DARK = [0.035, 0.024, 0.018, -0.5];
 /** a picture on both sides of nothing: cloth or paper */
-function cloth(s: Pile, a: Spot, b: Spot, n: Spot, z0: number, z1: number, c: Cell, bright: number, wave = 0, both = false): void {
+export function cloth(s: Pile, a: Spot, b: Spot, n: Spot, z0: number, z1: number, c: Cell, bright: number, wave = 0, both = false): void {
   const N = 8, P = (t: number, z: number, o: number): V => [a[0] + (b[0] - a[0]) * t + n[0] * o, a[1] + (b[1] - a[1]) * t + n[1] * o, z]; s.at(a[0], a[1]);
   for (const f of both ? [1, -1] : [1]) for (let i = 0; i < N; i++) { const t0 = i / N, t1 = (i + 1) / N, o0 = Math.sin(i * 1.9) * wave, o1 = Math.sin((i + 1) * 1.9) * wave, k = bright * (1 + (o1 - o0) * 6), u0 = c.u + c.w * (f > 0 ? t0 : 1 - t0), u1 = c.u + c.w * (f > 0 ? t1 : 1 - t1); if (f > 0) s.quad(P(t0, z0, o0), P(t1, z0, o1), P(t1, z1, o1 * 0.2), P(t0, z1, o0 * 0.2), [n[0], n[1], 0], [u0, c.v + c.h, u1, c.v], [k, 0]); else s.quad(P(t1, z0, o1 - 0.004), P(t0, z0, o0 - 0.004), P(t0, z1, o0 * 0.2 - 0.004), P(t1, z1, o1 * 0.2 - 0.004), [-n[0], -n[1], 0], [u1, c.v + c.h, u0, c.v], [k, 0]); }
 }
