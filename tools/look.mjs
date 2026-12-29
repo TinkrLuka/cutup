@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const [mode = 'pan', ...rest] = process.argv.slice(2);
 mkdirSync('shots', { recursive: true });
 const port = 5400 + Math.floor(Math.random() * 90);
-const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
+const server = await preview({ ...(process.env.OUT ? { build: { outDir: process.env.OUT } } : {}), preview: { port, strictPort: true, open: false }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: 2 });
 const log = [];
@@ -36,7 +36,10 @@ const sheet = async (shots, cols, file, wide = 735) => {
 };
 const snap = async (clip) => (await page.screenshot({ ...(clip ? { clip } : {}), scale: clip?.full ? 'device' : 'css' })).toString('base64');
 
-if (mode === 'pan') {
+if (mode === 'time') {
+  // one number to compare two builds: OUT=old, OUT=new
+  console.log(await page.evaluate(async (s) => { const c = window.cutup, q = c.renderer.backend.device.queue, res = []; window.put(s); await window.steps(20); for (let i = 0; i < 60; i++) { const t = performance.now(); for (let k = 0; k < 10; k++) c.tokyo.render(c.renderer, c.scene, c.camera, c.notInPaint); await q.onSubmittedWorkDone(); res.push((performance.now() - t) / 10); } res.sort((a, b) => a - b); return `${res[6].toFixed(2)} ms at best, ${res[30].toFixed(2)} usual`; }, Number(rest[0]) || 1590));
+} else if (mode === 'pan') {
   for (const a of rest.length ? rest : ['1590']) {
     const [s, d = 0, mph = 0] = a.split(',').map(Number), shots = [];
     await page.evaluate(([s, d, mph]) => { window.put(s, d, mph); window.live(); window.hold = true; window.path = []; const c = window.cutup, was = c.rig.update.bind(c.rig); c.rig.update = (...q) => { was(...q); window.path.push([performance.now(), c.rig.turnX, c.rig.turnY]); }; }, [s, d, mph]);

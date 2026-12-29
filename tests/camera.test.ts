@@ -43,6 +43,12 @@ test('look: sideways follows the fingers, comes back alone and quickly although 
   }
 });
 
+test('look: a thin roll-on with gaps does not keep the view away', () => {
+  const t = setup(1590); swipe(t, -40, 0, 14, true);
+  for (let i = 0; i < 90; i++) { if (i % 17 === 0) t.rig.look(-1, 0, t.state.ms); t.step(); }
+  assert.ok(Math.abs(t.rig.turnX) < 0.02, `${t.rig.turnX}`);
+});
+
 test('look: a held view waits, slow steady fingers keep turning', () => {
   const t = setup(1590);
   for (let i = 0; i < 90; i++) { t.rig.look(-4, 0, t.state.ms); t.step(); }

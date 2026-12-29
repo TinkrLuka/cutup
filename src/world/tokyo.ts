@@ -266,7 +266,7 @@ export class Tokyo {
       this.face = (this.face + 1) % 6;
       const look = faces.children[this.face].getWorldDirection(this.way), ax = Math.abs(look.x), ay = Math.abs(look.y), az = Math.abs(look.z);
       (caught.array as THREE.Vector3[])[ax > ay && ax > az ? (look.x > 0 ? 0 : 1) : ay > az ? (look.y > 0 ? 2 : 3) : look.z > 0 ? 4 : 5].copy(faces.position);
-      const soften = this.face % 3 === 2; this.cube.texture.mipmapsAutoUpdate = soften; // the soft copies twice per round
+      const soften = this.face === 5; this.cube.texture.mipmapsAutoUpdate = soften; // the soft copies once per round
       if (soften) (caughtSoft.array as THREE.Vector3[]).forEach((v, i) => v.copy((caught.array as THREE.Vector3[])[i]));
       renderer.setRenderTarget(this.cube, this.face);
       renderer.render(scene, faces.children[this.face] as THREE.PerspectiveCamera);

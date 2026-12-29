@@ -58,7 +58,7 @@ export class Rig {
   look(dx: number, dy: number, ms: number): void {
     // A Mac keeps sending a swipe for a second or more after the fingers left, each step smaller than the last.
     // Fingers are never that even: many steps in a row without a bigger one means nobody is touching any more.
-    const size = Math.hypot(dx, dy), paused = ms - this.swiped > 120;
+    const size = Math.hypot(dx, dy), paused = ms - this.swiped > 250 && size > 2; // the very end of a roll-on comes in single dots with gaps
     this.swiped = ms;
     if (paused || size > this.size * 1.04 + 0.6) { this.rolling = 0; this.peak = size; } else this.rolling++;
     this.size = size;

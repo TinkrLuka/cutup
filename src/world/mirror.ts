@@ -17,8 +17,8 @@ export class Mirror {
   private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private size = new THREE.Vector2();
   readonly high = uniform(400);
   private wide = uniform(700);
-  /** the same picture smeared sideways, a little up and down, then as damp stone does, then as nearly dry stone does */
-  private smears = [0, 1, 2, 3].map(() => new THREE.RenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: false }));
+  /** the same picture smeared sideways, then up and down as damp stone does, then as nearly dry stone does */
+  private smears = [0, 1, 2].map(() => new THREE.RenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: false }));
   private quads: THREE.QuadMesh[] = [];
 
   constructor() {
@@ -29,19 +29,18 @@ export class Mirror {
       m.fragmentNode = vec4(sum.div(all), 1); m.depthTest = m.depthWrite = false;
       return new THREE.QuadMesh(m);
     };
-    const tall = 0.563, fine = 0.0125, [a, b, c] = this.smears; // share of `rough` that is one standard deviation
+    const tall = 0.563, [a, b] = this.smears; // share of `rough` that is one standard deviation
     this.quads = [
-      smear(this.target.texture, 2, 5, 2, vec2(this.high.mul(DAMP * tall * 0.25 / 2).div(this.wide), 0)),
-      smear(a.texture, 0, 5, 2, vec2(0, fine / 2)), // fills the gaps between the wide steps of the next one
-      smear(b.texture, 0, 8, 3.2, vec2(0, Math.sqrt((DAMP * tall) ** 2 - fine ** 2) / 3.2)),
-      smear(c.texture, 0, 7, 2.8, vec2(0, Math.sqrt(DRY ** 2 - DAMP ** 2) * tall / 2.8)),
+      smear(this.target.texture, 3, 4, 2, vec2(this.high.mul(DAMP * tall * 0.25 / 2).div(this.wide), 0)),
+      smear(a.texture, 0, 11, 5, vec2(0, DAMP * tall / 5)),
+      smear(b.texture, 0, 6, 2.6, vec2(0, Math.sqrt(DRY ** 2 - DAMP ** 2) * tall / 2.6)),
     ];
   }
 
   draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, on: THREE.Vector3, up: THREE.Vector3, hide: THREE.Object3D[], scale: number): void {
     renderer.getDrawingBufferSize(this.size);
     const w = Math.max(64, Math.round(this.size.x * scale)), h = Math.max(64, Math.round(this.size.y * scale));
-    if (this.target.width !== w || this.target.height !== h) { this.target.setSize(w, h); this.high.value = h; this.wide.value = w; for (const t of this.smears) t.setSize(Math.ceil(w / 4), Math.ceil(h / 4)); }
+    if (this.target.width !== w || this.target.height !== h) { this.target.setSize(w, h); this.high.value = h; this.wide.value = w; for (const t of this.smears) t.setSize(Math.ceil(w / 8), Math.ceil(h / 8)); }
     const c = this.cam;
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.m.extractRotation(camera.matrixWorld);
@@ -88,7 +87,7 @@ export class Mirror {
       const k: N = float(w).div(c.r.max(c.g).max(c.b).mul(HOLD).add(1));
       sum = sum.add(c.mul(k)); all = all.add(k);
     }
-    const damp: N = (texture(this.smears[2].texture, at) as N).level(float(0)).rgb, dry: N = (texture(this.smears[3].texture, at) as N).level(float(0)).rgb;
+    const damp: N = (texture(this.smears[1].texture, at) as N).level(float(0)).rgb, dry: N = (texture(this.smears[2].texture, at) as N).level(float(0)).rgb;
     return mix(sum.div(all), mix(damp, dry, smoothstep(DAMP, DRY, rough)), smoothstep(0.018, 0.08, rough));
   }
 }
