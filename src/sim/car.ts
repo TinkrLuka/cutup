@@ -393,7 +393,8 @@ export class Car {
         const spare = Math.max(K.minSide, Math.sqrt(1 - latUse * latUse));
         let drive = engineT * share * 0.5;
         if (drive * ratio > 0) {
-          const tc = spec.tractionStraight + (spec.tractionSlide - spec.tractionStraight) * slide;
+          const plain = spec.tractionStraight + (spec.tractionSlide - spec.tractionStraight) * slide;
+          const tc = plain - Math.max(0, plain - 0.99) * this.nitro * (1 - slide); // nitro is let in only as fast as the tires can take it
           const lim = peak * R * tc * (tc > 1.1 ? 1 : spare);
           drive = clamp(drive, -lim, lim);
         }
@@ -518,13 +519,13 @@ export class Car {
     if (!key && this.bottle > 0.2) this.spent = false;
     const flows = key > 0 && gas > 0.3 && this.gear > 0 && !this.dead && !this.spent;
     this.nitro += ((flows ? 1 : 0) - this.nitro) * (1 - Math.exp(-(flows ? 9 : 14) * dt)); if (!flows && this.nitro < 0.01) this.nitro = 0;
-    this.bottle = clamp(this.bottle + (flows ? -1 / K.nosTime : (1 + (K.nosDrift - 1) * this.drift) / K.nosFill) * dt, 0, 1);
+    this.bottle = clamp(this.bottle + (flows ? -1 / (K.nosTime * this.spec.bottleTime) : (1 + (K.nosDrift - 1) * this.drift) / (K.nosFill * this.spec.bottleFill)) * dt, 0, 1);
   }
 
   private engineTorque(): number {
     const { spec, tune } = this;
     if (this.limitCut > 0) return 0;
-    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 + K.nosPower * this.nitro) * (1 - K.hurtPower * Math.min(1, this.hurt));
+    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 + K.nosPower * spec.bottlePower * this.nitro) * (1 - K.hurtPower * Math.min(1, this.hurt));
     const drag = K.engineBrake * this.torquePeak * tune.power * (this.rpm / spec.redline);
     if (this.rpm <= spec.idle * 1.05 && this.throttle < 0.02) return 0;
     return full * (1 - spec.boostHelp * (1 - this.boost)) * this.throttle - drag * (1 - this.throttle);
