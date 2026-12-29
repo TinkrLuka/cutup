@@ -567,7 +567,7 @@ async function boot(): Promise<void> {
     }
 
     // Sun follows the car in whole shadow pixels, so shadow edges do not crawl.
-    const texel = BUDGET.shadowSize / BUDGET.shadow;
+    const texel = BUDGET.shadowSize / sun.shadow.mapSize.x;
     const wx = Math.round((view.x + Math.sin(view.yaw) * 12) / texel) * texel - ox;
     const wz = Math.round((view.z - Math.cos(view.yaw) * 12) / texel) * texel - oz;
     sun.target.position.set(wx, 0, wz);
@@ -579,7 +579,10 @@ async function boot(): Promise<void> {
   quality.onRelief = (step) => { traffic.limit = Math.round(BUDGET.traffic * (step === 1 ? 0.65 : 0.45)); };
   const detail: Record<number, string> = {}, maker = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? ', WebGPU' : ', WebGL';
   let myTurn = true;
+  // a computer that is too slow or busy: first what nobody misses, fewer other cars only after that
+  quality.onSaving = (step) => { if (tokyo) { tokyo.thrifty = step > 0; tokyo.mirrorScale = step > 1 ? 0.4 : 0.55; } else sun.shadow.mapSize.setScalar(BUDGET.shadow / (step > 1 ? 2 : 1)); if (shower) shower.few = step > 1; traffic.limit = Math.round(BUDGET.traffic * [1, 1, 0.7, 0.45][step]); };
   const frame = (now: number): void => {
+    if (quality.skipTurn(now, last)) return;
     const began = performance.now();
     const raw = last ? (now - last) / 1000 : 1 / 60;
     last = now;
@@ -644,7 +647,7 @@ async function boot(): Promise<void> {
   const show = (): void => { if (tokyo) for (let i = 0; i < 6; i++) tokyo.render(renderer, scene, camera, notInPaint); else renderer.render(scene, camera); };
   /** Nothing hidden and nothing skipped for being out of sight. Returns the way back. */
   const showAll = (): (() => void) => {
-    const undo: (() => void)[] = [], movable = [model.root, effects.group, trafficMesh.group, ...(model.glass ? [model.glass.group] : [])];
+    const undo: (() => void)[] = [], movable = [model.root, effects.group, trafficMesh.group, ...(shower ? [shower.rain.mesh, shower.splash.mesh] : []), ...(model.glass ? [model.glass.group] : [])];
     scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; undo.push(() => { o.frustumCulled = true; }); } });
     for (const top of movable) top.traverse((o) => {
       const crowd = o instanceof THREE.InstancedMesh ? o : null, plain = o instanceof THREE.Mesh ? o : null;
@@ -680,6 +683,17 @@ async function boot(): Promise<void> {
   setCrackedGlass(cracked);
   scene.add(sample);
   const samples = trafficMesh.copies;
+  const shatter = (): void => {
+    for (const p of model.damage.panes) p.look?.hit(99, p.centre.x, p.centre.y, p.centre.z, 0, 0, 1);
+    for (const c of samples) for (const p of c.damage.panes) for (const s of p.skins) if (s.glass) s.mesh.material = cracked;
+  };
+  if (tokyo) {
+    // on a first visit the browser has never seen any of this: made side by side it takes a fraction of the time
+    const undo = showAll(), jobs = [tokyo.prepare(renderer, scene, camera, notInPaint)];
+    shatter(); jobs.push(tokyo.prepare(renderer, scene, camera, notInPaint));
+    undo(); model.damage.repair(); for (const c of samples) c.damage.repair();
+    await atMost(12000, Promise.all(jobs).catch(() => {})); // whatever is missing is made when it is first drawn, below
+  }
   let look = 0;
   warming = true;
   for (const mode of ['chase', 'hood', 'chase'] as const) {
@@ -722,10 +736,7 @@ async function boot(): Promise<void> {
     // now, wherever it stands: the whole route, every car whole and broken, blurred spokes, each pane in pieces.
     for (const broken of [false, true]) {
       model.apart?.(true);
-      if (broken) {
-        for (const p of model.damage.panes) p.look?.hit(99, p.centre.x, p.centre.y, p.centre.z, 0, 0, 1);
-        for (const c of samples) for (const p of c.damage.panes) for (const s of p.skins) if (s.glass) s.mesh.material = cracked;
-      }
+      if (broken) shatter();
       const undo = showAll();
       show();
       undo();

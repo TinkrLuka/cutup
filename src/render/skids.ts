@@ -6,6 +6,9 @@ import type { Car } from '../sim/car.ts';
 const QUADS = 2600;
 const WHEELS = (MAX_TRAFFIC + 1) * 4;
 
+/** numbers per quad */
+const SENT = [['position', 12], ['color', 16]] as const;
+
 /** Tire marks: one ring of quads, oldest overwritten first. */
 export class Skids {
   readonly mesh: THREE.Mesh;
@@ -17,6 +20,8 @@ export class Skids {
   private lastA = new Float32Array(WHEELS);
   private on = new Uint8Array(WHEELS);
   private dirty = false;
+  /** quads drawn since the last picture: only those are sent to the graphics chip */
+  private fresh = 0; private all = false;
 
   constructor() {
     const g = new THREE.BufferGeometry();
@@ -41,7 +46,7 @@ export class Skids {
   /** The render origin moved: slide old marks to match. */
   shift(dx: number, dz: number): void {
     for (let i = 0; i < this.pos.length; i += 3) { this.pos[i] -= dx; this.pos[i + 2] -= dz; }
-    this.dirty = true;
+    this.dirty = this.all = true;
   }
 
   /** The player's car. Call once per physics step. */
@@ -75,16 +80,21 @@ export class Skids {
       }
       this.next = (this.next + 1) % QUADS;
       this.lastX[i] = x; this.lastZ[i] = z; this.lastA[i] = a;
-      this.dirty = true;
+      this.dirty = true; this.fresh++;
     }
   }
 
-  clear(): void { this.pos.fill(0); this.on.fill(0); this.dirty = true; }
+  clear(): void { this.pos.fill(0); this.on.fill(0); this.dirty = this.all = true; }
 
   flush(): void {
     if (!this.dirty) return;
     this.dirty = false;
-    this.mesh.geometry.getAttribute('position').needsUpdate = true;
-    this.mesh.geometry.getAttribute('color').needsUpdate = true;
+    const n = this.all ? QUADS : Math.min(QUADS, this.fresh), from = (this.next - n + QUADS) % QUADS, over = Math.max(0, from + n - QUADS);
+    this.fresh = 0; this.all = false;
+    for (const [name, size] of SENT) {
+      const a = this.mesh.geometry.getAttribute(name) as THREE.BufferAttribute;
+      a.addUpdateRange(from * size, (n - over) * size); if (over) a.addUpdateRange(0, over * size);
+      a.needsUpdate = true;
+    }
   }
 }

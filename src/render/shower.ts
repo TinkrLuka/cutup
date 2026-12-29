@@ -16,6 +16,8 @@ const OTHERS = 6;
 
 /** Rain on the night map: the drops, the water on the road, and what tyres throw up from it. */
 export class Shower {
+  /** a slow computer: fewer other cars throw water */
+  few = false;
   readonly weather = new Weather((Math.random() * 1e9) | 0);
   readonly rain = new Rain(); readonly splash = new Splash();
   private puddles = new Puddles(grime.wear);
@@ -57,7 +59,7 @@ export class Shower {
     }
   }
   private others(dt: number, t: Traffic, at: number): void {
-    let left = OTHERS; const n = t.live.length;
+    let left = this.few ? OTHERS >> 1 : OTHERS; const n = t.live.length;
     for (let k = 0; k < n && left > 0; k++) {
       const i = (k + this.turn) % n, ds = t.s[i] - at; if (!t.live[i] || ds < -9 || ds > 55 || t.speed[i] < 8) continue;
       const side = Math.random() < 0.5 ? -1 : 1, s = t.s[i] + (Math.random() < 0.5 ? 0.6 : -0.6) * t.halfLen[i], d = t.d[i] + side * (t.halfWid[i] - 0.12), deep = this.depth(s, d);

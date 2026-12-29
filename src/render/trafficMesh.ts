@@ -183,6 +183,8 @@ export class TrafficMesh {
       });
       this.cars.visible = this.trucks.visible = this.tails.visible = this.blinks.visible = false; // these cars signal with their own lamps
     } else for (let i = 0; i < BUDGET.copies; i++) { const big = i >= BUDGET.copies - BUDGET.trucks, c = breakable(big ? truck : car, big); this.copies.push(c); this.group.add(c.root); }
+    // a copy that is not in use stands nowhere: no need to work out where its parts are
+    for (const { root } of this.copies) { const place = root.updateMatrixWorld; root.updateMatrixWorld = function (force): void { if (this.visible) place.call(this, force); }; }
   }
 
   /** The breakable copy for a traffic car, swapped in the first time it is hit. */
@@ -355,8 +357,11 @@ export class TrafficMesh {
       const b = tr.braking[i] ? 1 : 0.28;
       tc[i * 3] = b; tc[i * 3 + 1] = b * 0.06; tc[i * 3 + 2] = b * 0.04;
     }
-    for (const x of [this.cars, this.trucks, this.tails]) { x.instanceMatrix.needsUpdate = true; x.instanceColor!.needsUpdate = true; }
+    if (!this.fleet.length) for (const x of [this.cars, this.trucks, this.tails]) { x.instanceMatrix.needsUpdate = true; x.instanceColor!.needsUpdate = true; }
     this.halos.instanceColor!.needsUpdate = this.halos.instanceMatrix.needsUpdate = this.blinks.instanceMatrix.needsUpdate = this.beams.instanceMatrix.needsUpdate = true;
-    for (const f of this.fleet) { f.mesh.instanceMatrix.needsUpdate = true; for (const d of f.ride.data) d.needsUpdate = true; f.mesh.visible = f.mesh.count > 0; }
+    for (const f of this.fleet) {
+      const n = f.mesh.count; f.mesh.visible = n > 0; if (!n) continue;
+      for (const a of [f.mesh.instanceMatrix, ...f.ride.data]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } // only the cars there are
+    }
   }
 }
