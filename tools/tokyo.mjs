@@ -19,6 +19,7 @@ console.log('ready in', Date.now() - t0, 'ms');
 await page.waitForTimeout(700);
 if (mode === 'shot') {
   await page.addStyleTag({ content: '#hud, #help, #perf, #keys, .hud { display: none !important } body > *:not(canvas) { display: none !important }' });
+  for (const k of (process.env.KEYS ?? '').split(',').filter(Boolean)) await page.keyboard.down(k);
   for (const a of rest) {
     const [car, eye] = a.split('@'), [s, d = 0, mph = 0, free = 0] = car.split(',').map(Number), e = eye?.split(',').map(Number);
     await page.evaluate((e) => { window.cutup.eye = e ? { at: e.slice(0, 3), to: e.slice(3, 6), fov: e[6] ?? 40 } : null; }, e ?? null);
@@ -49,7 +50,7 @@ if (mode === 'shot') {
   for (const from of rest.length ? rest.map(Number) : [1590, 1650, 1420]) {
     const shots = [];
     await page.evaluate(() => { const c = window.cutup; c.traffic.setEnabled(false, c.car); c.tokyo.shutter.value = 0; });
-    for (let i = 0; i < 22; i++) { await page.evaluate(async (s) => { const c = window.cutup; c.car.place(c.road, s, 0, 0); c.rig.snap(); for (let k = 0; k < 3; k++) await new Promise(requestAnimationFrame); }, from + i * 0.06); shots.push((await page.screenshot({ clip: { x: 0, y: 330, width: 1470, height: 420 }, scale: 'css' })).toString('base64')); }
+    for (let i = 0; i < 22; i++) { await page.evaluate(async (s) => { const c = window.cutup; c.car.place(c.road, s, 0, 0); c.rig.snap(); for (let k = 0; k < 3; k++) await new Promise(requestAnimationFrame); }, from + i * 0.06); shots.push((await page.screenshot({ clip: process.env.FULL ? { x: 0, y: 0, width: 1470, height: 560 } : { x: 0, y: 330, width: 1470, height: 420 }, scale: 'css' })).toString('base64')); }
     const r = await page.evaluate(async (shots) => {
       const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), L = [];
       for (const b of shots) { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()); g.canvas.width = i.width; g.canvas.height = i.height; g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, i.width, i.height).data, l = new Float32Array(d.length / 4); for (let k = 0; k < l.length; k++) l[k] = Math.max(d[k * 4], d[k * 4 + 1], d[k * 4 + 2]); L.push(l); }
