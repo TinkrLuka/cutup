@@ -30,7 +30,7 @@ const gpuClock = () => {
   };
 };
 if (process.env.GPU) await page.addInitScript(gpuClock);
-await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}${process.env.PART ? '&part=' + encodeURIComponent(process.env.PART) : ''}${process.env.AT ? '&at=' + process.env.AT : ''}${mode === 'shot' ? '&scale=2' : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
+await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}${process.env.PART ? '&part=' + encodeURIComponent(process.env.PART) : ''}${process.env.AT ? '&at=' + process.env.AT : ''}${process.env.RAIN ? '&rain=' + process.env.RAIN : ''}${mode === 'shot' ? '&scale=2' : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
 const t0 = Date.now();
 await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }).catch(() => {});
 console.log('ready in', Date.now() - t0, 'ms');
@@ -45,6 +45,11 @@ if (mode === 'shot') {
     await page.waitForTimeout(free ? free * 1000 : 260);
     await page.screenshot({ path: `shots/t-${s}${e ? '-eye' : ''}.png` });
   }
+} else if (mode === 'splash') { // drive into the deepest puddle after metre rest[0] and look, a few pictures long
+  await page.addStyleTag({ content: '#hud, #help, #perf, #keys, .hud { display: none !important } body > *:not(canvas) { display: none !important }' });
+  const found = await page.evaluate((from) => { const c = window.cutup, h = c.shower; c.road.ensure(from + 2400); let best = [0, 0, 0]; for (let s = from; s < from + 220; s += 0.5) for (const lane of [-3.5, 0, 3.5]) { let sum = 0; for (let k = 0; k < 8; k++) for (const w of [-0.8, 0.8]) sum += h.depth(s + k * 0.7, lane + w); if (sum > best[2]) best = [s, lane, sum]; } c.traffic.setEnabled(false, c.car); c.car.place(c.road, best[0] - 34, best[1], 31); c.rig.snap(); return best; }, Number(rest[0]) || 200);
+  console.log('puddle', found);
+  for (let i = 0; i < 7; i++) { await page.screenshot({ path: `shots/splash-${i}.png` }); console.log(i, await page.evaluate(() => { const c = window.cutup; return [c.car.pose.s.toFixed(1), [0, 1, 2, 3].map((k) => c.shower.was[k].toFixed(2)).join(' '), c.shower.splash.next].join(' | '); })); }
 } else if (mode === 'cost') {
   const out = await page.evaluate(async (s) => {
     const c = window.cutup, { renderer, scene, camera, tokyo, model, trafficMesh } = c, q = renderer.backend.device.queue;

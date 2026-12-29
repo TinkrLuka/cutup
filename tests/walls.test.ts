@@ -7,6 +7,7 @@ import { Route } from '../src/sim/route.ts';
 import { Sim } from '../src/sim/sim.ts';
 
 const SEDAN: Shape = { halfWid: 0.93, halfLen: 2.3, height: 1.5, mass: 1574, truck: false };
+const VAN: Shape = { halfWid: 0.87, halfLen: 2.35, height: 1.86, mass: 1900, truck: false };
 const TRUCK: Shape = { halfWid: 1.22, halfLen: 4.6, height: 3.4, mass: 9000, truck: true };
 const pt = { x: 0, z: 0, psi: 0, k: 0 }, pos = { s: 0, d: 0 };
 
@@ -56,6 +57,21 @@ test('no push sends a car into or through a wall, straight or in a bend', async 
     assert.ok(p < 0.05, `${name}, ${speed} m/s at ${angle} deg, side ${side}, ${shape.truck ? 'truck' : 'car'}: ${p.toFixed(2)} m into the wall`);
   }
   t.diagnostic(`${n} pushes: at rest at most ${(most * 100).toFixed(1)} cm past the wall, on the way ${(during * 100).toFixed(1)} cm`);
+});
+
+test('a van shoved rear corner first into the wall of a bend stays on the road', async (t) => {
+  const route = new Route(), crash = await CrashWorld.create(1), [from, to] = route.parts.highway, s = tightest(route, from + 60, to - 200);
+  let most = -9;
+  for (const side of [-1, 1]) for (const speed of [6, 14, 25, 40]) for (const nose of [20, 35, 60]) for (const spin of [0, 3]) {
+    crash.release(0); crash.release(1);
+    route.at(s, pt); const yaw = pt.psi - (side * nose) / 57.3, d = side * (route.edge(s) - 2.4), way = pt.psi + side * 0.9;
+    crash.activate(1, VAN, pt.x + Math.cos(pt.psi) * d, pt.z + Math.sin(pt.psi) * d, yaw, Math.sin(way) * speed, -Math.cos(way) * speed, side * spin, s);
+    let at = s;
+    for (let k = 0; k < 120 * 4; k++) { crash.begin(); crash.step(route, s); route.project(crash.x[1], crash.z[1], at, pos); at = pos.s; }
+    const p = bodyPast(route, crash, 1, VAN, at); most = Math.max(most, p);
+    assert.ok(p < 0.05, `side ${side}, ${speed} m/s, nose ${nose} deg off, spin ${spin}: ${p.toFixed(2)} m into the wall`);
+  }
+  t.diagnostic(`van at rest at most ${(most * 100).toFixed(1)} cm past the wall`);
 });
 
 test('walls hold cars that are far away from you too', async () => {

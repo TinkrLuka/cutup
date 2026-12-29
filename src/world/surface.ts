@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
-import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
+import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, inTunnel, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
 import type { Mirror } from './mirror.ts';
 
 /** 0 = dry, 1 = just rained */
@@ -62,10 +62,11 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     let base: N = mix(tar, white, paint);
     base = mix(base, vec3(0.1, 0.095, 0.09).mul(wide.w.mul(0.6).add(0.5)), steel).mul(float(1).sub(gap.mul(0.95)));
 
+    const soak: N = mix(wet, min(wet, 0.82), inTunnel(s)); // rain does not reach into tunnels
     // water: everywhere a little, standing where the road sinks. Stones stick out of thin water.
     const low: N = far.z.mul(0.6).add(wide.y.mul(0.26)).add(track.mul(0.1)).add(gutter.mul(0.2)).add(slow.z.mul(0.12)).add(patch.mul(newer).mul(-0.1));
-    const pool: N = smoothstep(0.66, 0.88, low.add(wet.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(0.05))).mul(float(1).sub(steel)).toVar();
-    const damp: N = clamp(track.mul(0.18).add(smoothstep(0.2, 0.75, low.add(wet.sub(0.7))).mul(0.5).add(0.45)), 0, 1).mul(wet.mul(1.3).min(1)).toVar();
+    const pool: N = smoothstep(0.66, 0.88, low.add(soak.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(0.05))).mul(float(1).sub(steel)).toVar();
+    const damp: N = clamp(track.mul(0.18).add(smoothstep(0.2, 0.75, low.add(soak.sub(0.7))).mul(0.5).add(0.45)), 0, 1).mul(soak.mul(1.3).min(1)).toVar();
     base = base.mul(mix(float(1), float(0.56), max(damp, pool)));
     base = mix(base, base.mul(vec3(0.92, 0.97, 1.04)), damp);
 
@@ -83,7 +84,18 @@ export function asphalt(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     const face: N = clamp(dot(flatN, view.negate()), 0, 1);
     const fres: N = float(1).sub(face).pow(5).mul(0.98).add(0.02);
     const rough: N = mix(mix(float(0.22), float(0.115), damp), float(0.011), pool.pow(1.5));
-    const ripple: N = grain.mul(mix(float(0.012), float(0), pool)).mul(smoothstep(40, 2, dist)).add(vec2(wide.w.sub(0.5).mul(0.004), 0));
+    // rings of falling drops: one per small square, each at its own moment
+    const rings: N = vec2(0, 0).toVar();
+    If(night.rain.mul(float(1).sub(inTunnel(s))).mul(smoothstep(24, 14, dist)).greaterThan(0.02), () => {
+      for (const [size, late] of [[0.34, 0], [0.21, 0.5]]) {
+        const q: N = p.div(size).add(late * 7.3), cell: N = floor(q), own: N = hash(cell), beat: N = night.time.mul(1.9).add(own.mul(9)).add(late), age: N = fract(beat);
+        const spot: N = vec2(hash(cell.add(floor(beat).mul(0.37))), hash(cell.sub(floor(beat).mul(0.73)))).mul(0.4).add(0.3), away: N = fract(q).sub(spot), r: N = away.length();
+        const wave: N = sin(r.sub(age.mul(0.5)).mul(44)).mul(smoothstep(0.11, 0, abs(r.sub(age.mul(0.34))))).mul(float(1).sub(age));
+        rings.addAssign(away.div(r.add(0.01)).mul(wave).mul(step(own, night.rain)));
+      }
+      rings.mulAssign(smoothstep(24, 6, dist).mul(pool.mul(0.028).add(damp.mul(0.006))));
+    });
+    const ripple: N = grain.mul(mix(float(0.012), float(0), pool)).mul(smoothstep(40, 2, dist)).add(vec2(wide.w.sub(0.5).mul(0.004), 0)).add(rings);
     const seen: N = mirror.seen(rough, ripple);
     const open: N = mix(cars.w, float(1), 0.35);
     const shine: N = mix(damp.mul(1.25).mul(h.mul(0.6).add(0.45)), float(1), pool).mul(mix(float(1), float(0.55), paint.mul(float(1).sub(pool))));
