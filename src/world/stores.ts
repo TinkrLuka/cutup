@@ -22,14 +22,14 @@ export class Stores {
     const base = `${import.meta.env.BASE_URL}stores/${name}`, pic = async (tag: string, space: string): Promise<THREE.Texture> => { const t = await new THREE.TextureLoader().loadAsync(`${base}-${tag}.webp`); t.colorSpace = space; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 16; return t; };
     const [b, colours, lamps, open] = await Promise.all([fetch(`${base}.bin`).then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); }), pic('a', THREE.SRGBColorSpace), pic('l', THREE.NoColorSpace), pic('s', THREE.NoColorSpace)]);
     // 256 letters about it, then 20 bytes a corner (place, way it faces, spot in the picture), then the triangles: near only, both, far only
-    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 0, 256))) as { corners: number; near: number; far: number; bright: number }, n = head.corners, v = new DataView(b, 256), P = new Float32Array(n * 3), U = new Float32Array(n * 2);
+    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 0, 256))) as { corners: number; near: number; far: number; bright: number; root?: number }, n = head.corners, v = new DataView(b, 256), P = new Float32Array(n * 3), U = new Float32Array(n * 2);
     for (let i = 0; i < n; i++) { for (let a = 0; a < 3; a++) P[i * 3 + a] = v.getFloat32(i * 20 + a * 4, true); U[i * 2] = v.getUint16(i * 20 + 16, true) / 65535; U[i * 2 + 1] = v.getUint16(i * 20 + 18, true) / 65535; }
     const index = new THREE.BufferAttribute(new Uint32Array(b.slice(256 + n * 20)), 1), at = new THREE.BufferAttribute(P, 3), spot = new THREE.BufferAttribute(U, 2);
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), stand: N = attribute('stand', 'vec4'), u: N = stand.zw, out: N = vec2(u.y, u.x.negate());
     // place in the town, three metres out into the street: from there comes what the lamps, signs and windows around it throw onto the front
     const ground: N = stand.xy.add(u.mul(attribute('position', 'vec3').x)).add(out.mul(3)), here: N = varying(vec3(ground.y.add(TOWN), ground.x, attribute('position', 'vec3').y)), way: N = varying(vec3(out.y, out.x, 0));
     m.colorNode = Fn(() => {
-      const q: N = uv(), root: N = (texture(lamps, q) as N).rgb, own: N = root.mul(root).mul(head.bright), c: N = (texture(colours, q) as N).rgb.toVar(), lit: N = c.mul(own).toVar();
+      const q: N = uv(), root: N = (texture(lamps, q) as N).rgb, own: N = root.pow(head.root ?? 2).mul(head.bright), c: N = (texture(colours, q) as N).rgb.toVar(), lit: N = c.mul(own).toVar();
       // its own lamps are far brighter than its walls: like an eye used to a bright street, lift the dark and hold the lamps back, without changing any colour
       const bright: N = dot(lit, vec3(0.3, 0.55, 0.15));
       return hazed(lit.mul(2.7).div(bright.mul(2.1).add(1)).add(c.mul((texture(open, q) as N).g).mul(lightOn(here, way))));
