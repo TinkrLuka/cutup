@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { caught, caughtSoft, streetSize } from '../render/rx7Coat.ts';
-import { Fn, abs, fwidth, max, renderOutput, float, screenCoordinate, step, uniform, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
+import { Fn, If, abs, fwidth, max, renderOutput, float, screenCoordinate, screenSize, step, uniform, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Traffic } from '../sim/traffic.ts';
@@ -388,7 +388,18 @@ export class Tokyo {
       const p1: N = this.before.mul(clip), old: N = vec2(p1.x.div(p1.w).mul(0.5).add(0.5), float(0.5).sub(p1.y.div(p1.w).mul(0.5)));
       const move: N = at.sub(old).mul(this.shutter).mul(float(1).sub(mine)).clamp(-0.035, 0.035).toVar();
       const jitter: N = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
-      let sum: N = picture.sample(at).rgb, all: N = float(1);
+      const own: N = picture.sample(at).rgb.toVar();
+      // Seams and screws of the car are thinner than a pixel and each mirrors a lamp now and then: rows of dots. Of the eight spots around a pixel,
+      // a hairline crosses two and a real highlight covers three or more, so the third brightest says how bright this spot may be.
+      If(mine.greaterThan(0.5), () => {
+        const lumOf = (v: N): N => dot(v, vec3(0.3, 0.55, 0.15)), m1: N = float(0).toVar(), m2: N = float(0).toVar(), m3: N = float(0).toVar(), px: N = float(1.9).div(screenSize);
+        for (let i = 0; i < 8; i++) {
+          const v: N = lumOf(picture.sample(at.add(vec2(Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)).mul(px))).rgb).toVar();
+          m3.assign(max(m3, v.min(m2))); m2.assign(max(m2, v.min(m1))); m1.assign(max(m1, v));
+        }
+        const l: N = lumOf(own); own.mulAssign(m3.mul(1.15).add(0.002).div(l.max(0.0001)).min(1));
+      });
+      let sum: N = own, all: N = float(1);
       if (BLUR > 0) for (const i of [-3, -2, -1, 1, 2, 3]) {
         const q: N = at.add(move.mul(float(i).add(jitter).div(6))), cc: N = carAt(vec4(q.x.mul(2).sub(1), float(1).sub(q.y).mul(2).sub(1), depth.sample(q).r, 1)).toVar();
         const ok: N = float(1).sub(step(abs(cc.x), 1.15).mul(step(abs(cc.z), 2.45)).mul(step(0.05, cc.y)).mul(step(cc.y, 1.7))); // do not smear the car onto the road
