@@ -308,7 +308,9 @@ export class DamageModel {
       if (w.gone) continue;
       const near = reach(w.centre, 0.7);
       if (near < 0.45) continue;
-      w.stress += real * near;
+      // pushed toward the wheel, the bumper or fender ends up against it
+      const far = Math.hypot(w.centre.x - x, w.centre.z - z) || 1, aim = Math.max(0, ((w.centre.x - x) * dx + (w.centre.z - z) * dz) / far);
+      w.stress += real * near * (1 + 0.7 * aim);
       if (w.stress > BEND.wheelOff) { w.gone = true; this.onDetach(w.object, push); continue; }
       const bend = Math.min(BEND.wheelBendMax, Math.max(0, w.stress - BEND.wheelBendAt) * BEND.wheelBend);
       w.object.position.set(w.pos.x + dx * bend * 0.35, w.pos.y, w.pos.z + dz * bend * 0.5);

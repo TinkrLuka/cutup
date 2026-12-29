@@ -55,7 +55,7 @@ const BRAKE_TURN = 0.2;
 
 /** how bent a wheel must be before it no longer turns, and the number for one that is not there any more */
 export const JAMMED = 0.7, GONE = 2;
-const BENT_TOE = 0.05;
+const BENT_TOE = 0.09;
 
 export class Car {
   readonly pose = newPose();
