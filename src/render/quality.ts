@@ -1,5 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { BUDGET, PHONE } from '../device.ts';
+import { standStill } from './still.ts';
 import { Pace } from './pace.ts';
 
 const STEPS = [2, 1.75, 1.5, 1.25, 1, 0.8, 0.65];
@@ -19,6 +20,7 @@ export class Quality {
   /** ms a frame may take from start to finished picture before sharpness drops */
   most = 11;
   onSample: ((ms: number) => void) | null = null;
+  readonly still: ReturnType<typeof standStill>;
   private renderer: WebGPURenderer;
   private queue: GpuQueue | null;
   private level: number;
@@ -45,7 +47,7 @@ export class Quality {
   private relief = 0;
   /** computers: what was given up to keep pictures on time */
   readonly pace = new Pace();
-  /** a screen with fine dots: below 1.25 edges and seams turn into steps and single bright dots, so never go there */
+  /** a screen with fine dots: below 1.5 edges and seams turn into steps and single bright dots, so never go there */
   private fine = false;
   /** how many steps of things to leave out, 0 to 3, and whether only 30 pictures a second are drawn */
   get saving(): number { return this.pace.count('spare'); }
@@ -58,6 +60,7 @@ export class Quality {
   constructor(renderer: WebGPURenderer) {
     this.renderer = renderer;
     const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean; device?: { queue: GpuQueue } };
+    this.still = standStill(renderer);
     this.queue = backend.isWebGPUBackend && backend.device ? backend.device.queue : null;
     const native = Math.min(devicePixelRatio || 1, BUDGET.topScale);
     this.top = STEPS.findIndex((s) => s <= native + 0.01);
@@ -94,7 +97,7 @@ export class Quality {
     if (!this.auto) return;
     if (!PHONE) {
       if (!this.half) this.refresh = Math.min(1 / 60, Math.max(1 / 144, this.refresh + (Math.min(dt, 0.02) - this.refresh) * 0.02));
-      this.pace.sharps = Math.max(0, STEPS.indexOf(this.fine ? 1.25 : 0.8) - this.top);
+      this.pace.sharps = Math.max(0, STEPS.indexOf(this.fine ? 1.5 : 0.8) - this.top);
       if (!this.pace.frame(dt, this.refresh, this.script, this.chip)) return;
       const level = this.top + this.pace.count('sharp'), saving = this.saving;
       if (level !== this.level) this.set(level);

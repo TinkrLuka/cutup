@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { float, log2, mix, screenUV, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { float, log2, mix, renderGroup, screenUV, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { N } from './night.ts';
 
 const HOLD = 0.15;
@@ -15,10 +15,10 @@ export class Mirror {
   private cam = new THREE.PerspectiveCamera();
   private plane = new THREE.Plane(); private clip = new THREE.Vector4(); private q = new THREE.Vector4();
   private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private size = new THREE.Vector2();
-  readonly high = uniform(400);
+  readonly high = uniform(400).setGroup(renderGroup);
   /** from a place in the world to its spot in that picture */
-  readonly view = uniform(new THREE.Matrix4());
-  private wide = uniform(700);
+  readonly view = uniform(new THREE.Matrix4()).setGroup(renderGroup);
+  private wide = uniform(700).setGroup(renderGroup);
   /** the same picture smeared sideways, then up and down as damp stone does, then as nearly dry stone does */
   private smears = [0, 1, 2].map(() => new THREE.RenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: false }));
   private quads: THREE.QuadMesh[] = [];

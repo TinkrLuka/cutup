@@ -286,7 +286,8 @@ export class Car {
     // Sliding: plenty of lock to catch it, only a little more to push it further.
     const catching = shaped * beta > 0;
     const range = normalRange + (Math.min(spec.maxLock, normalRange + (catching ? K.catchLock : K.pushLock)) - normalRange) * slide;
-    let steer = shaped * range + this.pull * normalRange * K.bentPull;
+    // bent wheels tug at a hand that is off the wheel; whoever steers against them wins
+    let steer = shaped * range + this.pull * normalRange * K.bentPull * (shaped * this.pull < 0 ? 1 - Math.min(1, Math.abs(shaped) * 2) : 1);
 
     // Gentle straightening: with the wheel released, settle parallel to the road.
     let settle = 0;
@@ -436,13 +437,14 @@ export class Car {
 
         nx = (next * R - wl) * kx;
         gain = peak * this.curve(nx, ny);
-        const Fl = gain * nx;
-        const Ft = gain * ny;
+        // a broken corner drags, but it must never take the steering away: it still holds sideways, and it turns the car less the more you steer
+        const broken = stuck || bad >= GONE, Fl = gain * nx * (broken ? (0.8 - 0.4 * Math.min(1, Math.abs(shaped))) * (0.4 + 0.6 * smooth(this.speed, 2, 11)) : 1);
+        const Ft = broken ? Math.max(gain, peak * this.curve(0, ny) * 0.85) * ny : gain * ny;
         const X = front ? Fl * cs - Ft * sn : Fl;
         const Y = front ? Fl * sn + Ft * cs : Ft;
         fx += X;
         fy += Y;
-        mz += ox * Y - oy * X;
+        mz += ox * Y - oy * X * (bad > 0 ? 1 - 0.85 * Math.min(1, Math.abs(shaped) * 1.5) : 1);
         if (n === SUB - 1) this.wheelSlip[i] = Math.sqrt(nx * nx + ny * ny) * Math.min(1, this.speed / 3 + Math.abs(next * R) / 6);
       }
 

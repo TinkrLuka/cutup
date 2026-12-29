@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cos, cross, dot, exp, float, floor, fract, fwidth, mix, modelWorldMatrix, normalize, normalWorldGeometry, positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cos, cross, dot, exp, float, floor, fract, fwidth, mix, modelWorldMatrix, normalize, normalWorldGeometry, positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4, renderGroup } from 'three/tsl';
 import { grime, hash1, hazed, map4, night, type N } from './night.ts';
 import { leaves, surface, SURFACE } from './photos.ts';
 import { MOON } from './passShape.ts';
@@ -92,9 +92,9 @@ export function blossomMaterial(): THREE.MeshBasicNodeMaterial {
   }, (kind) => mix(float(1), pic().a, kind));
 }
 /** 1 on the mountain: there the sky is dark enough for the moon */
-export const moonlit = uniform(0);
+export const moonlit = uniform(0).setGroup(renderGroup);
 /** which way it stands. Over the sea it stands above the water */
-export const moonAt = uniform(new THREE.Vector3(-0.34, 0.2, -0.92).normalize());
+export const moonAt = uniform(new THREE.Vector3(-0.34, 0.2, -0.92).normalize()).setGroup(renderGroup);
 /** the moon and a few stars, added to the night sky. `y` how high this spot of the sky is */
 export const moon = (way: N, y: N): N => {
   const to: N = moonAt as unknown as N, c: N = dot(way, to), side: N = cross(way, to).length(), disc: N = smoothstep(0.034, 0.0325, side).mul(step(0, c)), marks: N = map4(grime.wear, vec2(way.x, way.y).mul(9)).y.mul(0.5).add(0.62);

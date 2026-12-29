@@ -137,7 +137,7 @@ export class Tokyo {
   private towns = new Map<string, TownMade>(); private townSlots: Slot[] = []; private toRaise: Slot[] = []; private raised: Slot | null = null; private lampsOfTown: Float32Array = new Float32Array(0); private waits: Town | null = null; private askedTown = '';
   /** towers on the horizon: only around the big cities */
   private cityAround = true;
-  private near = new THREE.Vector3(); private readonly unseen: THREE.Object3D[] = []; private townPool!: Pool; private lit4 = [-1, -1, -1, -1];
+  private wetFrom = new THREE.Vector3(); private near = new THREE.Vector3(); private readonly unseen: THREE.Object3D[] = []; private townPool!: Pool; private lit4 = [-1, -1, -1, -1];
   /** Have a town worked out in the background. */
   private askTown(name: string): void {
     if (this.towns.has(name) || this.askedTown === name) return; this.help(); this.askedTown = name; const { wide, tall, green } = this.sheet; this.helper!.postMessage({ id: ++this.asks, town: name, sheet: { wide, tall, green } });
@@ -320,22 +320,22 @@ export class Tokyo {
     { const r = this.road, wild = (at: number): boolean => r instanceof Endless && (r.on(at).part.plan.mood === COUNTRYSIDE.mood || r.on(at).part.plan.look === 'pass'), want = r instanceof Endless && !here.town && (wild(this.along) || (wild(this.along + 220) && this.along > 0)) || (here.town && night.paving.value > 0 && night.paving.value < 3.5) ? 1 : 0; night.rural.value += (want - night.rural.value) * 0.03;
       if (r instanceof Endless) { const p = r.on(this.along), hills = here.town ? 0 : Math.max(night.rural.value, 0), way = camera.getWorldDirection(this.near); this.horizon!.update(camera.position, hills, here.town ? 0 : p.part.plan.fuji ?? 0, Math.atan2(way.x, -way.z)); if (this.sky) this.sky.scale.y = here.town && (this.road as Country).town?.map.style === 'port' ? 0.42 : Math.max(0.001, 1 - hills); } }
     // small things on the pavements are only there while they are near
-    this.unseen.length = 0; if (here.town) for (const q of this.townSlots) { const { stuff } = q.room, small = stuff === 'trifle', near = stuff === 'leaf'; if (!small && !near && stuff !== 'metal' && stuff !== 'farleaf') continue;
-      const b = q.geo.boundingSphere!, far = this.near.copy(b.center).applyMatrix4(q.root.matrix).distanceTo(camera.position) - b.radius; for (const m of q.meshes) { if (small) m.visible = far < 130; else if (stuff !== 'metal') m.visible = near === far < 60; if (m.visible && stuff !== 'farleaf' && !near && (small || far > 45)) this.unseen.push(m); } }
+    this.unseen.length = 0; if (here.town) for (const q of this.townSlots) { const { stuff } = q.room, small = stuff === 'trifle', near = stuff === 'leaf', low = stuff === 'shrub'; if (!small && !near && !low && stuff !== 'metal' && stuff !== 'farleaf') continue;
+      const b = q.geo.boundingSphere!, far = this.near.copy(b.center).applyMatrix4(q.root.matrix).distanceTo(camera.position) - b.radius; for (const m of q.meshes) { if (small) m.visible = far < 130; else if (low) m.visible = far < 300; else if (stuff !== 'metal') m.visible = near === far < 60; if (m.visible && stuff !== 'farleaf' && !near && (small || far > (low ? 20 : 45))) this.unseen.push(m); } }
     if (this.sky) { this.sky.visible = this.cityAround; this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.y = here.town && ((this.road as Country).town?.map.canal || (this.road as Country).town?.map.sea || (this.road as Country).town?.map.ponds?.length) ? -9 : -0.12; this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
-    const beat = this.beat = (this.beat + 1) % 4, rest = this.thrifty && beat % 2 === 1;
+    const beat = this.beat = (this.beat + 1) % 4, rest = (here.town || this.thrifty) && beat % 2 === 1 && camera.position.distanceTo(this.wetFrom) < 6; // the wet road remembers from where its picture was taken, so an older one still lies right
     for (const m of this.unseen) m.visible = false; // too thin to be found in the wet road or in the paint of the car
-    if (!rest) this.mirror.draw(renderer, scene, camera, this.on, this.up, this.mirrorLess, this.mirrorScale);
+    if (!rest) this.wetFrom.copy(camera.position), this.mirror.draw(renderer, scene, camera, this.on, this.up, this.mirrorLess, this.mirrorScale);
     const { faces } = this;
     if (faces.coordinateSystem !== renderer.coordinateSystem) { faces.coordinateSystem = renderer.coordinateSystem; faces.updateCoordinateSystem(); }
     hide[0].getWorldPosition(faces.position); faces.position.y += 0.9; faces.updateMatrixWorld(true);
     const shown = hide.map((o) => o.visible); for (const o of hide) o.visible = false;
     for (const o of this.wetRoad) o.visible = false; for (const o of this.plainRoad) o.visible = true;
     const was = renderer.getRenderTarget();
-    this.turn = this.thrifty ? beat === 1 : !this.turn; // one side every other picture: twelve pictures for a full round
+    this.turn = this.thrifty ? beat === 1 : here.town ? rest : !this.turn; // one side every other picture, in a town never together with the wet road
     const jumped = !this.filled || faces.position.distanceTo(this.seenFrom) > 12; this.seenFrom.copy(faces.position); // put somewhere else: all sides at once
     if (this.turn || jumped) for (let i = 0; i < (jumped ? 6 : this.cubeFaces); i++) {
       if (this.face === 5) this.filled = true;

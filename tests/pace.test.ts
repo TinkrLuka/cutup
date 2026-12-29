@@ -56,14 +56,14 @@ test('a slow processor that also makes the chip answer late is not taken for a s
   assert.equal(p.count('sharp'), 0);
 });
 
-test('a screen with fine dots is never drawn below 1.25, however slow the chip: then it is 30', () => {
+test('a screen with fine dots is never drawn below 1.5, however slow the chip: then it is 30', () => {
   const was = globalThis.devicePixelRatio;
   try {
     for (const cap of [2, 1.75]) {
       Object.defineProperty(globalThis, 'devicePixelRatio', { value: 2, configurable: true });
       let least = 9; const q = new Quality({ backend: {}, setPixelRatio: (n: number) => { least = Math.min(least, n); } } as never); q.capAt(cap);
       q.pace.chip = 90; for (let i = 0; i < 3000; i++) { q.pace.chip = 90; q.begin(1 / 20); }
-      assert.equal(least, 1.25); assert.equal(q.half, true); assert.equal(q.saving, 3);
+      assert.equal(least, 1.5); assert.equal(q.half, true); assert.equal(q.saving, 3);
     }
   } finally { Object.defineProperty(globalThis, 'devicePixelRatio', { value: was, configurable: true }); }
 });
