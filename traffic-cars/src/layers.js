@@ -20,16 +20,17 @@ class Sheet extends Atlas {
   sign(t, no, bg, ink, mark) { const [x, y, w, h] = SCELL.sign, b = SCELL.ball; this.c.fillStyle = bg; this.c.fillRect(x - 2, y - 2, w + 4, h + 4); this.c.fillRect(b[0] - 2, b[1] - 2, b[2] + 4, b[3] + 4); this.word(t, x + 90, y + 36, Math.min(56, (/[^\x00-\xff]/.test(t) ? 160 : 185) / t.length), ink, 800); this.word(no, x + 90, y + 73, 22, ink, 700); this.word(mark, b[0] + 50, b[1] + 50, 58, ink, 800) }
 }
 export function layers(S, V) {
-  const pats = V.patterns.map(n => { const a = new Atlas(1024, S.long, S.wide, 1.53); a.c.fillStyle = '#000'; a.c.fillRect(0, 0, 1024, 1024); V.drawPattern[n](a); return a.c }), sheets = V.stickers.map(n => { const s = new Sheet(); V.drawSticker(s, n); return s.c })
+  const pats = V.patterns.map(n => { const a = new Atlas(1024, S.long, S.wide, S.tall ?? 1.53); a.c.fillStyle = '#000'; a.c.fillRect(0, 0, 1024, 1024); V.drawPattern[n](a); return a.c }), sheets = V.stickers.map(n => { const s = new Sheet(); V.drawSticker(s, n); return s.c })
   return { pattern: pack(pats, 1024, 1024, 2), sticker: pack(sheets, SW, SH, 4, true), canvases: { pattern: pats, sticker: sheets } }
 }
 /** number plates: PC x PR cells, the first PG green (taxis), the rest white */
 export const PC = 6, PR = 12, PN = PC * PR, PG = 56
-export function plates() {
+/** kei: every cell is a private kei car plate, black on yellow */
+export function plates(kei = false) {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), w = 1024 / PC, h = 1024 / PR; let q = 4711; const rnd = n => (q = (q * 16807) % 2147483647) % n, any = a => a[rnd(a.length)]
-  const word = (t, x, y, px, wt) => { g.font = `${wt} ${px}px "Helvetica Neue", "Hiragino Sans", sans-serif`; g.fillText(t, x, y) }; g.textAlign = 'center'; g.textBaseline = 'middle'
-  for (let i = 0; i < PN; i++) { const x = i % PC * w, y = Math.floor(i / PC) * h, green = i < PG, num = 1000 + rnd(9000); g.fillStyle = '#cfd3cf'; g.fillRect(x, y, w, h); g.fillStyle = green ? '#14532f' : '#eceee9'; g.fillRect(x + 4, y + 4, w - 8, h - 8); g.fillStyle = green ? '#eef2ec' : '#1c5a3a'
-    word(any(['品川', '練馬', '足立', '世田谷', '多摩', '杉並', '板橋']) + ' ' + (green ? any(['500', '501', '502', '300']) : any(['300', '301', '500', '530'])), x + w / 2, y + h * .24, h * .25, 500); word(any(green ? ['あ', 'い', 'う', 'え', 'か'] : ['さ', 'す', 'つ', 'に', 'の', 'ほ']), x + w * .11, y + h * .67, h * .21, 500); word(String(num).slice(0, 2) + '-' + String(num).slice(2), x + w * .57, y + h * .67, h * .58, 600) }
+  const word = (t, x, y, px, wt, most) => { g.font = `${wt} ${px}px "Helvetica Neue", "Hiragino Sans", sans-serif`; most ? g.fillText(t, x, y, most) : g.fillText(t, x, y) }; g.textAlign = 'center'; g.textBaseline = 'middle'
+  for (let i = 0; i < PN; i++) { const x = i % PC * w, y = Math.floor(i / PC) * h, green = !kei && i < PG, num = 1000 + rnd(9000); g.fillStyle = '#cfd3cf'; g.fillRect(x, y, w, h); g.fillStyle = kei ? '#f0c31c' : green ? '#14532f' : '#eceee9'; g.fillRect(x + 4, y + 4, w - 8, h - 8); g.fillStyle = kei ? '#16150f' : green ? '#eef2ec' : '#1c5a3a'
+    word(any(['品川', '練馬', '足立', '世田谷', '多摩', '杉並', '板橋']) + ' ' + (kei ? any(['580', '581', '582', '583']) : green ? any(['500', '501', '502', '300']) : any(['300', '301', '500', '530'])), x + w / 2, y + h * .24, h * .25, 500); word(any(green ? ['あ', 'い', 'う', 'え', 'か'] : ['さ', 'す', 'つ', 'に', 'の', 'ほ']), x + w * .11, y + h * .67, h * .21, 500); word(String(num).slice(0, 2) + '-' + String(num).slice(2), x + w * .57, y + h * .67, h * .58, 600, w * .77) }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t
 }
 /** tiling noise: R soft clouds, G specks, B long thin scratches, A streaks */

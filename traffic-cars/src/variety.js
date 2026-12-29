@@ -7,5 +7,5 @@ export function pickLook(V, seed, kind) {
   const [A, B, C] = any(set.colours), pattern = V.patterns.indexOf(any(set.patterns)), sticker = V.stickers.indexOf(any(set.stickers ?? S.stickers))
   // working cars: most are visibly old; the file sets the range
   const wear = Math.min(1, Math.max(.03, S.wear[0] + (S.wear[1] - S.wear[0]) * r() ** .9))
-  return { group, A, B: B ?? A, C: C ?? A, pattern, sticker, wear, seed: r(), hub: r() < S.hubcaps ? 1 : 0, sign: group === 'taxi' ? (set.sign ?? any([0, 1, 2])) : -1 }
+  return { group, A, B: B ?? A, C: C ?? A, pattern, sticker, wear, seed: r(), hub: r() < (set.hubcaps ?? S.hubcaps) ? 1 : 0, sign: group === 'taxi' ? (set.sign ?? any([0, 1, 2])) : -1 }
 }

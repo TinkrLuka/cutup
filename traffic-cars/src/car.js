@@ -66,9 +66,7 @@ export function build(S, lod = 0) {
   // arches, underside, cabin floor: plain dark
   const dark = new Mesh()
   for (const z of S.axles) {
-    const N = far ? 5 : 14, A = steps(-.12, Math.PI + .12, N).map(t => [z - Math.cos(t) * S.arch.a, S.wheel.r + Math.sin(t) * S.arch.b]); const m = new Mesh()
-    for (const [Z, Y] of A) { const x = onSide(Z, Math.max(Y, S.bottom(Z) + .005)).p[0], n = [0, S.wheel.r - Y, z - Z], l = Math.hypot(...n), k = n.map(c => c / l); m.v([x, Y, Z], k); m.v([x - .035, Y + .01, Z], k); m.v([.42, Y + .01, Z], k) }
-    for (let i = 0; i < N; i++) for (const j of [0, 1]) { const a = i * 3 + j; quad(m, a, a + 1, a + 4, a + 3) } dark.add(m)
+    dark.add(archLiner(S, z, far, (Z, Y) => onSide(Z, Math.max(Y, S.bottom(Z) + .005)).p[0]))
   }
   dark.add(sheet([[0, S.floor + .05, .25], [.74, S.floor + .05, .25], [.74, S.floor, 3.3], [0, S.floor, 3.3]], [0, -1, 0])); dark.add(sheet([[0, .36, 3.2], [.74, .36, 3.2], [.74, .36, S.long - .1], [0, .36, S.long - .1]], [0, -1, 0])); dark.add(sheet([[.43, .30, .2], [.43, .75, .2], [.43, .75, S.long - .2], [.43, .30, S.long - .2]], [1, 0, 0]))
   parts.dark = dark.both()
@@ -76,15 +74,26 @@ export function build(S, lod = 0) {
   const extra = S.extras({ onCab, lump, bar, sheet, lathe, Mesh, onSide, onFront, wrap, cab, steps, rounded, split, poly, far, solve })
   for (const k in extra) parts[k] = extra[k]
   // one wheel, outer face toward +x, axle at the origin
-  const R = S.wheel.r, w = S.wheel.wide / 2, q = S.wheel.rim, seg = far ? 10 : 20
-  parts.tyre = lathe(far ? [[q, w * .9], [R * .97, w], [R, w * .6], [R, -w * .8]] : [[q, w * .86], [q + .012, w * .98], [R - .045, w], [R - .014, w * .93], [R, w * .72], [R, w * .72], [R, -w * .72], [R, -w * .72], [R - .02, -w * .95], [q, -w * .8], [q, -w * .8], [.04, -w * .5]], seg)
-  parts.rim = lathe(far ? [[0, w * .7], [q * .8, w * .55], [q, w * .88]] : [...S.wheel.face].reverse(), seg)
+  wheelParts(S, far, parts)
   return parts
 }
+/** dark inside of one wheel arch; xAt(z, y): where the body side is */
+export function archLiner(S, z, far, xAt) {
+    const N = far ? 5 : 14, A = steps(-.12, Math.PI + .12, N).map(t => [z - Math.cos(t) * S.arch.a, S.wheel.r + Math.sin(t) * S.arch.b]); const m = new Mesh()
+    for (const [Z, Y] of A) { const x = xAt(Z, Y), n = [0, S.wheel.r - Y, z - Z], l = Math.hypot(...n), k = n.map(c => c / l); m.v([x, Y, Z], k); m.v([x - .035, Y + .01, Z], k); m.v([.42, Y + .01, Z], k) }
+    for (let i = 0; i < N; i++) for (const j of [0, 1]) { const a = i * 3 + j; quad(m, a, a + 1, a + 4, a + 3) }
+    return m
+}
+/** tyre and rim, outer face toward +x */
+export function wheelParts(S, far, parts) {
+  const R = S.wheel.r, w = S.wheel.wide / 2, q = S.wheel.rim, seg = far ? 10 : 20
+  parts.tyre = lathe(far ? S.wheel.farTyre ?? [[q, w * .9], [R * .97, w], [R, w * .6], [R, -w * .8]] : [[q, w * .86], [q + .012, w * .98], [R - .045, w], [R - .014, w * .93], [R, w * .72], [R, w * .72], [R, -w * .72], [R, -w * .72], [R - .02, -w * .95], [q, -w * .8], [q, -w * .8], [.04, -w * .5]], seg)
+  parts.rim = lathe(far ? [[0, w * .7], [q * .8, w * .55], [q, w * .88]] : [...S.wheel.face].reverse(), seg)
+}
 /** put the rim of a lid exactly on the line it was cut along */
-function weld(m, rim) {
+export function weld(m, rim) {
   for (const p of m.p) for (let i = 1; i < rim.length; i++) { const [a, b] = [rim[i - 1], rim[i]], ex = b[0] - a[0], ez = b[2] - a[2], L = ex * ex + ez * ez; if (L < 1e-12) continue; const t = clamp(((p[0] - a[0]) * ex + (p[2] - a[2]) * ez) / L); if (Math.hypot(p[0] - a[0] - ex * t, p[2] - a[2] - ez * t) < 2e-4) { p[1] = mix(a[1], b[1], t); break } } return m
 }
-function quad(m, a, b, c, d) { for (const t of [[a, b, c], [a, c, d]]) { const [A, B, C] = t.map(i => m.p[i]), e = B.map((v, i) => v - A[i]), f = C.map((v, i) => v - A[i]), n = m.n[a], q = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; (q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) < 0 ? m.i.push(t[0], t[2], t[1]) : m.i.push(...t) } }
+export function quad(m, a, b, c, d) { for (const t of [[a, b, c], [a, c, d]]) { const [A, B, C] = t.map(i => m.p[i]), e = B.map((v, i) => v - A[i]), f = C.map((v, i) => v - A[i]), n = m.n[a], q = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; (q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) < 0 ? m.i.push(t[0], t[2], t[1]) : m.i.push(...t) } }
 import { normalAt } from './kit.js'
 const nrm = (P, u, v) => normalAt(P, u, v, outward(P(u, v)))

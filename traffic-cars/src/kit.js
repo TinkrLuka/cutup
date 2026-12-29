@@ -150,11 +150,11 @@ export function sheet(pts, n) { const m = new Mesh(); for (const p of pts) m.v(p
 export class Atlas {
   constructor(size, L, Wd, Hg) {
     this.N = size; const k = size / 2048; this.k = k; const mk = () => { const c = document.createElement('canvas'); c.width = c.height = size; return c.getContext('2d') }
-    this.c = mk(); this.m = mk(); this.g = mk(); this.g.fillStyle = '#000'; this.g.fillRect(0, 0, size, size); const sc = 2030 * k / L, H = 600 * k; this.H = H
+    this.c = mk(); this.m = mk(); this.g = mk(); this.g.fillStyle = '#000'; this.g.fillRect(0, 0, size, size); const sc = 2030 * k / L, H = 600 * k, up = Math.min(430, 660 / Hg) * k; this.H = H
     // x0, y0: pixel of the view's origin; sx, sy: pixels per metre with sign
     this.V = {
       R: { o: [2039 * k, H - 8 * k], s: [-sc, -sc * Math.min(1, 584 * k / (Hg * sc))], r: [0, 0, size, H] }, L: { o: [9 * k, 2 * H - 8 * k], s: [sc, -sc * Math.min(1, 584 * k / (Hg * sc))], r: [0, H, size, H] },
-      F: { o: [400 * k, 2 * H + 640 * k], s: [-780 * k / Wd, -430 * k], r: [0, 2 * H, 800 * k, 660 * k] }, B: { o: [1200 * k, 2 * H + 640 * k], s: [780 * k / Wd, -430 * k], r: [800 * k, 2 * H, 800 * k, 660 * k] },
+      F: { o: [400 * k, 2 * H + 640 * k], s: [-780 * k / Wd, -up], r: [0, 2 * H, 800 * k, 660 * k] }, B: { o: [1200 * k, 2 * H + 640 * k], s: [780 * k / Wd, -up], r: [800 * k, 2 * H, 800 * k, 660 * k] },
       T: { o: [1824 * k, 2 * H + 8 * k], s: [436 * k / Wd, 830 * k / L], r: [1600 * k, 2 * H, 448 * k, 848 * k] }, X: { o: [16 * k, 2 * H + 680 * k], s: [1600 * k, 1600 * k], r: [0, 2 * H + 664 * k, 1600 * k, 184 * k] }
     }
   }

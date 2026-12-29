@@ -4,14 +4,14 @@ One shared builder, one data file and one paint file per car. No photo or downlo
 
 - `./build.sh crown-comfort` builds near and far models plus pictures into `out/`, then checks them.
 - `node shoot.mjs f34:yellow:0 left:checker:1 @checker:checker` renders headless into `work/s` (view : look : 0 near, 1 far). `@name` stands where that photo was taken. `perf` measures a crowd of 130.
-- `src/kit.js` surfaces, cutting, atlas. `src/car.js` turns numbers into a saloon. `src/assemble.js` textures and paint shader.
+- `src/kit.js` surfaces, cutting, atlas. `src/car.js` turns numbers into a saloon, `src/tall.js` into a tall boxy car (`tall: true` in the data file). `src/assemble.js` textures and paint shader.
 - `cars/NAME.js` shape. `cars/NAME.paint.js` lamps, seams, colours. `cars/NAME.marks.json` points marked in photos. `tools/solve.py` turns them into cameras and real sizes.
 
 ## Next car
 1. `python3 tools/photos.py "Commons category" outdir 1600 'name filter'` for photos.
 2. Mark 20 to 30 points in 5 or 6 photos, first guesses in `NAME.size.json`, run `tools/solve.py`. Use good guesses for wheel and window positions.
 3. Copy the taxi's two car files and change the numbers. Overlay with `@photo` and `tools/over.py`, fix, check all sides.
-4. `src/car.js` is written for saloons. Vans, trucks and the bus need another body function; the kit, wheels, lamps, plates and viewer carry over.
+4. `src/car.js` is written for saloons and `src/tall.js` for tall boxy cars (N-Box, later Spacia and Wagon R). Trucks and the bus need another body function; the kit, wheels, lamps, plates and viewer carry over.
 
 ## Random looks
 - `src/variety.js` `pickLook(V, seed)` gives one car's look: three colours, pattern, sticker sheet, wear 0 to 1, wheel cover, roof sign. The seed also picks one of 72 plates. Same seed, same car. It has no three.js in it, so the game can import it as is.
@@ -31,7 +31,9 @@ One shared builder, one data file and one paint file per car. No photo or downlo
 - Colour picture times the layered paint where the mask is red. Mask green is shine, blue is metal. Glow picture is for night lamps.
 - The shader in `src/assemble.js` is written for the WebGL renderer. The game uses WebGPU nodes, so the paint and wear steps must be rewritten there; the numbers carry over.
 - Patterns and sticker sheets together take roughly 91 MB of graphics memory uncompressed for this one car, plus about 45 MB for its own colour and mask pictures. Compress them (KTX2) or lower their size before adding many cars.
-- Nose at z = 0, tail at z = 4.695, metres, wheels on y = 0. The game's own traffic uses a 1 x 1 x 1 box with the nose at z = -0.5.
+- On a private car `taxi` holds roof extras instead: the N-Box keeps its aerial there, because the checks ask for that part name.
+- The N-Box puts its own shape numbers in, but uses the same parts, layers and shader. Its random looks are in `cars/n-box.variety.js`: factory colours, two-colour cars, light to moderate wear, a few small stickers. All its plates are yellow.
+- Nose at z = 0, tail at z = 4.695 (N-Box 3.395), metres, wheels on y = 0. The game's own traffic uses a 1 x 1 x 1 box with the nose at z = -0.5.
 
 ## Speed
 130 random taxis, 1920x1080, headless Chrome WebGL on an Apple M4, no shadows, other programs running:
@@ -49,8 +51,8 @@ Not measured inside the game or on its WebGPU renderer.
 
 ## The 16 cars
 The owner approved the detail for background cars. See RULES.md.
-1. Crown Comfort taxi (built)
-2. N-Box, Corolla, Prius, HiAce
+1. Crown Comfort taxi (built), Honda N-Box (built, approved by the owner)
+2. Corolla, Prius, HiAce
 3. Isuzu Elf: the bigger moving truck the owner asked for. Cab-over box truck, made-up company graphics.
 4. Kei pickup truck, like the owner's reference photo (not in the repo). Takes the Tanto's place, which looks much like the N-Box and Spacia.
 5. Yaris, Fit, Alphard, Sienta, JPN Taxi, Wagon R, Spacia, Profia, Erga

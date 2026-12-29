@@ -29,11 +29,12 @@ export function place(R, night) {
   s.traverse(o => { if (o.name === 'ground' && night) { o.material.roughness = .42; o.material.color.setScalar(.75) } }); R.shadowMap.enabled = sh; return { scene: s, exposure: night ? .95 : .95 }
 }
 /** soft dark under each car, and light thrown by lamps at night */
-export function under(cars, night, cam) {
+export function under(cars, night, S) {
+  const long = S.long, k = long / 4.695, HL = S.glowAt?.head ?? [.52, .69, .02], TL = S.glowAt?.tail ?? [.7, .69, 4.76]
   const G = new THREE.Group(), tex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t }
   const blob = new THREE.MeshBasicMaterial({ map: tex(128, 256, g => { g.filter = 'blur(10px)'; g.fillStyle = '#000'; g.fillRect(22, 24, 84, 208) }), transparent: true, opacity: .85, depthWrite: false }), glow = (col, k) => new THREE.SpriteMaterial({ map: tex(128, 128, g => { const q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(.12, 'rgba(255,255,255,.5)'); q.addColorStop(.4, 'rgba(255,255,255,.08)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128) }), color: new THREE.Color(col).multiplyScalar(k), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })
   const beam = new THREE.MeshBasicMaterial({ map: tex(128, 256, g => { const q = g.createRadialGradient(64, 200, 2, 64, 190, 62); q.addColorStop(0, '#fff4dc'); q.addColorStop(.5, '#4a4436'); q.addColorStop(1, '#000'); g.fillStyle = q; g.fillRect(0, 0, 128, 256) }), color: '#c9bd9c', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }), H = glow('#fff0d2', 1.6), T = glow('#ff2010', .9)
-  for (const c of cars) { const o = new THREE.Group(); o.position.set(c.x, 0, c.z); o.rotation.y = c.turn ?? 0; const m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 5.7), blob); m.rotation.x = -Math.PI / 2; m.position.set(0, .012, 2.35); o.add(m)
-    if (night) { const b = new THREE.Mesh(new THREE.PlaneGeometry(5, 11), beam); b.rotation.x = -Math.PI / 2; b.position.set(0, .016, -5.2); o.add(b); const away = Math.cos(c.turn ?? 0) > 0; for (const s of [-1, 1]) { const a = new THREE.Sprite(away ? T : H); a.position.set(s * (away ? .7 : .52), .69, away ? 4.76 : .02); a.scale.setScalar(away ? .55 : 1.5); o.add(a) } } G.add(o) }
+  for (const c of cars) { const o = new THREE.Group(); o.position.set(c.x, 0, c.z); o.rotation.y = c.turn ?? 0; const m = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 5.7), blob); m.rotation.x = -Math.PI / 2; m.scale.set(S.wide / 1.695, k, 1); m.position.set(0, .012, 2.35 * k); o.add(m)
+    if (night) { const b = new THREE.Mesh(new THREE.PlaneGeometry(5, 11), beam); b.rotation.x = -Math.PI / 2; b.position.set(0, .016, -5.2); o.add(b); const away = Math.cos(c.turn ?? 0) > 0; for (const s of [-1, 1]) { const a = new THREE.Sprite(away ? T : H); { const q = away ? TL : HL; a.position.set(s * q[0], q[1], q[2]) }; a.scale.setScalar(away ? .55 : 1.5); o.add(a) } } G.add(o) }
   return G
 }
