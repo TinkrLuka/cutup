@@ -59,6 +59,8 @@ export class Tokyo {
   /** what the camera sees is first drawn in here */
   main: THREE.RenderTarget | null = null;
   private seen: { compileAsync(r: THREE.WebGPURenderer): Promise<void> } | null = null;
+  /** a slow computer: the road mirror and the paint take turns, instead of a new mirror picture every time */
+  thrifty = false; private beat = 0;
   /** tests: skip blur, glow and film response */
   plain = false;
 
@@ -341,14 +343,15 @@ export class Tokyo {
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
-    this.mirror.draw(renderer, scene, camera, this.on, this.up, this.mirrorLess, this.mirrorScale);
+    const beat = this.beat = (this.beat + 1) % 4, rest = this.thrifty && beat % 2 === 1;
+    if (!rest) this.mirror.draw(renderer, scene, camera, this.on, this.up, this.mirrorLess, this.mirrorScale);
     const { faces } = this;
     if (faces.coordinateSystem !== renderer.coordinateSystem) { faces.coordinateSystem = renderer.coordinateSystem; faces.updateCoordinateSystem(); }
     hide[0].getWorldPosition(faces.position); faces.position.y += 0.9; faces.updateMatrixWorld(true);
     const shown = hide.map((o) => o.visible); for (const o of hide) o.visible = false;
     for (const o of this.wetRoad) o.visible = false; for (const o of this.plainRoad) o.visible = true;
     const was = renderer.getRenderTarget();
-    this.turn = !this.turn; // one side every other picture: twelve pictures for a full round
+    this.turn = this.thrifty ? beat === 1 : !this.turn; // one side every other picture: twelve pictures for a full round
     const jumped = !this.filled || faces.position.distanceTo(this.seenFrom) > 12; this.seenFrom.copy(faces.position); // put somewhere else: all sides at once
     if (this.turn || jumped) for (let i = 0; i < (jumped ? 6 : this.cubeFaces); i++) {
       if (this.face === 5) this.filled = true;

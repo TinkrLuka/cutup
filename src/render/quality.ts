@@ -1,5 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { BUDGET, PHONE } from '../device.ts';
+import { Pace } from './pace.ts';
 
 const STEPS = [2, 1.75, 1.5, 1.25, 1, 0.8, 0.65];
 
@@ -42,6 +43,15 @@ export class Quality {
   /** sharpness is already at its lowest and it is still too slow: draw fewer things */
   onRelief: (step: number) => void = () => {};
   private relief = 0;
+  /** computers: what was given up to keep pictures on time */
+  readonly pace = new Pace();
+  /** how many steps of things to leave out, 0 to 3, and whether only 30 pictures a second are drawn */
+  get saving(): number { return this.pace.count('spare'); }
+  get half(): boolean { return this.pace.half; }
+  onSaving: (step: number) => void = () => {};
+  private sent = 0;
+  /** true: leave this turn of the screen out, so that pictures come evenly at 30 a second */
+  skipTurn(now: number, last: number): boolean { return this.auto && this.half && last > 0 && now - last < 1000 / 30 - 5; }
 
   constructor(renderer: WebGPURenderer) {
     this.renderer = renderer;
@@ -80,6 +90,15 @@ export class Quality {
   /** Before drawing: change resolution here so the new size is drawn in the same frame. */
   begin(dt: number): void {
     if (!this.auto) return;
+    if (!PHONE) {
+      if (!this.half) this.refresh = Math.min(1 / 60, Math.max(1 / 144, this.refresh + (Math.min(dt, 0.02) - this.refresh) * 0.02));
+      this.pace.sharps = STEPS.indexOf(0.8) - this.top;
+      if (!this.pace.frame(dt, this.refresh, this.script, this.chip)) return;
+      const level = this.top + this.pace.count('sharp'), saving = this.saving;
+      if (level !== this.level) this.set(level);
+      if (saving !== this.sent) this.onSaving(this.sent = saving);
+      return;
+    }
     this.refresh = Math.min(1 / 60, Math.max(1 / 144, this.refresh + (Math.min(dt, 0.02) - this.refresh) * 0.02));
     this.mean += (Math.min(dt, 0.1) - this.mean) * 0.03;
     this.steady = Math.abs(dt - 1 / 30) < 0.003 ? this.steady + dt : 0;

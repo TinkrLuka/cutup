@@ -578,7 +578,10 @@ async function boot(): Promise<void> {
   quality.onRelief = (step) => { traffic.limit = Math.round(BUDGET.traffic * (step === 1 ? 0.65 : 0.45)); };
   const detail: Record<number, string> = {}, maker = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? ', WebGPU' : ', WebGL';
   let myTurn = true;
+  // a computer that is too slow or busy: first what nobody misses, fewer other cars only after that
+  quality.onSaving = (step) => { if (tokyo) tokyo.thrifty = step > 0; if (shower) shower.few = step > 1; traffic.limit = Math.round(BUDGET.traffic * [1, 1, 0.7, 0.45][step]); };
   const frame = (now: number): void => {
+    if (quality.skipTurn(now, last)) return;
     const began = performance.now();
     const raw = last ? (now - last) / 1000 : 1 / 60;
     last = now;
