@@ -259,9 +259,9 @@ export function coreLook(): THREE.MeshBasicNodeMaterial {
   return dark;
 }
 
-export interface Ride { ride: N; spot: N; tint: N; /** width of a car that is not scaled to 1 */ wide?: number; /** has a separate amber glass, so the red part stays red */ amber?: boolean }
-export const instancedRide = (n: number): Ride & { data: THREE.InstancedBufferAttribute[] } => { const data = [4, 4, 3].map((s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); return a; }); return { ride: instancedBufferAttribute(data[0]), spot: instancedBufferAttribute(data[1]), tint: instancedBufferAttribute(data[2]), data }; };
-export const singleRide = (): Ride & { values: [THREE.Vector4, THREE.Vector4, THREE.Vector3] } => { const v: [THREE.Vector4, THREE.Vector4, THREE.Vector3] = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector3(0.5, 0.5, 0.5)]; return { ride: uniform(v[0]), spot: uniform(v[1]), tint: uniform(v[2]), values: v }; };
+export interface Ride { ride: N; spot: N; /** paint, and how red it glows (angry drivers) */ tint: N; /** width of a car that is not scaled to 1 */ wide?: number; /** has a separate amber glass, so the red part stays red */ amber?: boolean }
+export const instancedRide = (n: number): Ride & { data: THREE.InstancedBufferAttribute[] } => { const data = [4, 4, 4].map((s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); return a; }); return { ride: instancedBufferAttribute(data[0]), spot: instancedBufferAttribute(data[1]), tint: instancedBufferAttribute(data[2]), data }; };
+export const singleRide = (): Ride & { values: [THREE.Vector4, THREE.Vector4, THREE.Vector4] } => { const v: [THREE.Vector4, THREE.Vector4, THREE.Vector4] = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(0.5, 0.5, 0.5, 0)]; return { ride: uniform(v[0]), spot: uniform(v[1]), tint: uniform(v[2]), values: v }; };
 
 export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = false, windows: 'whole' | 'cracked' | 'open' = 'whole'): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: both ? THREE.DoubleSide : THREE.FrontSide });
@@ -273,7 +273,7 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     // road film: grey-brown dust low down and on the tail
     const w: N = map4(grime.wear, at.xz.add(r.spot.xz).div(3)), dirt: N = smoothstep(0.75, 0.15, off.y).mul(0.5).add(0.1).mul(w.w.mul(0.7).add(0.4));
     if (windows === 'open') Discard(mask.g.greaterThan(0.5)); // the frame around it stays
-    let base: N = mix(pic, pic.mul(r.tint), mask.r);
+    let base: N = mix(pic, pic.mul(r.tint.xyz), mask.r);
     if (windows === 'cracked') {
       // long cracks that stay whole lines, finer ones only from close by: far away they would turn into white dots
       const p: N = attribute('position', 'vec3'), away: N = positionWorld.sub(cameraPosition).length(), big: N = mx_worley_noise_vec2(p.mul(4.5).add(mx_noise_float(p.mul(9)).mul(0.12))), small: N = mx_worley_noise_vec2(p.mul(17));
@@ -299,6 +299,7 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     const amber: N = lens.mul(sig.greaterThan(1.5).or(sig.mul(px).greaterThan(0.01)).select(1, 0)).toVar();
     shine.assign(mix(shine, vec3(1, 0.36, 0.02).mul(0.55), amber)); mask.mulAssign(vec3(1, 1, float(1).sub(amber)));
     base = mix(base, vec3(0.07, 0.062, 0.052), dirt.mul(float(1).sub(mask.g.mul(0.7))));
+    base = mix(base, vec3(0.5, 0.008, 0.006).mul(pic.g), r.tint.w.min(1).mul(mask.r).mul(0.9)); // an angry driver's paint goes deep red
     const gutter: N = smoothstep(0.02, 0.5, off.y).mul(0.75).add(0.25);
     const light: N = lampLight(at, nr).mul(0.9).add(carLight(at, nr).xyz.mul(0.8)).add(vec3(0.035, 0.03, 0.03).mul(nr.z.mul(0.5).add(0.6)));
     const f: N = float(1).sub(max(dot(n, eye.negate()), 0)).pow(5), gloss: N = max(mask.r, mask.g), ray: N = reflect(eye, n);
@@ -306,7 +307,8 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     // straight highlight of the nearest lamps, so far cars still catch the light
     const coat: N = f.mul(0.9).add(mix(float(0.045), float(0.07), mask.g)).mul(gloss).mul(gutter).mul(float(1).sub(dirt));
     const brake: N = r.ride.w, on: N = mix(float(1), brake.mul(5).add(0.75), mask.b);
-    const face: N = hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1))));
+    const face: N = hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1)))
+      .add(vec3(1, 0.018, 0.01).mul(r.tint.w).mul(mask.r).mul(pic.g.mul(0.16).add(float(1).sub(max(dot(n, eye.negate()), 0)).pow(3).mul(0.9)))));
     // the back of a torn or bent panel is bare dark metal, never the paint again
     return both ? mix(vec3(0.011, 0.0105, 0.01), face, float(frontFacing as N)) : face;
   })() as N;

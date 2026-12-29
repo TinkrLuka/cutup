@@ -253,6 +253,7 @@ async function boot(): Promise<void> {
       }
     }
     if (traffic.raged) hud.toast(traffic.s[traffic.raged - 1] < car.pose.s ? 'Angry driver behind you' : 'Angry driver ahead');
+    if (traffic.downed) hud.toast('Angry driver wrecked');
     for (let i = 0; i < traffic.honkCount; i++) {
       const h = traffic.honks[i];
       sound.play('horn', h.loud, h.side, h.tone, h.length);
