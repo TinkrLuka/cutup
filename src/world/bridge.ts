@@ -41,7 +41,7 @@ export function water(): THREE.MeshBasicNodeMaterial {
 
 /**
  * Everything on the bridge that is lit in colour. data: kind, strength, pipe radius, shift.
- * kind 0: steel in floodlight, red at the top down to violet at the water. 1: the same colours as lamps. 2: lamps whose colours run along the bridge. 3: steel in those colours. 4: a lamp whose colour is the shift. 5: dark steel catching that colour.
+ * kind 0: steel in floodlight, red at the top down to violet at the water. 1: the same colours as lamps. 2: lamps whose colours run along the bridge. 3: steel in those colours.
  */
 export function rainbow(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), k: N = attribute('data', 'vec4');
@@ -50,8 +50,8 @@ export function rainbow(): THREE.MeshBasicNodeMaterial {
   m.positionNode = positionLocal.add(normalLocal.mul(extra));
   const pale: N = mix(float(1), k.z.div(k.z.add(extra).max(0.001)), step(0.001, k.z)).toVarying();
   m.colorNode = Fn(() => {
-    const at: N = roadPlace().toVar(), n: N = roadNormal(), kind: N = k.x, byHeight: N = step(kind, 0.5).add(step(0.5, kind).mul(step(kind, 1.5))), steel: N = step(kind, 0.5).add(step(2.5, kind).mul(step(kind, 3.5))).add(step(4.5, kind));
-    const col: N = wheel(mix(mix(along(at.x), k.w, step(3.5, kind)), float(HIGH).sub(at.z).div(HIGH + 16).clamp(0, 1).mul(-0.8), byHeight));
+    const at: N = roadPlace().toVar(), n: N = roadNormal(), kind: N = k.x, byHeight: N = step(kind, 0.5).add(step(0.5, kind).mul(step(kind, 1.5))), steel: N = step(kind, 0.5).add(step(2.5, kind));
+    const col: N = wheel(mix(along(at.x).add(k.w), float(HIGH).sub(at.z).div(HIGH + 16).clamp(0, 1).mul(-0.8), byHeight));
     // plates with joints and streaks of rain; lamps at the deck, the beams and the foot shine upward, so each stretch fades toward its top
     const w: N = map4(grime.wear, vec2(at.x.add(at.y), at.z).div(5)), q: N = fract(at.z.div(3)), joint: N = smoothstep(0.012, 0.03, q).mul(smoothstep(1, 0.985, q)).mul(0.45).add(0.55);
     const rise: N = fract(at.z.add(34).div(17)), flood: N = exp(rise.mul(-1.5)).mul(0.85).add(0.3), facing: N = abs(n.x).mul(0.45).add(abs(n.y).mul(0.25)).add(n.z.negate().max(0).mul(0.5)).add(0.4);
@@ -96,7 +96,7 @@ export function bridge(route: Route, a: number, b: number, c: Shape, l: Shape, r
     const long = (last - first) / spans, u = (((s - first) / long) % 1) * 2 - 1;
     return 5 + (HIGH - 5) * u * u;
   };
-  const FLOOD = 0, EDGE = 1, RUN = 2, TINT = 3, LAMP = 4, STEEL = 5;
+  const FLOOD = 0, EDGE = 1, RUN = 2, TINT = 3;
   for (const k of [-1, 1]) {
     for (let s = a; s < b - 3.3; s += 3.4) {
       const e = s + 3.4, n = Math.round((s - a) / 3.4), mid = s + 1.7;
@@ -137,25 +137,4 @@ export function bridge(route: Route, a: number, b: number, c: Shape, l: Shape, r
   // glowing road and walls
   road.sweep(a, b, 3.4, (s) => { const e = route.edge(s) - 0.02; return [[-e, 0.006], [0, 0.006], [e, 0.006]]; }, [0]);
   for (const k of [-1, 1]) road.sweep(a, b, 3.4, (s) => { const e = route.edge(s), o: [number, number][] = [[k * (e - 0.012), 0.01], [k * e, 0.22], [k * (e + 0.07), 0.95]]; return k > 0 ? o : o.reverse(); }, [1]);
-  // a rainbow arch at each end of the bridge: a steel lattice frame on concrete feet, seven slim light tubes in clips on each face, their light on the plate behind
-  for (const s of [a + 34, b - 34]) {
-    const wide = w(s) + 0.75, tall = 11.6, N = 44, foot = 0.55;
-    const spot = (i: number, inside: number, o: number): [number, number, number] => { const p = (i / N) * Math.PI; return [s + o, -Math.cos(p) * (wide - inside), Math.sin(p) * (tall - inside) + foot]; };
-    for (let i = 0; i < N; i++) {
-      for (const o of [-0.42, 0.42]) for (const inside of [0, 1.24]) r.pipe(spot(i, inside, o), spot(i + 1, inside, o), 0.075, undefined, 8, [STEEL, 0.16, 0.075, inside ? -0.76 : 0]);
-      if (i % 2 === 0) for (const inside of [0, 1.24]) { r.pipe(spot(i, inside, -0.42), spot(i, inside, 0.42), 0.04, undefined, 6, [STEEL, 0.14, 0.04, inside ? -0.76 : 0]); r.pipe(spot(i, inside, -0.42), spot(i + 2, inside, 0.42), 0.028, undefined, 5, [STEEL, 0.14, 0.028, inside ? -0.76 : 0]); }
-      for (const face of [-1, 1]) {
-        if (i % 2 === 0) r.pipe(spot(i, 0, face * 0.42), spot(i, 1.24, face * 0.42), 0.035, undefined, 6, [STEEL, 0.16, 0.035, -0.35]);
-        for (let ring = 0; ring < 7; ring++) {
-          const inside = 0.17 + ring * 0.15, colour = -ring / 7.9, end = i + (i % 4 === 3 ? 0.93 : 1); // tubes come in lengths, with a dark cap between two
-          r.pipe(spot(i, inside, face * 0.5), spot(end, inside, face * 0.5), 0.026, undefined, 7, [LAMP, 1.9, 0.026, colour]);
-          r.pipe(spot(i, inside, face * 0.455), spot(i + 1, inside, face * 0.455), 0.05, undefined, 4, [STEEL, 0.42, 0.05, colour]);
-        }
-      }
-    }
-    for (const k of [-1, 1]) {
-      c.box(s, k * (wide - 0.62), -1.4, 1.7, 2.1, 1.4 + foot);
-      for (const o of [-0.42, 0.42]) for (const inside of [0, 1.24]) r.box(s + o, k * (wide - inside), foot, 0.34, 0.34, 0.05, [STEEL, 0.2, 0, 0]);
-    }
-  }
 }
