@@ -54,6 +54,7 @@ export class Sim {
     const w = car.wallDent;
     if (w.strength > 0) crash.dent(0, car.pose.x, car.pose.z, car.pose.yaw, w.x, 0.55, w.z, w.nx, w.nz, w.strength, 0.8, WALL_HIT, -car.vx, -car.vz);
     if (car.scrape > 0 && !crash.active[0]) this.alongWall();
+    traffic.damage = this.damage;
     traffic.step(road, car);
     if (car.wantsCrash) {
       car.wantsCrash = false;
@@ -102,7 +103,7 @@ export class Sim {
         this.shock = Math.max(this.shock, h.strength);
         if (h.z < -1) car.pull = Math.max(-1, Math.min(1, car.pull + h.dx * h.strength * K.bentWheel * this.damage));
         if (car.hurt >= 1) car.dead = true;
-      } else traffic.hurt[h.slot - 1] += add;
+      } else traffic.hurt[h.slot - 1] += add * (traffic.rage[h.slot - 1] > 0 && h.by <= 0 ? 1 + 0.6 * K.rageWeak : 1); // angry cars break sooner, by you and by walls
     }
   }
 }

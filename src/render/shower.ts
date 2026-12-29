@@ -42,7 +42,7 @@ export class Shower {
     this.weather.step(dt); wet.value = this.weather.wet; night.rain.value = this.weather.rain;
     const c = camera.position, lamp = this.endless?.on(at).part.plan.lamp;
     if (lamp) { // the lamps' own colour, a little toward white
-      this.rain.tone.value.setRGB(0.2 + lamp[0] * 0.22, 0.21 + lamp[1] * 0.22, 0.24 + lamp[2] * 0.22); this.splash.tone.value.copy(this.rain.tone.value); }
+      this.rain.tone.value.setRGB(0.2 + lamp[0] * 0.22, 0.21 + lamp[1] * 0.22, 0.24 + lamp[2] * 0.22); this.splash.tone.value.setRGB(0.1 + lamp[0] * 0.34, 0.1 + lamp[1] * 0.34, 0.12 + lamp[2] * 0.34); }
     this.rain.update(this.weather.rain * this.open(at - 6), c, ox, oz, dt);
     if (dt > 0) { if (!tumbling) this.mine(dt, car); this.others(dt, traffic, at); }
     this.splash.update(dt, c, ox, oz);
