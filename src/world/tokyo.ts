@@ -281,8 +281,8 @@ export class Tokyo {
     for (let far = 0; far < 3 && n < MAX_CARS; far++) for (let i = 0; i < traffic.live.length && n < MAX_CARS; i++) {
       const along = traffic.s[i] - view.s, beside = traffic.d[i] - view.d, ds = traffic.town[i] ? along * hx + beside * hy : along;
       if (!traffic.live[i] || (traffic.town[i] && Math.abs(beside * hx - along * hy) > 45) || ds < [-12, 45, -60][far] || ds >= [45, 130, -12][far]) continue;
-      cars[n].set(traffic.s[i], traffic.d[i], traffic.yaw[i], traffic.braking[i] ? 1 : 0.12);
-      sizes[n++].set(traffic.halfLen[i], traffic.halfWid[i], traffic.height[i], 0.85);
+      cars[n].set(traffic.s[i], traffic.d[i], traffic.yaw[i], traffic.streets.bay[i] >= 0 ? 0 : traffic.braking[i] ? 1 : 0.12);
+      sizes[n++].set(traffic.halfLen[i], traffic.halfWid[i], traffic.height[i], traffic.streets.bay[i] >= 0 ? 0 : 0.85);
     }
     night.count.value = n;
     if (land?.town) for (let i = 0; i < n; i++) { // the same cars in the metres of the other place
@@ -314,7 +314,7 @@ export class Tokyo {
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
     { const r = this.road, wild = (at: number): boolean => r instanceof Endless && (r.on(at).part.plan.mood === COUNTRYSIDE.mood || r.on(at).part.plan.look === 'pass'), want = r instanceof Endless && !here.town && (wild(this.along) || (wild(this.along + 220) && this.along > 0)) || (here.town && night.paving.value > 0 && night.paving.value < 3.5) ? 1 : 0; night.rural.value += (want - night.rural.value) * 0.03;
-      if (r instanceof Endless) { const p = r.on(this.along), hills = here.town ? 0 : Math.max(night.rural.value, 0), way = camera.getWorldDirection(this.near); this.horizon!.update(camera.position, hills, here.town ? 0 : p.part.plan.fuji ?? 0, Math.atan2(way.x, -way.z)); if (this.sky) this.sky.scale.y = Math.max(0.001, 1 - hills); } }
+      if (r instanceof Endless) { const p = r.on(this.along), hills = here.town ? 0 : Math.max(night.rural.value, 0), way = camera.getWorldDirection(this.near); this.horizon!.update(camera.position, hills, here.town ? 0 : p.part.plan.fuji ?? 0, Math.atan2(way.x, -way.z)); if (this.sky) this.sky.scale.y = here.town && (this.road as Country).town?.map.style === 'port' ? 0.42 : Math.max(0.001, 1 - hills); } }
     // small things on the pavements are only there while they are near
     this.unseen.length = 0; if (here.town) for (const q of this.townSlots) { const { stuff } = q.room, small = stuff === 'trifle', near = stuff === 'leaf'; if (!small && !near && stuff !== 'metal' && stuff !== 'farleaf') continue;
       const b = q.geo.boundingSphere!, far = this.near.copy(b.center).applyMatrix4(q.root.matrix).distanceTo(camera.position) - b.radius; for (const m of q.meshes) { if (small) m.visible = far < 130; else if (stuff !== 'metal') m.visible = near === far < 60; if (m.visible && stuff !== 'farleaf' && !near && (small || far > 45)) this.unseen.push(m); } }

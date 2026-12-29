@@ -6,6 +6,7 @@ import { FRONTS } from './fronts.ts';
 import { greatHall, pagoda, shopLanterns, skyTower, thunderGate, treasureGate } from './temple.ts';
 import { arcades, bronzeGate, mountFuji } from './fujiTown.ts';
 import { noticeBoard, waterWheel } from './oldStreet.ts';
+import { bays, depot, glassTower, mast, restHouse, stilts } from './daikoku.ts';
 import { clockTower, crab, glassBridge, mintGate, redGate } from './landmarks.ts';
 import { shopThings } from './pavement.ts';
 import { ADS, BOARDS, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPRIGHT, VENDING, type Cell } from './shibuyaSheet.ts';
@@ -91,6 +92,8 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   /** the grounds of a temple and the street of stalls before it: stone slabs from wall to wall, no kerbs, no lines, no poles */
   const holy = (x: number, y: number): boolean => precinct.some((m) => Math.hypot(x - m[1], y - m[2]) < GROUNDS[m[0]]) || stalls.some((s) => s.p.some((b, i) => { if (!i) return false; const a = s.p[i - 1], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) < 6; }));
   const precinct = (map.marks ?? []).filter((m) => GROUNDS[m[0]]), stalls = precinct.length ? map.streets.filter((s) => s.n === 'Nakamise Street' && s.p.every((q) => q[1] > -206 || q === s.p[0])) : [];
+  /** on the open ground of a car park nobody paints lanes */
+  const parking = (x: number, y: number): boolean => (map.lots ?? []).some((p) => inside(p, x, y));
   // which streets are narrow lanes, two metres to a square: there is no kerb, and the paving is another
   const NW = Math.ceil(field.nx / 2), NH = Math.ceil(field.ny / 2), lanes = new Uint8Array(NW * NH), stamp = (s: AreaMap['streets'][number], more: number, v: number): void => { for (let i = 1; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), r = s.w + more; for (let t = 0; t <= l; t += 2) { const x = a[0] + (b[0] - a[0]) * t / (l || 1), y = a[1] + (b[1] - a[1]) * t / (l || 1), u = (x - field.x0) / 2, w = (y - field.y0) / 2; for (let j = Math.max(0, Math.floor(w - r / 2)); j <= Math.min(NH - 1, w + r / 2); j++) for (let k = Math.max(0, Math.floor(u - r / 2)); k <= Math.min(NW - 1, u + r / 2); k++) if ((k - u) ** 2 + (j - w) ** 2 < r * r / 4) lanes[j * NW + k] = v; } } };
   /** in a post town only the street between the old houses has its stones; the others are plain roads through the woods */
@@ -189,13 +192,13 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   }
   // edge line, half a metre from the kerb
   const seen: number[][] = []; contour(field, 0.5, (a, b, c, d) => { seen.push([a, b, c, d]); });
-  { const f2: Field = { ...field, v: field.v.map((v) => v - 0.5) }; for (const loop of rimOf(f2, 0.03)) for (let i = 1; i < loop.length; i++) { const p = loop[i - 1], q = loop[i], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2; if (!gone(x, y, 0) && !crossing(x, y, -1) && !(quiet && lane(x, y)) && !(precinct.length && holy(x, y))) paint.strip(p, q, 0.13, 0.008, [PAINT]); } }
+  { const f2: Field = { ...field, v: field.v.map((v) => v - 0.5) }; for (const loop of rimOf(f2, 0.03)) for (let i = 1; i < loop.length; i++) { const p = loop[i - 1], q = loop[i], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2; if (!gone(x, y, 0) && !crossing(x, y, -1) && !(quiet && lane(x, y)) && !(precinct.length && holy(x, y)) && !parking(x, y)) paint.strip(p, q, 0.13, 0.008, [PAINT]); } }
   void seen;
 
   // ---- paint: lane lines, stop lines, crossings, arrows
   const along = (l: Lane, off: number, from: number, to: number, dash: number, gap: number, w: number, kind: number): void => {
     const p = { x: 0, y: 0, psi: 0 }; for (let s = from; s < to; s += dash + gap) { const e = Math.min(to, s + dash); let last: Spot | null = null; for (let u = s; ; u = Math.min(e, u + 2.5)) { const m = Math.min(4, u, l.long - u), q: Spot = [0, 0]; for (const k of [-1, -0.5, 0, 0.5, 1]) { onLane(l, u + k * m, p); q[0] += (p.x + Math.cos(p.psi) * off) / 5; q[1] += (p.y - Math.sin(p.psi) * off) / 5; } // drawn as a soft bend, not from corner to corner
-      if (last && !(precinct.length && holy(q[0], q[1])) && !crossing(q[0], q[1], 0.9) && !(map.scramble && Math.hypot(q[0] - map.scramble[0], q[1] - map.scramble[1]) < map.scramble[2])) paint.strip(last, q, w, 0.008, [kind]); last = q; if (u >= e) break; } }
+      if (last && !parking(q[0], q[1]) && !(precinct.length && holy(q[0], q[1])) && !crossing(q[0], q[1], 0.9) && !(map.scramble && Math.hypot(q[0] - map.scramble[0], q[1] - map.scramble[1]) < map.scramble[2])) paint.strip(last, q, w, 0.008, [kind]); last = q; if (u >= e) break; } }
   };
   net.lanes.forEach((l, i) => {
     if (l.turn || l.long < 5) return; if (quiet) { const p = onLane(l, l.long / 2, { x: 0, y: 0, psi: 0 }); if (lane(p.x, p.y)) return; } const wide = l.right >= 0 ? gapTo(l, net.lanes[l.right]) : l.left >= 0 ? gapTo(net.lanes[l.left], l) : 3.2, s = l.leaves >= 0 || l.enters >= 0;
@@ -211,7 +214,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const stones = style === 'wood' || style === 'post' && quiet;
   net.lanes.forEach((l, i) => {
     if (l.turn || l.long < 16) return; let q = i * 0.7548; const luck = (): number => { q = (Math.sin(q * 91.7 + 3.1) * 4751.3) % 1; if (q < 0) q += 1; return q; }, p = { x: 0, y: 0, psi: 0 };
-    const spot = (s: number, off: number): Spot => { onLane(l, s, p); return [p.x + Math.cos(p.psi) * off, p.y - Math.sin(p.psi) * off]; }, free = (s: number, off: number, r: number): boolean => { const [x, y] = spot(s, off); return !gone(x, y, 0) && !crossing(x, y, r) && f(x, y) > r + 0.25 && !(precinct.length && holy(x, y)) && !(stones && lane(x, y)); };
+    const spot = (s: number, off: number): Spot => { onLane(l, s, p); return [p.x + Math.cos(p.psi) * off, p.y - Math.sin(p.psi) * off]; }, free = (s: number, off: number, r: number): boolean => { const [x, y] = spot(s, off); return !gone(x, y, 0) && !crossing(x, y, r) && f(x, y) > r + 0.25 && !(precinct.length && holy(x, y)) && !(stones && lane(x, y)) && !parking(x, y); };
     const lay = (s: number, off: number, wide: number, long: number, uv: [number, number, number, number], data: number[]): void => { onLane(l, s, p); const c = Math.cos(p.psi), n = Math.sin(p.psi), at = (u: number, v: number): V => [p.x + c * (off + u) + n * v, p.y - n * (off + u) + c * v, 0.0075]; paint.at(p.x, p.y).quad(at(-wide / 2, -long / 2), at(wide / 2, -long / 2), at(wide / 2, long / 2), at(-wide / 2, long / 2), [0, 0, 1], uv, data); };
     const node = net.lanes.filter((m) => !m.turn && m.node === l.node && m !== l), major = node.some((m) => m.big), end = onLane(l, l.long - 1, { x: 0, y: 0, psi: 0 }), halt = l.light < 0 && l.leaves < 0 && !l.big && l.next.length > 1 && (major || Math.abs(Math.cos(end.psi)) < 0.7) && l.long > 22;
     let last = l.long - (l.light >= 0 ? 22 : 4);
@@ -262,6 +265,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     if (m[0] === 'redgate') redGate(homes, name, PLACES[0], m[1], m[2], a, m[4]); if (m[0] === 'mintgate') mintGate(homes, name, PLACES[1], m[1], m[2], a, m[4]); if (m[0] === 'clock') clockTower(homes, m[1], m[2], a, m[4]);
     const script = { lanterns: LANTERNS, plaque: PLAQUE, upright: UPRIGHT }; if (m[0] === 'thunder') thunderGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'treasure') treasureGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'hall') greatHall(homes, sign, script, m[1], m[2], a); if (m[0] === 'fuji') mountFuji(homes, m[1], m[2], m[4]); if (m[0] === 'torii') bronzeGate(homes, (p, n, w, z, c, o, bright) => board(sign, p, n, w, z, w / c.wide, c, o, bright), m[1], m[2], a, m[5], m[4]); if (m[0] === 'skytower') skyTower(homes, m[1], m[2], a, m[4]); if (m[0] === 'pagoda') pagoda(homes, m[1], m[2], a);
     if (m[0] === 'crab') crab(homes, name, PLACES[3], m[1], m[2], a); if (m[0] === 'bridge') glassBridge(homes, floor, name, PLACES[2], m[1], m[2], a, m[4], m[5]); }
+  if (map.ramps) stilts(homes, trifle, map.ramps, f);
+  if (map.bays) { bays(homes, paint, concrete, map.bays, PAINT); (map.islands ?? []).forEach((p) => { const x = p.reduce((s, q) => s + q[0] / p.length, 0), y = p.reduce((s, q) => s + q[1] / p.length, 0), wide = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]); if (wide > 3) return; mast(homes, lamps, x, y, Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) * -1); }); }
+  for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'glasstower') glassTower(homes, m[1], m[2], a, m[4]);
+    if (m[0] === 'rest') restHouse(homes, { shop, wall: (p, q, y0, y1, look) => { const [up, over, mw, mh] = FRONTS[look], l = Math.hypot(q[0] - p[0], q[1] - p[1]); front1.at(p[0], p[1]).quad([p[0], p[1], y0], [q[0], q[1], y0], [q[0], q[1], y1], [p[0], p[1], y1], [(q[1] - p[1]) / l, -(q[0] - p[0]) / l, 0], [0, 0, Math.max(1, Math.round(l / (mw / over))), Math.max(1, Math.round((y1 - y0) / (mh / up)))], [0.37, look, over, up]); }, board: (p, n, w, y0, h, c, o, bright) => board(sign, p, n, w, y0, h, c, o, bright), name: (room) => (SHOPS.find((s) => s.room === room) ?? SHOPS[0]).name, plate: PLACES[5], machines: VENDING }, m[1], m[2], a, m[5], m[4]); }
   if (map.marks?.some((m) => m[0] === 'thunder')) shopLanterns(homes, map.streets, (x, y) => !!houseAt(x, y, map.houses[0]));
   /** the street of shops below the mountain */
   const main = retro ? map.streets.filter((s) => s.n?.includes('139') && s.w < 5) : []; if (retro) arcades(homes, main, (x, y) => f(x, y) < -0.9 && !gone(x, y, -6) && !houseAt(x, y, map.houses[0]));
@@ -273,6 +280,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     // real walls stand behind the kerb. Where the street was made a little wider, the house steps back
     if (deep(p) > -1.3) { if (h.over || f(mx, my) > 1) { if (!h.over && h.h < 13) continue; base = Math.max(base, 6.4); } /* a small house in the middle of the road is a slip of the map */ else { p = p.map((q): Spot => { let [x, y] = q; for (let k = 0; k < 24 && f(x, y) > -1.4; k++) { const gx = f(x + 1, y) - f(x - 1, y), gy = f(x, y + 1) - f(x, y - 1), l = Math.hypot(gx, gy); if (l < 0.05) break; x -= gx / l * 0.35; y -= gy / l * 0.35; } return [x, y]; }); if (deep(p) > 0.4) continue; } }
     if (h.h - base < 2.6) { if (base > 6) base = h.h - 2.6; else continue; }
+    if (style === 'port' && !base) { depot(homes, shop, p, Math.max(8, Math.min(15, h.h)), (no * 0.6180339) % 1, f); walls.flat(p, Math.max(8, Math.min(15, h.h)), [0.3, 9, 3, 1], [0.3, 0.31, 0.32]); continue; }
     const seed = (no * 0.6180339) % 1, stone1 = !!clock && inside(h.p, clock[1], clock[2]);
     if (map.marks?.some((m) => Math.hypot(mx - m[1], my - m[2]) < (m[0] === 'castle' ? 150 : m[5] * 0.6))) continue;
     const shops = retro && main.some((s) => s.p.some((b, i) => { if (!i) return false; const a = s.p[i - 1], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((mx - a[0]) * dx + (my - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(mx - a[0] - dx * t, my - a[1] - dy * t) < 19; }));
@@ -391,7 +399,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   for (const l of lamps) sources.push(l);
   const W = Math.ceil(field.nx / 2), H = Math.ceil(field.ny / 2), sum = new Float32Array(W * H * 3);
   for (const s of sources) { const r = s.h > 5 ? 34 : 20, u = (s.x - field.x0) / 2, v = (s.y - field.y0) / 2; for (let j = Math.max(0, Math.floor(v - r / 2)); j <= Math.min(H - 1, v + r / 2); j++) for (let i = Math.max(0, Math.floor(u - r / 2)); i <= Math.min(W - 1, u + r / 2); i++) { const dx = (i - u) * 2, dy = (j - v) * 2, q = dx * dx + dy * dy, e = s.power * 52 * s.h / Math.pow(q + s.h * s.h, 1.5) * s.h ** 0.35 * Math.max(0, 1 - q / (r * r)); const k = (j * W + i) * 3; sum[k] += e * s.c[0]; sum[k + 1] += e * s.c[1]; sum[k + 2] += e * s.c[2]; } }
-  const light = new Uint16Array(W * H * 4); for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) light[i * 4 + c] = halfOf(sum[i * 3 + c] + (quiet ? [0.05, 0.05, 0.058][c] : 0)); // gardens far from every lamp are dark, not black
+  const light = new Uint16Array(W * H * 4); for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) light[i * 4 + c] = halfOf(sum[i * 3 + c] + (quiet ? [0.05, 0.05, 0.058][c] : style === 'port' ? [0.075, 0.072, 0.066][c] : 0)); // gardens far from every lamp are dark, not black
     light[i * 4 + 3] = lanes[i] === 128 ? 14336 : lanes[i] === 1 ? 48128 : lanes[i] ? 15360 : 0; }
   // woods: cedars around the mountain towns, broad trees in the parks of the cities. A calm wave decides where they stand close
   const wave = (x: number, y: number): number => Math.sin(x * 0.021 + 1.3) * Math.cos(y * 0.017 - 0.4) + 0.5 * Math.sin(x * 0.053 + y * 0.041), roomFor = (x: number, y: number, r: number): boolean => !gone(x, y, -10) && ![[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => houseAt(x + a, y + b, map.houses[0])) && (!open || wet(x, y) > r);
