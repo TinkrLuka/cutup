@@ -7,8 +7,9 @@ import { Rng } from '../src/sim/rng.ts';
 
 const note = (t: { diagnostic(m: string): void }, m: string): void => t.diagnostic(m);
 const bounds = {
-  grip: { t60: [2.8, 3.8], top: [185, 215], b60: 36, lateral: 1.15 },
-  drift: { t60: [3.6, 5], top: [165, 195], b60: 40, lateral: 1.0 },
+  // the real car: 5.0 to 5.5 s, 155 to 157 mph
+  grip: { t60: [5, 5.7], top: [152, 160], b60: 42, lateral: 1.15 },
+  drift: { t60: [5, 6], top: [152, 160], b60: 44, lateral: 1.0 },
 } as const;
 
 for (const id of presets) {
@@ -260,4 +261,27 @@ test('physics cost', (t) => {
   note(t, `${(per * 1000).toFixed(1)} microseconds per 120 Hz step`);
   assert.ok(per < 0.5);
   assert.ok(laneCentre(2) === 0);
+});
+
+test('RX-7 numbers: five gears, 8,000 rpm, rear drive, turbos hand over near 4,500 rpm', (t) => {
+  for (const id of presets) {
+    const car = setup(id, 20), input = { ...idle(), throttle: 1 }, road = new Road(1, true);
+    const ratios = car.spec.gears.map((g) => g / 4.1);
+    [3.483, 2.015, 1.391, 1, 0.719].forEach((g, i) => assert.ok(Math.abs(ratios[i] - g) < 0.005));
+    assert.ok(car.spec.gears.length === 5 && car.spec.redline === 8000 && car.spec.frontDrive === 0);
+    let before = 0, dip = 1, after = 0;
+    run(car, road, 40, input, () => {});
+    const shifts = car.upshifts;
+    // the whole pressure curve shows in a long pull in one gear on three-quarter gas
+    const slow = setup(id, 62), steady = { ...idle(), throttle: 0.8, analog: true };
+    slow.gear = 4; slow.rpm = 3500;
+    run(slow, new Road(1, true), 25, steady, () => {
+      const car = slow; if (car.gear !== 4 || car.shifting > 0) return;
+      if (car.rpm > 3300 && car.rpm < 4100) before = Math.max(before, car.boost);
+      if (car.rpm > 4300 && car.rpm < 4900) dip = Math.min(dip, car.boost);
+      if (car.rpm > 6000) after = Math.max(after, car.boost);
+    });
+    note(t, `${id}: ${shifts} upshifts, pressure ${before.toFixed(2)}, at the handover ${dip.toFixed(2)}, after it ${after.toFixed(2)}`);
+    assert.ok(shifts === 4 && dip < before - 0.03 && after > dip + 0.03);
+  }
 });

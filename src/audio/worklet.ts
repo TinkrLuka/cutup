@@ -1,4 +1,5 @@
 import { PARAMS, Synth, type SoundEvent } from './dsp.ts';
+import type { Voice } from './engine.ts';
 
 declare const sampleRate: number;
 declare class AudioWorkletProcessor { readonly port: MessagePort }
@@ -12,7 +13,7 @@ class CarSound extends AudioWorkletProcessor {
   private values = new Float32Array(PARAMS.length);
   constructor() {
     super();
-    this.port.onmessage = (e: MessageEvent<SoundEvent>) => this.synth.event(e.data);
+    this.port.onmessage = (e: MessageEvent<SoundEvent | { voice: Voice }>) => { if ('voice' in e.data) this.synth.voice = e.data.voice; else this.synth.event(e.data); };
   }
   process(_in: Float32Array[][], out: Float32Array[][], params: Record<string, Float32Array>): boolean {
     for (let i = 0; i < PARAMS.length; i++) this.values[i] = params[PARAMS[i]][0];

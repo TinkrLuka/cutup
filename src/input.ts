@@ -1,11 +1,11 @@
 import type { Controls } from './sim/car.ts';
 import type { Touch } from './touch.ts';
 
-const WATCHED = ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'];
+const WATCHED = ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'ShiftLeft', 'ShiftRight'];
 
 /** Keyboard and gamepad. Read once per frame, right before physics runs. */
 export class Input {
-  readonly controls: Controls = { steer: 0, throttle: 0, brake: 0, handbrake: 0, analog: false };
+  readonly controls: Controls = { steer: 0, throttle: 0, brake: 0, handbrake: 0, drift: 0, analog: false };
   /** one-shot actions such as camera or reset */
   onAction: (code: string) => void = () => {};
   /** first key press or click: the browser allows sound from here on */
@@ -70,6 +70,7 @@ export class Input {
     c.throttle = this.key('KeyW', 'ArrowUp');
     c.brake = this.key('KeyS', 'ArrowDown');
     c.handbrake = this.key('Space', 'Space');
+    c.drift = this.key('ShiftLeft', 'ShiftRight');
     c.analog = false;
     this.touch?.read(c);
     if (this.pads > 0) this.readPad(c);
