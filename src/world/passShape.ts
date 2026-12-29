@@ -286,6 +286,15 @@ function broadleaf(): Raw {
   }
   return h.done('', 0);
 }
+/** A garden bush: only twigs, no trunk. A metre in radius. */
+function shrub(): Raw {
+  const h = new Heap(), R = new Rng(31);
+  for (let q = 0; q < 46; q++) {
+    const a = R.range(0, 6.28), u = R.range(-0.25, 1), f = Math.sqrt(1 - Math.min(1, u * u)), r = R.range(0.45, 0.92), p: V = [f * Math.cos(a) * r, 0.42 + u * r * 0.95, f * Math.sin(a) * r], n = unit([p[0], p[1] - 0.1, p[2]]), w = unit([R.range(-1, 1) + n[0], R.range(-0.5, 0.9), R.range(-1, 1) + n[2]]), size = R.range(0.26, 0.4), e = unit(over(w, [R.range(-1, 1), 1, R.range(-1, 1)]), size), g = unit(over(w, e), size), pic = Math.floor(R.range(0, 4)), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [pic & 1 ? -x : x, pic & 2 ? -y : y, 0], 1, Math.min(1, Math.hypot(p[0], p[1] - 0.2, p[2]) / 0.95));
+    h.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1));
+  }
+  return h.done('', 0);
+}
 
 /** the shapes that stand there many times */
-export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => cedar(9, 11), grove: () => cedar(5, 7), bush, blossom: cherry, leaf: broadleaf };
+export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => cedar(9, 11), grove: () => cedar(5, 7), bush, blossom: cherry, leaf: broadleaf, shrub };

@@ -92,7 +92,7 @@ export function oldHouse(g: Ground, p: Spot[], high: number, seed: number, style
   const rise = Math.min(3.4, b.w / 2 * (style === 'post' ? 0.34 : 0.46)), tin = !wood && pick < 0.22 || style === 'post' && pick < 0.3, layer = pick > 0.85 ? 11 : pick < 0.1 ? 13 : [12, 8, 10, 9, 12, 8, 10][Math.floor(pick * 71) % 7];
   p.forEach((q, i) => {
     const r = p[(i + 1) % p.length], l = Math.hypot(r[0] - q[0], r[1] - q[1]); if (l < 0.2) return; const n: Spot = [(r[1] - q[1]) / l, -(r[0] - q[0]) / l], street = near((q[0] + r[0]) / 2 + n[0] * 1.5, (q[1] + r[1]) / 2 + n[1] * 1.5);
-    const kind = wood && street && l > 2.2 ? MACHIYA : BOARDS; if (!wood) { const face = !!front && front.a === q; houseWall(g.front1, q, r, n, 0, eaves, seed, layer, i, face && l > 2.6); if (face && l > 4.4) porch(g, q, r, n, l, eaves, seed, layer, near); return; } home.at(q[0], q[1]).quad([q[0], q[1], 0], [r[0], r[1], 0], [r[0], r[1], eaves], [q[0], q[1], eaves], [n[0], n[1], 0], [0, 0, l, eaves], [kind, seed, l, eaves]);
+    const kind = wood && street && l > 2.2 ? MACHIYA : style === 'post' && pick > 0.45 ? PLASTER : BOARDS; if (!wood) { const face = !!front && front.a === q; houseWall(g.front1, q, r, n, 0, eaves, seed, layer, i, face && l > 2.6); if (face && l > 4.4) porch(g, q, r, n, l, eaves, seed, layer, near); return; } home.at(q[0], q[1]).quad([q[0], q[1], 0], [r[0], r[1], 0], [r[0], r[1], eaves], [q[0], q[1], eaves], [n[0], n[1], 0], [0, 0, l, eaves], [kind, seed, l, eaves]);
     if (wood && street && l > 2.2) {
       if (eaves > 4.4) canopy(home, q, r, n, 3.05, 0.95, seed, tin ? TIN : KAWARA);
       g.sources.push({ x: (q[0] + r[0]) / 2 + n[0] * 1.7, y: (q[1] + r[1]) / 2 + n[1] * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) });
