@@ -431,9 +431,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
 
   // ---- light on the ground
   for (const l of lamps) sources.push(l);
+  if (map.scramble) for (const [x, y] of [[0, 0], [15, 0], [-15, 0], [0, 15], [0, -15]]) sources.push({ x: map.scramble[0] + x, y: map.scramble[1] + y, h: 15, c: [0.93, 0.95, 1], power: 0.62 }); // the screens around light up the whole crossing
   const W = Math.ceil(field.nx / 2), H = Math.ceil(field.ny / 2), sum = new Float32Array(W * H * 3);
   for (const s of sources) { const r = s.h > 5 ? 34 : 20, u = (s.x - field.x0) / 2, v = (s.y - field.y0) / 2; for (let j = Math.max(0, Math.floor(v - r / 2)); j <= Math.min(H - 1, v + r / 2); j++) for (let i = Math.max(0, Math.floor(u - r / 2)); i <= Math.min(W - 1, u + r / 2); i++) { const dx = (i - u) * 2, dy = (j - v) * 2, q = dx * dx + dy * dy, e = s.power * 52 * s.h / Math.pow(q + s.h * s.h, 1.5) * s.h ** 0.35 * Math.max(0, 1 - q / (r * r)); const k = (j * W + i) * 3; sum[k] += e * s.c[0]; sum[k + 1] += e * s.c[1]; sum[k + 2] += e * s.c[2]; } }
-  const light = new Uint16Array(W * H * 4); for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) light[i * 4 + c] = halfOf(sum[i * 3 + c] + (quiet ? [0.05, 0.05, 0.058][c] : style === 'port' ? [0.075, 0.072, 0.066][c] : 0)); // gardens far from every lamp are dark, not black
+  const light = new Uint16Array(W * H * 4); for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) light[i * 4 + c] = halfOf(sum[i * 3 + c] + (quiet ? [0.05, 0.05, 0.058][c] : style === 'port' ? [0.075, 0.072, 0.066][c] : style === 'neon' || style === 'canal' ? [0.075, 0.072, 0.078][c] : [0.04, 0.039, 0.042][c])); // gardens far from every lamp are dark, not black
     light[i * 4 + 3] = lanes[i] === 128 ? 14336 : lanes[i] === 1 ? 48128 : lanes[i] ? 15360 : 0; }
   // woods: cedars around the mountain towns, broad trees in the parks of the cities. A calm wave decides where they stand close
   const wave = (x: number, y: number): number => Math.sin(x * 0.021 + 1.3) * Math.cos(y * 0.017 - 0.4) + 0.5 * Math.sin(x * 0.053 + y * 0.041), roomFor = (x: number, y: number, r: number): boolean => !gone(x, y, -10) && ![[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => houseAt(x + a, y + b, map.houses[0])) && (!open || wet(x, y) > r);
