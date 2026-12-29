@@ -1,6 +1,7 @@
 import { BEND } from './damage/damage.ts';
 import { GROUPS, K } from './sim/knobs.ts';
-import { CAMERA_SLIDERS, DEFAULT_CAMERA, DEFAULT_TUNE, SPECS, TUNE_SLIDERS, type CameraTune, type CarSpec, type PresetId, type Tune } from './sim/params.ts';
+import { CAMERA_SLIDERS, DEFAULT_CAMERA, SPECS, TUNE_SLIDERS, type CameraTune, type CarSpec, type PresetId, type Tune } from './sim/params.ts';
+import { STOCK } from './garage/stock.ts';
 import { STYLES, type Style } from './sim/traffic.ts';
 
 /** One slider. `car` sliders exist once per car, the rest are shared. */
@@ -48,7 +49,7 @@ export function allSliders(tunes: Record<PresetId, Tune>, camera: CameraTune, sh
   plain('density', 'Main', 'Traffic density', 0.05, 1, share, 'density', 0.9);
   plain('damage', 'Main', 'Crash damage', 0, 3, share, 'damage', 1);
   plain('forgive', 'Main', 'Forgiving crashes', 0, 1, share, 'forgive', 1);
-  for (const d of TUNE_SLIDERS) list.push({ id: `tune.${d.key}`, group: d.group, label: d.label, min: d.min, max: d.max, car: true, get: (p) => tunes[p][d.key], set: (p, v) => { tunes[p][d.key] = v; }, start: (p) => DEFAULT_TUNE[p][d.key] });
+  for (const d of TUNE_SLIDERS) list.push({ id: `tune.${d.key}`, group: d.group, label: d.label, min: d.min, max: d.max, car: true, get: (p) => tunes[p][d.key], set: (p, v) => { tunes[p][d.key] = v; }, start: (p) => STOCK[p][d.key] });
   for (const [group, key, label, min, max] of SPEC) {
     const was = both((p) => SPECS[p][key]);
     list.push({ id: `car.${key}`, group, label, min, max, car: true, get: (p) => SPECS[p][key], set: (p, v) => { SPECS[p][key] = v; }, start: (p) => was[p] });

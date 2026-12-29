@@ -1,12 +1,19 @@
-import { DEFAULT_CAMERA, DEFAULT_TUNE, type CameraTune, type PresetId, type Tune } from './sim/params.ts';
+import { DEFAULT_CAMERA, type CameraTune, type PresetId, type Tune } from './sim/params.ts';
+import { STOCK } from './garage/stock.ts';
 import { allSliders, type Slider } from './tuning.ts';
 
-const KEY = 'cutup.settings.v2';
-const OLD = 'cutup.settings.v1';
+/** what a player can change while playing: how busy the road is, the camera, the volume */
+const KEY = 'cutup.player.v1';
+/** every slider, only read and written with ?tune in the address */
+const DEV = 'cutup.tune.v1';
+/** sliders from before the garage. They changed the car itself, so they are kept here but not used. */
+const OLD = ['cutup.settings.v2', 'cutup.settings.v1'];
+export const BACKUP = 'cutup.settings.backup';
 const CARS: PresetId[] = ['grip', 'drift'];
+const players = (id: string): boolean => id === 'density' || id.startsWith('camera.');
 
 export class Settings {
-  readonly tunes: Record<PresetId, Tune> = { grip: { ...DEFAULT_TUNE.grip }, drift: { ...DEFAULT_TUNE.drift } };
+  readonly tunes: Record<PresetId, Tune> = { grip: { ...STOCK.grip }, drift: { ...STOCK.drift } };
   readonly camera: CameraTune = { ...DEFAULT_CAMERA };
   density = 0.9;
   /** how easily cars break, 0 = never for good */
@@ -14,13 +21,37 @@ export class Settings {
   /** 0 = raw crash physics, 1 = you can hit cars and usually keep going */
   forgive = 1;
   readonly sliders: Slider[] = allSliders(this.tunes, this.camera, this);
+  readonly dev: boolean;
 
-  constructor() {
+  constructor(dev = false) {
+    this.dev = dev;
     try {
-      const saved = localStorage.getItem(KEY);
-      if (saved) this.load(JSON.parse(saved));
-      else this.loadOld(JSON.parse(localStorage.getItem(OLD) ?? 'null'));
-    } catch { /* unreadable settings: keep the defaults */ }
+      this.retire();
+      this.load(this.only(JSON.parse(localStorage.getItem(KEY) ?? '{}')));
+      if (dev) this.load(JSON.parse(localStorage.getItem(DEV) ?? '{}'));
+    } catch { /* unreadable settings or no storage: keep the defaults */ }
+  }
+
+  private only(from: Record<string, unknown>): Record<string, unknown> { return Object.fromEntries(Object.entries(from).filter(([id]) => players(id))); }
+
+  /** Once: put the old slider changes away, take over only the road and camera choices. */
+  private retire(): void {
+    const old = OLD.map((k) => localStorage.getItem(k));
+    if (old.every((x) => x === null)) return;
+    const kept = JSON.stringify(Object.fromEntries(OLD.map((k, i) => [k, old[i]])));
+    if (localStorage.getItem(BACKUP) === null) localStorage.setItem(BACKUP, kept);
+    if (old[0] && localStorage.getItem(KEY) === null) { try { localStorage.setItem(KEY, JSON.stringify(this.only(JSON.parse(old[0])))); } catch { /* unreadable, but still in the backup */ } }
+    for (const k of OLD) localStorage.removeItem(k);
+  }
+
+  /** ?tune only: the sliders from before the garage, on top of what is set now. */
+  loadBackup(): boolean {
+    try {
+      const old = JSON.parse(localStorage.getItem(BACKUP) ?? 'null')?.[OLD[0]];
+      if (!old) return false;
+      this.load(JSON.parse(old)); this.save();
+      return true;
+    } catch { return false; }
   }
 
   /** Only sliders that were moved are stored, by name. */
@@ -42,18 +73,9 @@ export class Settings {
     }
   }
 
-  /** Settings saved before every number had a slider. */
-  private loadOld(old: Record<string, unknown> | null): void {
-    if (!old) return;
-    const flat: Record<string, unknown> = { density: old.density, damage: old.damage, forgive: old.forgive };
-    for (const p of CARS) for (const [k, v] of Object.entries((old[p] ?? {}) as object)) flat[`${p}/tune.${k}`] = v;
-    for (const [k, v] of Object.entries((old.camera ?? {}) as object)) flat[`camera.${k}`] = v;
-    if (old.version !== 2) { delete flat['camera.distance']; delete flat['camera.height']; delete flat.density; }
-    this.load(flat);
-  }
-
   save(): void {
-    try { localStorage.setItem(KEY, JSON.stringify(this.changes())); } catch { /* private window */ }
+    const all = this.changes();
+    try { localStorage.setItem(KEY, JSON.stringify(this.only(all))); if (this.dev) localStorage.setItem(DEV, JSON.stringify(all)); } catch { /* private window */ }
   }
 
   text(): string { return JSON.stringify(this.changes(), null, 2); }

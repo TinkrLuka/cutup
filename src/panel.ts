@@ -5,7 +5,7 @@ import type { Slider } from './tuning.ts';
 interface Row { s: Slider; el: HTMLElement; input: HTMLInputElement; out: HTMLButtonElement; words: string }
 interface Section { el: HTMLDetailsElement; rows: Row[]; count: HTMLElement; open: boolean }
 
-/** Every number in the game as a slider, in sections that open on click, with search. */
+/** For testing only, with ?tune in the address. Every number in the game as a slider, in sections that open on click, with search. */
 export class Panel {
   private root = document.getElementById('panel') as HTMLDivElement;
   private title = document.createElement('h2');
@@ -44,6 +44,8 @@ export class Panel {
       setTimeout(() => { copy.textContent = 'Copy changes'; }, 1400);
     });
     buttons.append(this.button('Reset this car', () => this.reset(this.preset)), this.button('Reset all', () => this.reset('all')), copy);
+    const old = this.button('Load old sliders', () => { old.textContent = this.settings.loadBackup() ? 'Loaded' : 'None saved'; this.refresh(); this.filter(); this.changed(); });
+    buttons.append(old);
     head.append(this.title, this.search, moved, buttons);
     this.none.textContent = 'No slider matches.';
     this.none.hidden = true;

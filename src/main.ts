@@ -5,6 +5,11 @@ import { Touch } from './touch.ts';
 import { Hud } from './hud.ts';
 import { Input } from './input.ts';
 import { Panel } from './panel.ts';
+import { Bank } from './garage/bank.ts';
+import { Earner } from './garage/earn.ts';
+import { Garage } from './garage/garage.ts';
+import { studio } from './garage/studio.ts';
+import { wardrobe } from './render/rx7Paint.ts';
 import { buildCar, type CarModel } from './render/carMesh.ts';
 import { lightScene } from './render/look.ts';
 import { Quality } from './render/quality.ts';
@@ -39,7 +44,7 @@ async function boot(): Promise<void> {
   document.body.classList.toggle('framed', self !== top); // the page around it puts a button in the bottom right corner
   progress('Starting the crash physics', 0.03);
   await breathe();
-  const settings = new Settings();
+  const settings = new Settings(query.has('tune'));
   let preset: PresetId = 'grip';
 
   // ---- simulation
@@ -115,14 +120,30 @@ async function boot(): Promise<void> {
   if (PHONE) { input.touch = new Touch(); input.touch.onAction = (code) => act(code); }
   const sky = scene.children.find((o) => o instanceof THREE.HemisphereLight) as THREE.HemisphereLight | undefined;
   const applyTune = (): void => {
-    crash.retune();
-    if (!tokyo) { sun.intensity = K.sunLight; if (sky) sky.intensity = K.skyLight; model.sky?.(K.skyLight / K_START.skyLight); } renderer.toneMappingExposure = K.exposure;
-    car.setSpec(SPECS[preset], settings.tunes[preset]); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState();
+    crash.retune(); const fit = garage.build();
+    if (!tokyo) { sun.intensity = K.sunLight; if (sky) sky.intensity = K.skyLight; model.sky?.(K.skyLight / K_START.skyLight); } renderer.toneMappingExposure = K.exposure * (tokyo && garage.open === 'garage' ? 2.6 : 1); // lamps on, to judge the paint
+    car.setSpec(fit.spec, fit.tune); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState();
   };
-  const panel = new Panel(settings, preset, applyTune);
+  const panel = settings.dev ? new Panel(settings, preset, applyTune) : null;
+  const bank = new Bank(localStorage), earner = new Earner(bank), dress = wardrobe(model.root, model.wheels);
+  let busy = false; // was there traffic before the garage
+  const room = studio(), indoors = (on: boolean): void => { if (roadMesh) { roadMesh.group.visible = skids.mesh.visible = !on; room.visible = on; } }; // the night map is its own backdrop
+  flat.add(room);
+  const garage = new Garage({
+    bank, dress, retune: () => applyTune(), key: (code) => act(code),
+    base: () => ({ spec: SPECS[preset], tune: settings.tunes[preset], preset }),
+    enter: () => { busy = traffic.enabled; reset(0); traffic.setEnabled(false, car); indoors(true); applyTune(); },
+    leave: () => { indoors(false); applyTune(); reset(20); if (busy) traffic.setEnabled(true, car); showState(); },
+    hush: (on) => { input.clear(); last = 0; sound.setPaused(on || document.hidden); },
+    words: () => ({ map: route ? 'Tokyo night' : 'Highway', sound: sound.muted ? 'Off' : 'On', fix: earner.repair(car.hurt) ? `$${earner.repair(car.hurt)}` : 'Free' }),
+  });
+  earner.onEvent = (kind, amount) => hud.pay(kind, amount);
+  dress(bank.wearing);
 
-  const reset = (): void => {
-    sim.reset(car.pose.s < 80 ? 0 : 20);
+  const reset = (speed = car.pose.s < 80 ? 0 : 20): void => {
+    const cost = bank.charge(earner.repair(car.hurt));
+    earner.reset(); bank.save();
+    sim.reset(speed);
     model.damage.repair();
     model.glass?.clear();
     hud.hold('');
@@ -130,12 +151,13 @@ async function boot(): Promise<void> {
     wrecked = false;
     skids.clear();
     rig.snap();
+    if (cost) hud.toast(`Repairs $${cost}`);
   };
   const changeDensity = (by: number): void => {
     settings.density = Math.round(Math.min(1, Math.max(0.05, settings.density + by)) * 20) / 20;
     traffic.density = settings.density;
     settings.save();
-    panel.refresh();
+    panel?.refresh();
     hud.toast(`Traffic ${Math.round(settings.density * 100)}%${traffic.enabled ? '' : ' (press T to turn on)'}`);
   };
   const showState = (): void => {
@@ -149,8 +171,10 @@ async function boot(): Promise<void> {
     switch (code) {
       case 'KeyR': reset(); break;
       case 'KeyT': traffic.setEnabled(!traffic.enabled, car); hud.toast(traffic.enabled ? 'Traffic on' : 'Traffic off'); break;
-      case 'KeyQ': preset = preset === 'grip' ? 'drift' : 'grip'; applyTune(); panel.show(preset); hud.toast(`${SPECS[preset].name} car`); break;
-      case 'KeyP': panel.toggle(); break;
+      case 'KeyQ': preset = preset === 'grip' ? 'drift' : 'grip'; applyTune(); panel?.show(preset); hud.toast(`${SPECS[preset].name} car`); break;
+      case 'KeyP': if (panel) panel.toggle(); else garage.show('pause'); break;
+      case 'Escape': garage.show('pause'); break;
+      case 'KeyG': garage.show('garage'); break;
       case 'KeyM': sound.muted = !sound.muted; hud.toast(sound.muted ? 'Sound off' : 'Sound on'); break;
       case 'KeyH': hud.toggleHelp(); break;
       case 'KeyN': localStorage.setItem('cutup.map', route ? 'highway' : 'tokyo'); location.search = ''; break;
@@ -391,6 +415,7 @@ async function boot(): Promise<void> {
       }
       trafficMesh.clear(camera, dt);
     }
+    if (garage.open === 'garage') garage.view(camera, x, z, here.psi, road.edge(view.s, 1), dt), room.position.set(x, 0.001, z);
     camera.updateMatrixWorld();
     effects.update(simDt, camera);
     if (model.glass) { model.glass.carry.set(car.vx, tumbling ? crash.vy[0] : 0, car.vz); model.glass.update(simDt); }
@@ -423,13 +448,14 @@ async function boot(): Promise<void> {
     const raw = last ? (now - last) / 1000 : 1 / 60;
     last = now;
     const dt = Math.min(0.1, Math.max(0, raw));
+    if (garage.still(dt)) return; // a menu is open and nothing in the picture moves
     times[at = (at + 1) % times.length] = raw * 1000;
     quality.begin(raw);
 
     input.poll();
     if (slow > 0) slow -= dt;
     // ease into and out of slow motion so it never jerks
-    const speed = (slow > 0 ? K.slowSpeed + (1 - K.slowSpeed) * Math.max(0, 1 - slow / 0.3) : 1) * K.timeSpeed;
+    const speed = garage.open ? 0 : (slow > 0 ? K.slowSpeed + (1 - K.slowSpeed) * Math.max(0, 1 - slow / 0.3) : 1) * K.timeSpeed;
     simDt = dt * speed;
     owed += simDt;
     clock += simDt;
@@ -442,6 +468,7 @@ async function boot(): Promise<void> {
       sim.step(input.controls);
       marks();
       events(now);
+      earner.step(car, traffic, sim.tumbling, sim.shock, STEP);
       if (car.pose.s > road.finish) { car.place(road, 12, 0, 14); rig.snap(); skids.clear(); }
     }
     if (ran) input.consumed();
@@ -454,6 +481,7 @@ async function boot(): Promise<void> {
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
     input.feel(Math.min(0.5, Math.max(0, slip - 1.1) * 0.25) + car.scrape * 0.4, car.scrape * 0.3, now);
     hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, car.hurt, dt);
+    hud.cash(bank.money, earner, dt);
     sincePerf += dt;
     if (sincePerf > 0.25) {
       sincePerf = 0;
@@ -547,7 +575,8 @@ async function boot(): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     last = 0;
     input.clear();
-    sound.setPaused(document.hidden);
+    bank.save();
+    sound.setPaused(document.hidden || garage.open !== null);
   });
   await soundReady;
   progress('Ready', 1);
@@ -565,7 +594,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { tokyo, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { tokyo, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, bank, earner, garage, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 
