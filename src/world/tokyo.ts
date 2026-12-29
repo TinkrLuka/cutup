@@ -43,7 +43,7 @@ export class Tokyo {
   private tail = { who: -1, power: 0 };
   /** the road you drive on, and while building: the piece being built and the group it goes into */
   private road: Road; private shape: Shape;
-  private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: false };
+  private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: null as [number, number] | null };
   private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material }; private streets: StreetStuff | null = null;
   private groups = new Map<Part, THREE.Group>(); private sky: THREE.Group | null = null; private ground!: THREE.Mesh;
   private sheet: SignSheet = signs();
@@ -72,7 +72,7 @@ export class Tokyo {
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
-      this.route = route; this.span = { from: route.parts.gate[0] + 40, to: route.parts.city[0] - 20, screens: route.parts.highway[0], share: 0.67, streets: true, signs: [route.parts.highway[0] + 132, route.parts.highway[0] + 470], tone: null, mouth: null, water: false };
+      this.route = route; this.span = { from: route.parts.gate[0] + 40, to: route.parts.city[0] - 20, screens: route.parts.highway[0], share: 0.67, streets: true, signs: [route.parts.highway[0] + 132, route.parts.highway[0] + 470], tone: null, mouth: null, water: null };
       this.city = buildCity(route, this.sheet); this.fill();
     }
     this.group.matrixAutoUpdate = false;
@@ -97,9 +97,9 @@ export class Tokyo {
     for (const part of road.lib) {
       const g = new THREE.Group(), { plan, mouth, length: n } = part; g.name = plan.name; g.matrixAutoUpdate = false; g.visible = false; this.groups.set(part, g); this.group.add(g);
       this.route = part; this.into = g;
-      this.span = { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.look === 'bridge' };
+      this.span = { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.deck ?? null };
       if (part.street) this.streets ??= streetMaterials(this.mirror, this.sheet);
-      this.city = buildCity(part, this.sheet, { seed: plan.seed, rows: plan.look === 'bridge' ? [[0, 26], [n - 26, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, ...(part.street ? { street: { from: part.street[0], to: part.street[1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } } : {}) });
+      this.city = buildCity(part, this.sheet, { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, ...(part.street ? { street: { from: part.street[0], to: part.street[1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } } : {}) });
       this.fill();
     }
     this.into = this.group;
@@ -200,7 +200,7 @@ export class Tokyo {
     if (low) for (const one of (PLACES[(route as Part).plan.place ?? ''] ?? street)(route as Part, this.streets!, c, m, l)) this.keep(one, one.renderOrder);
     if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t.mesh(this.stuff.panels), -4); this.keep(rows.mesh(this.stuff.tubes), -5); }
     if (this.span.water) {
-      const a = 34, b = to - 34, sea = new Shape(route), lit = new Shape(route), road = new Shape(route); bridge(route, a, b, c, l, lit, road); this.keep(road.mesh(this.stuff.tiles), 2); this.keep(lit.mesh(this.stuff.rainbow), -5);
+      const [a, b] = this.span.water, sea = new Shape(route), lit = new Shape(route), road = new Shape(route); bridge(route, a, b, c, l, lit, road); this.keep(road.mesh(this.stuff.tiles), 2); this.keep(lit.mesh(this.stuff.rainbow), -5);
       // level water, wide, in strips across the road; quays at both ends
       sea.sweep(a, b, 17, (s) => { const h = 0.05 - route.height(s); return [-420, -120, -30, 0, 30, 120, 420].map((d) => [d, h - route.bank(s) * d] as [number, number]); });
       this.keep(sea.mesh(this.stuff.water), -2);

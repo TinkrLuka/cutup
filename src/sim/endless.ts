@@ -24,6 +24,8 @@ export interface PartPlan {
   lamp: number[];
   /** metres with buildings beside them; inside a tunnel there are none */
   city?: [number, number][];
+  /** bridges: where it leaves the land and where it is back */
+  deck?: [number, number];
   /** where the tunnel mouth and its end are */
   tunnel?: [number, number];
   /** look 'street': which street it is, and how it is laid out */
@@ -39,10 +41,14 @@ const upTo = (metre: number, pieces: Piece[]): Piece[] => { const left = metre -
 const plaza = (half: number, to = 0): Piece => piece('highway', 48, 0, to, half);
 const WARM = [1, 0.8, 0.58], SODIUM = [1, 0.53, 0.19], COOL = [0.84, 1, 0.94];
 
+// down to the bay in a curve, so the bridge shows itself from the side before you are on it, and away from it the same way
+const DOWN = [go(60), turn(250, -32, 14), turn(290, 24, 15.5), go(80, 17)], OVER = [go(250, 18), turn(1500, 9, 19), go(260, 19), turn(1700, -7, 18), go(250, 17)], AWAY = [go(80, 15.5), turn(290, -20, 14), turn(250, 26), go(60)];
+const metres = (l: Piece[]): number => l.reduce((a, q) => a + q.len, 0);
+
 export const PLANS: PartPlan[] = [
   // the places worth driving through
   { name: 'yellow tunnel', look: 'tunnel', pieces: [go(60), go(130, 4), turn(300, -34, 3), go(90, 3), turn(260, 44, 3), go(120, 3), turn(380, -36, 3), turn(280, 30, 3), go(130, H), go(60)], lamp: SODIUM, tunnel: [118, 0], seed: 5 },
-  { name: 'rainbow bridge', look: 'bridge', pieces: [go(60), go(260, 17), turn(1500, 9, 19), go(260, 19), turn(1700, -7, 17), go(260, H), go(60)], lamp: COOL, seed: 9 },
+  { name: 'rainbow bridge', look: 'bridge', pieces: [...DOWN, ...OVER, ...AWAY], deck: [metres(DOWN), metres(DOWN) + metres(OVER)], lamp: COOL, signs: [70], seed: 9 },
   // down a ramp, through the city at street level, and up again
   { name: 'shibuya', look: 'street', place: 'shibuya', lamp: [1, 0.9, 0.76], seed: 58,
     street: { glow: [0.3, 0.25, 0.36], walk: 4.2, crossings: [{ at: 272, kind: 'zebra', side: 5 }, { at: 510, kind: 'scramble', side: 11 }, { at: 646, kind: 'zebra', side: 0 }, { at: 782, kind: 'zebra', side: 6 }] },
