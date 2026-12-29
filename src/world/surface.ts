@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3, exp } from 'three/tsl';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
 import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, inTunnel, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
 import type { Mirror } from './mirror.ts';
@@ -141,11 +141,14 @@ export function metal(): THREE.MeshBasicNodeMaterial {
     const at: N = roadPlace().toVar(), n: N = roadNormal(), k: N = attribute('data', 'vec4');
     const w: N = map4(grime.wear, vec2(at.x.add(at.y), at.z).div(3)).toVar();
     const rust: N = smoothstep(0.72, 0.9, w.w.mul(0.5).add(w.y.mul(0.55)));
-    const c: N = mix(k.xyz.mul(w.z.mul(0.5).add(0.65)), vec3(0.09, 0.045, 0.022), rust.mul(0.7));
-    const light: N = lampLight(at, n).add(carLight(at, n).xyz).add(vec3(0.03, 0.028, 0.03));
+    const c: N = mix(k.xyz.mul(w.z.mul(k.w.lessThan(0).select(float(0.2), float(0.5))).add(0.65)), vec3(0.09, 0.045, 0.022), rust.mul(k.w.lessThan(0).select(float(0.18), float(0.7))));
+    const light: N = lampLight(at, n).add(carLight(at, n).xyz).add(vec3(0.03, 0.028, 0.03)).toVar();
+    // things under flood light, far from the street lamps: data w below 0 says how bright
+    const turnTo: N = normalWorldGeometry, flood: N = k.w.negate().max(0).mul(turnTo.y.mul(0.35).add(turnTo.x.mul(0.3)).add(turnTo.z.mul(0.18)).add(0.55)).mul(exp(at.z.max(0).mul(-0.016))).mul(0.5);
+    light.addAssign(vec3(1, 0.93, 0.8).mul(flood));
     // long soft highlight along rails under each lamp
     const v: N = normalize(positionWorld.sub(cameraPosition)), edge: N = float(1).sub(abs(dot(v, normalWorldGeometry))).pow(4);
-    return hazed(c.mul(light).add(light.mul(edge).mul(k.w).mul(0.25)));
+    return hazed(c.mul(light).add(light.mul(edge).mul(k.w.max(0)).mul(0.25)));
   })() as N;
   return m;
 }

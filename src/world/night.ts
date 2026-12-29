@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, mod, positionWorld, renderGroup, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { DOT, LAMP, TUBE } from './measures.ts';
+export { DOT, LAMP, TUBE };
 
 // Night light for the Tokyo map. Nothing here uses the renderer's own lamps: every surface works out the light
 // of the four nearest street lamps itself, in road coordinates (metres along, across, up), so a hundred lamps
@@ -8,7 +10,6 @@ import { Fn, If, Loop, abs, attribute, cameraPosition, clamp, cos, dot, exp, flo
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type N = any;
 
-export const LAMP = { gap: 34, high: 9.2, reach: 4.9 };
 export const MAX_CARS = 14;
 
 export const night = {
@@ -36,6 +37,8 @@ export const night = {
   tunnel: uniform(new THREE.Vector2(-1e6, -1e6)).setGroup(renderGroup) as N,
   tones: uniformArray(Array.from({ length: 5 }, () => new THREE.Vector4(1, 0.8, 0.58, 1e9))).setGroup(renderGroup) as N,
   byPart: uniform(0).setGroup(renderGroup) as N,
+  /** colour of the lamps in the nearest tunnel */
+  tube: uniform(new THREE.Vector3(...(TUBE.color as [number, number, number]))).setGroup(renderGroup) as N,
 };
 
 export const loadMap = (name: string): THREE.Texture => {
@@ -59,7 +62,6 @@ export const lampColor = (k: N): N => {
 };
 /** 1 inside the tunnel, soft at its mouths */
 export const inTunnel = (s: N): N => smoothstep(-5, 5, s.sub(night.tunnel.x)).mul(smoothstep(-5, 5, night.tunnel.y.sub(s)));
-export const TUBE = { high: 5.0, out: 5.65, gap: 3.4, long: 2.1, color: [1, 0.5, 0.12] };
 /** the eye adds up about three pictures: things in a row that pass faster than that melt together instead of hopping */
 const HELD = 3;
 /** 1 while a row with this spacing passes slowly enough to see its single pieces, 0 when they melt */
@@ -76,7 +78,7 @@ const tubeLight = (at: N, n: N): N => {
     const v: N = vec2(float(k * TUBE.out).sub(at.y), float(TUBE.high).sub(at.z)), r: N = length(v).max(0.18), e: N = clamp(dot(n.yz, v.div(r)).mul(0.86).add(0.14), 0, 1).div(r);
     sum = sum.add(e.mul(cos(at.x.mul(Math.PI * 2 / TUBE.gap)).mul(0.45).mul(single(TUBE.gap)).mul(exp(r.mul(-1.1))).add(1)).mul(1.5));
   }
-  return vec3(...(TUBE.color as [number, number, number])).mul(sum);
+  return night.tube.mul(sum);
 };
 const oldLamp = (k: N): N => {
   const g: N = fract(floor(k.div(5)).mul(0.618).add(0.31)), warm: N = vec3(1, 0.8, 0.58), sodium: N = vec3(1, 0.53, 0.19), cool: N = vec3(0.84, 1, 0.94);
@@ -149,7 +151,6 @@ export const carLight = (at: N, n: N): N => Fn(() => {
 /** Damp air between you and things: far lights glow into it. */
 /** old and new lamps, some dead */
 /** gap between the small wall lamps, eight to a street lamp. Wide enough that they pass as lamps at full speed; at 2 m they flickered. */
-export const DOT = 4.25;
 export const dotPower = (i: N): N => fract(i.mul(0.618)).mul(0.4).add(0.75);
 /** The row of small cold lamps on the right wall lights the wall below them and the edge of the road. */
 export const dotLight = (at: N, n: N): N => {
