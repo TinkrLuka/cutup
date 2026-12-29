@@ -159,14 +159,13 @@ export class Tokyo {
     // steel handrail on top of the right wall: posts and two pipes
     for (let s = from; s < to; s += 2) {
       if (!clear(s) || !clear(s + 2)) continue;
-      m.box(s, w(s) + 0.21, TOP, 0.07, 0.09, 0.36, STEEL);
-      m.box(s, w(s) + 0.21, TOP, 0.2, 0.2, 0.015, STEEL);
+      if (Math.round((s - from) / 2) % 2 === 0) { m.box(s, w(s) + 0.21, TOP, 0.07, 0.09, 0.36, STEEL); m.box(s, w(s) + 0.21, TOP, 0.2, 0.2, 0.015, STEEL); } // every 4 m: at 2 m they strobed
       const e = Math.min(to, s + 2);
       for (const h of [0.17, 0.34]) m.pipe([s, w(s) + 0.21, TOP + h], [e, w(e) + 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
       // little lamps that draw the bend, as in the photo
     }
     for (let n = 0; from + (n + 0.5) * DOT < to; n++) {
-      const s = from + (n + 0.5) * DOT;
+      const s = from + (n + 0.5) * DOT; if (!clear(s)) continue; // none inside the tunnel
       l.box(s, w(s) + 0.075, TOP - 0.13, 0.2, 0.02, 0.06, [0.66, 0.84, 1, 11 * dotOf(n)]); m.box(s, w(s) + 0.085, TOP - 0.15, 0.2, 0.03, 0.075, DARK);
     }
     // sound wall on the left: grey steel sheets with ribs between posts, in long pieces
