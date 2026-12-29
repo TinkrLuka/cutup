@@ -49,6 +49,10 @@ const loadText = document.getElementById('load-text') as HTMLElement;
 const progress = (text: string, part: number): void => { loadText.textContent = text; load.style.setProperty('--part', part.toFixed(2)); };
 const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0)); // lets the text appear
 
+/** Waits for something, but never for good: a covered window draws no pictures and a busy sound system may not answer, and loading must go on. */
+const atMost = (ms: number, what: Promise<unknown> | undefined): Promise<unknown> => Promise.race([what, new Promise((r) => setTimeout(r, ms))]);
+const picture = (): Promise<unknown> => atMost(120, new Promise(requestAnimationFrame));
+
 async function boot(): Promise<void> {
   document.body.classList.toggle('phone', PHONE);
   document.body.classList.toggle('framed', self !== top); // the page around it puts a button in the bottom right corner
@@ -668,7 +672,7 @@ async function boot(): Promise<void> {
     effects.glass(sample.position.x, 1, sample.position.z, 0, 0, 0, 0.1);
     effects.update(1 / 120, camera);
     show();
-    await new Promise(requestAnimationFrame);
+    await picture();
   }
   model.apart?.(false);
   tokyo?.warm(false);
@@ -688,7 +692,7 @@ async function boot(): Promise<void> {
     show();
     // the burst windows fly for a moment, so their pieces are known to the graphics chip as well
     for (let k = 0; k < 6; k++) { model.glass?.update(1 / 20); show(); }
-    await new Promise(requestAnimationFrame);
+    await picture();
   }
   if (tokyo) {
     // Working out how to draw something the first time costs 5 to 50 ms. So everything that can ever show up is drawn
@@ -702,10 +706,10 @@ async function boot(): Promise<void> {
       const undo = showAll();
       show();
       undo();
-      await new Promise(requestAnimationFrame);
+      await picture();
     }
     model.apart?.(false);
-    await (renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue.onSubmittedWorkDone();
+    await atMost(8000, (renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue.onSubmittedWorkDone());
   }
   const shape = { halfWid: 0.95, halfLen: 2.3, height: 1.4, mass: 1500, truck: false };
   for (let i = 0; i < 3; i++) crash.activate(i, shape, car.pose.x + i * 1.2, car.pose.z + i * 2, i, i * 9, -20, i);
@@ -740,7 +744,7 @@ async function boot(): Promise<void> {
   /** Draws a car new to the graphics chip whole, dented and in pieces, so nothing is prepared mid-drive. */
   const learn = async (): Promise<void> => {
     for (const x of model.later ?? []) renderer.initTexture(x);
-    const all = async (): Promise<void> => { model.apart?.(true); const undo = showAll(); show(); undo(); model.apart?.(false); show(); await new Promise(requestAnimationFrame); };
+    const all = async (): Promise<void> => { model.apart?.(true); const undo = showAll(); show(); undo(); model.apart?.(false); show(); await picture(); };
     await all();
     for (const strength of [2.6, 30]) { model.damage.hit(0, 0.6, -2.3, 0, 0, 1, strength, 1); model.damage.hit(0.8, 0.8, 0.5, -1, 0, 0, strength, 1); while (model.damage.busy) model.damage.update(50); }
     model.marks?.hit({ x: 0, y: 0.5, z: -2.3, dx: 0, dy: 0, dz: 1, sx: 5, sy: 0, sz: 0 }, 9, 1, CONCRETE); model.paintMarks?.(renderer);
@@ -778,7 +782,7 @@ async function boot(): Promise<void> {
       if (fresh) { load.classList.add('done'); setTimeout(() => { if (!changing) load.remove(); }, 400); sound.setPaused(document.hidden); times.fill(16.7); renderer.setAnimationLoop(frame); }
     }
   };
-  await soundReady;
+  await atMost(3000, soundReady); // it may come in later
   progress('Ready', 1);
   if (PHONE && !query.has('test')) {
     // the tap that starts the game also switches the sound on
