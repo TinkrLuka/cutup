@@ -54,7 +54,7 @@ async function boot(): Promise<void> {
   let preset: PresetId = 'grip';
 
   // ---- simulation
-  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? 'highway', route = map === 'tokyo' ? new Endless(Number(query.get('seed')) || 3, query.get('part') ?? undefined) : map === 'loop' ? new Route() : null;
+  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), route = map === 'tokyo' ? new Endless(Number(query.get('seed')) || 3, query.get('part') ?? undefined) : map === 'loop' ? new Route() : null;
   if (route) useLanes(3, 3.4, 1.1);
   const road = route ?? new Road(Number(query.get('seed')) || 7);
   const sim = await Sim.create(road, SPECS[preset], settings.tunes[preset]);
