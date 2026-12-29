@@ -78,7 +78,7 @@ function signalLook(): THREE.MeshBasicNodeMaterial {
 function glassLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
-    const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), fh: N = k.z, eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, right: N = normalize(cross(vec3(0, 1, 0), nor)), into: N = max(dot(eye, nor).negate(), 0.04), dir: N = vec2(dot(eye, right), eye.y).div(into).toVar(); dir.x.divAssign(abs(dir.x).mul(0.34).add(1));
+    const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), fh: N = k.z, eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, right: N = normalize(cross(vec3(0, 1, 0), nor)), into: N = max(dot(eye, nor).negate(), 0.04), dir: N = vec2(dot(eye, right), eye.y).div(into).toVar(); { const mid: N = positionWorld.add(right.mul(float(3).sub(mod(p.x, 6)))).sub(cameraPosition), slant: N = dot(mid, right).div(dot(mid, nor).negate().max(0.05)); dir.x.divAssign(abs(slant).mul(0.42).add(1)); }
     const row: N = floor(p.y.div(fh)), y: N = p.y.sub(row.mul(fh)), wx: N = fwidth(p.x).max(0.002), wy: N = fwidth(p.y).max(0.002), low: N = step(row, k.y.sub(0.5)), one: N = hash1(row.mul(3.1).add(k.x.mul(91))), bay: N = floor(p.x.div(6)), two: N = hash(vec2(bay, row).add(k.x.mul(37)));
     const on: N = max(low, step(one.mul(0.55).add(two.mul(0.45)), k.w)), ty: N = dir.y.greaterThan(0).select(fh.sub(0.45).sub(y), y).div(max(abs(dir.y), 1e-3));
     // the rooms are the same pictures as behind the shop windows, one to every six metres
