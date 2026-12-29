@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
-import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, MACHIYA, PAVE, PLASTER, STONEWALL, TIN } from './homesShape.ts';
+import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, MACHIYA, PALACE, PAVE, PLASTER, STONEWALL, TIN } from './homesShape.ts';
 import { fronts, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
@@ -86,6 +86,15 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
     }).ElseIf(is(KEEP), () => { // white plaster under flood light, narrow barred windows
       const y: N = p.y.sub(floor(p.y.div(20)).mul(20)), g: N = float(3.1), x: N = mod(p.x, g).sub(g.mul(0.5)), tall: N = step(4, k.w), h: N = mix(float(0.55), float(1), step(3.5, k.w)), hole: N = cover(abs(x), 0.42, wx).mul(cover(abs(fract(p.y.div(4.4)).mul(4.4).sub(2.4)), 0.62, wy)).mul(step(3.9, k.w)).mul(step(1.4, p.x)).mul(step(p.x, k.z.sub(1.4))), bars: N = mix(cover(abs(mod(x, 0.17).sub(0.085)), 0.03, wx), float(0.35), smoothstep(0.03, 0.1, wx));
       c.assign(mix(vec3(0.82, 0.82, 0.78).mul(conc.x.mul(0.18).add(0.84)).mul(conc.y.mul(-0.22).add(1)), vec3(0.05, 0.04, 0.035).add(bars.mul(0.4)), hole)); const under: N = smoothstep(1.7, 0.1, k.w.sub(p.y)).mul(0.62).oneMinus(), side: N = n.x.mul(-0.32).add(n.y.mul(0.2)).add(0.72), spots: N = cos(p.x.mul(2.1)).mul(0.09).add(0.91); shine.assign(c.mul(vec3(1, 0.95, 0.82)).mul(0.88).mul(h).mul(under).mul(side).mul(spots).mul(smoothstep(0, 6, p.y).mul(-0.25).add(1.1))); void y; void tall;
+    });
+    // a pale stone front of the thirties: tall windows between flat pillars, lamps at the foot of every pillar
+    If(is(PALACE), () => {
+      const g: N = float(2.9), fh: N = k.w.div(6), x: N = mod(p.x, g).sub(g.mul(0.5)), row: N = floor(p.y.div(fh)), y: N = p.y.sub(row.mul(fh)), top: N = step(4.5, row), id: N = hash(vec2(floor(p.x.div(g)), row).add(3.7)), half: N = float(0.62), bow: N = top.mul(half.mul(half).sub(x.mul(x)).max(0).sqrt().sub(half)), up1: N = fh.mul(0.84).add(bow), deep: N = cover(abs(x), 0.84, wx);
+      const hole: N = cover(abs(x), 0.62, wx).mul(smoothstep(wy.negate(), wy, y.sub(fh.mul(0.2)))).mul(smoothstep(wy.negate(), wy, up1.sub(y))), bar: N = max(cover(abs(x), 0.035, wx), cover(abs(y.sub(fh.mul(0.62))), 0.03, wy)), course: N = cover(abs(y.sub(0.12)), 0.1, wy), joint: N = cover(abs(fract(p.y.div(0.62)).sub(0.5)).sub(0.5).abs().mul(0.62), 0.008, wy).mul(smoothstep(0.03, 0.01, wy));
+      const rock: N = vec3(0.56, 0.5, 0.41).mul(conc.x.mul(0.3).add(0.76)).mul(conc.y.mul(-0.35).add(1)).mul(deep.mul(-0.24).add(1)).mul(joint.mul(-0.3).add(1)).mul(course.mul(0.25).add(1)), sill: N = smoothstep(0.5, 0, y.sub(fh.mul(0.84))).mul(step(fh.mul(0.84), y)).mul(deep);
+      const on: N = step(id, 0.42), glassy: N = mix(vec3(0.014, 0.016, 0.02), vec3(1, 0.76, 0.46).mul(id.mul(0.9).add(0.35)).mul(smoothstep(0.1, 0.9, y.div(fh)).mul(0.6).add(0.4)), on);
+      const wash: N = exp(p.y.mul(-0.085)).mul(exp(abs(x).sub(1.15).abs().mul(-1.5)).mul(0.75).add(0.35)).add(exp(k.w.sub(p.y).mul(-0.3)).mul(0.22));
+      c.assign(mix(rock, vec3(0.02), hole)); shine.assign(mix(rock.mul(vec3(1, 0.77, 0.48)).mul(wash).mul(sill.mul(-0.5).add(1)).mul(0.95), mix(glassy, vec3(0.05, 0.045, 0.04), bar), hole)); gloss.assign(hole);
     });
     // a road may lead through the hills: they open up before you
     If(is(HILL).and(positionWorld.sub(cameraPosition).length().lessThan(170)), () => { Discard(); });

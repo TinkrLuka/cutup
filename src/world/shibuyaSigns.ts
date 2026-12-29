@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BOARDS, CLOSED, FISH, GATE, MORE, NAMES, NEWS, SCREENS, SIGNS, SMALL, TALL, type Cell } from './shibuyaSheet.ts';
+import { BOARDS, CLOSED, FISH, GATE, MORE, NAMES, NEWS, PLACES, SCREENS, SIGNS, SMALL, TALL, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -70,6 +70,8 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   // small square signs, 256 x 256
   const Q: [string, string, string, string?][] = [['2F 焼肉', '#b01016', '#ffe25a'], ['3F 酒場', '#14100c', '#ffb040'], ['4F 歯科', '#ffffff', '#0a78b8'], ['5F 麻雀', '#0c6a38', '#ffffff'], ['6F 占い', '#4a1488', '#ffd0ff'], ['空室有', '#ffd000', '#101010'], ['両替', '#0a7a40', '#ffffff'], ['駐車場', '#0a58c8', '#ffffff'], ['酒', '#ffffff', '#c01018'], ['茶', '#0c5a30', '#f4f0d0'], ['湯', '#c01830', '#ffffff'], ['宿', '#101838', '#ffd890'], ['本', '#f4e8c8', '#40240c'], ['質', '#ffe000', '#d01010']];
   Q.forEach(([t, back, ink], i) => a.cell(SMALL[i], (g, w, h) => { fill(g, w, h, back); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 7; g.strokeRect(12, 12, w - 24, h - 24); const [p, q] = t.split(' '); if (q) { line(g, p, w / 2, h * 0.3, w * 0.7, 76); line(g, q, w / 2, h * 0.68, w * 0.78, 104); } else line(g, t, w / 2, h * 0.53, w * 0.76, 170); }));
+  const G: [string, string, string, string][] = [['歌舞伎町一番街', '#f4f4ee', '#c8180c', FONT], ['さくら通り', '#a9f0d2', '#6a2a9a', FONT], ['えびす橋', '#8fd9d2', '#16343a', MINCHO], ['かに ゆであがり', '#fff6e0', '#c01408', MINCHO], ['道頓堀', '#12100e', '#ffd27a', MINCHO], ['ようこそ', '#c01018', '#ffffff', FONT]];
+  G.forEach(([t, back, ink, face], i) => a.cell(PLACES[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; line(g, t, w / 2, h * 0.54, w * 0.92, 92, face); }));
   a.cell(CLOSED, (g, w, h) => { fill(g, w, h, '#ffd21a'); g.fillStyle = '#101010'; line(g, '夜間工事 通行止め', w / 2, h * 0.54, w * 0.92, 60); });
   a.cell(GATE, (g, w, h) => { fill(g, w, h, '#0a1050', '#5a10a0'); g.fillStyle = '#fff'; line(g, '渋谷ひかり坂商店街', w / 2, h * 0.54, w * 0.74, 104); for (const x of [80, w - 80]) put(g, 'star', x, h / 2, 0.5); });
 

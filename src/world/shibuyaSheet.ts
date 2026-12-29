@@ -22,3 +22,5 @@ export const ADS = many(16, (i) => [(i % 4) * 1024, (i >> 2) * 512, 1024, 512], 
 export const POSTERS = many(16, (i) => [(i % 8) * 512, 2048 + (i >> 3) * 1024, 512, 1024], PHOTOS).map(photo);
 /** Two drinks machines, in the picture with the paper windows (street.webp). Four added to u. */
 export const VENDING = many(2, (i) => [1024 + i * 512, 0, 512, 1024], [2048, 1024]).map((c): Cell => ({ ...c, u: c.u + 4 }));
+/** names on gates and landmarks, 4 to 1 */
+export const PLACES = many(6, (i) => i < 2 ? [3584, 1664 + i * 128, 512, 128] : [2048 + (i - 2) * 512, 1920, 512, 128]);

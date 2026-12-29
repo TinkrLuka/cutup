@@ -14,6 +14,12 @@ const ways = osm.elements.filter((e) => e.type === 'way');
 const LANES = { trunk: 3, primary: 2, secondary: 2, tertiary: 1, trunk_link: 1, secondary_link: 1, tertiary_link: 1, unclassified: 1, residential: 1, living_street: 1, pedestrian: 1, service: 1 };
 const skip = new Set(R.skip ?? []), also = new Set(R.also ?? []);
 const drive = ways.filter((w) => { const t = w.tags ?? {}, h = t.highway; return h && !skip.has(w.id) && !skip.has(t.name) && !skip.has(t['name:en']) && (also.has(w.id) || (LANES[h] && !(R.walk ? ['service'] : ['pedestrian', 'service']).includes(h))) && !(Number(t.layer) < 0) && t.area !== 'yes' && !(h.startsWith('motorway')); });
+// streets the map does not know as such: {name, p: [[x, y], …]}, tied to the closest known spot at both ends
+for (const [k, a] of (R.add ?? []).entries()) {
+  const ends = [a.p[0], a.p.at(-1)].map((e) => { let best = 1e9, id = 0, g = null; for (const w of drive) w.nodes.forEach((n, i) => { const d = dist(at(w.geometry[i]), e); if (d < best) { best = d; id = n; g = w.geometry[i]; } }); if (best > 4) throw new Error(`${a.name} ends ${best.toFixed(1)} m from a street`); return { id, g }; });
+  const back = ([x, y]) => { const X = x * Math.cos(turn) + y * Math.sin(turn), Y = -x * Math.sin(turn) + y * Math.cos(turn); return { lon: lon0 + X / kx, lat: lat0 + Y / ky }; };
+  drive.push({ type: 'way', id: `add${k}`, tags: { highway: 'residential', 'name:en': a.name }, nodes: [ends[0].id, ...a.p.slice(1, -1).map((_, i) => `add${k}-${i}`), ends[1].id], geometry: [ends[0].g, ...a.p.slice(1, -1).map(back), ends[1].g] });
+}
 const used = new Map(); for (const w of drive) for (const n of w.nodes) used.set(n, (used.get(n) ?? 0) + 1);
 const pos = new Map(); for (const w of drive) w.nodes.forEach((n, i) => pos.set(n, at(w.geometry[i])));
 let links = [];
@@ -81,7 +87,7 @@ const walks = ways.filter((w) => w.tags?.footway === 'crossing' && !/unmarked/.t
 const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
 const houses = [], MORE = R.more ?? 60;
 for (const w of ways) {
-  const t = w.tags ?? {}; if (!t.building || skip.has(w.id)) continue;
+  const t = w.tags ?? {}; if (!t.building || skip.has(w.id) || t.location === 'underground' || Number(t.layer) < 0) continue;
   let p = w.geometry.map(at); if (dist(p[0], p.at(-1)) < 0.05) p.pop();
   const mid = p.reduce((m, q) => [m[0] + q[0] / p.length, m[1] + q[1] / p.length], [0, 0]); if (!inside(mid, MORE)) continue;
   if (area(p) < 0) p.reverse(); const big = area(p); if (big < 14) continue;
