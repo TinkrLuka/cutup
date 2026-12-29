@@ -39,14 +39,16 @@ export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, '
   const tail = { ...route.at(n, pt) }, ts = Math.sin(tail.psi), tc = Math.cos(tail.psi), len = Math.hypot(tail.x, tail.z), ax = tail.x / len, az = tail.z / len; // the way over the mountain
   const fence = (x: number, z: number): number => Math.min(-z, -((x - tail.x) * ts - (z - tail.z) * tc));
   const wideOff = Math.max(...path.map((p) => Math.abs(-p.x * az + p.z * ax)));
+  const seat = { ...route.at((plan.lookout[0] + plan.lookout[1]) / 2, pt), y: route.height((plan.lookout[0] + plan.lookout[1]) / 2) }; // where one looks out over the city
   interface Land { y: number; far: number; near: Spot; d: number }
   const land = (x: number, z: number): Land => {
-    let best = 1e12, near = path[0], sum = 0, all = 0; for (let i = 0; i < path.length; i++) { const p = path[i], dx = p.x - x, dz = p.z - z, r = dx * dx + dz * dz; if (r < best) { best = r; near = p; } if (i % 3 === 0) { const q = 1 / ((r + 60) * (r + 60)); sum += p.g * q; all += q; } }
+    let best = 1e12, near = path[0], sum = 0, all = 0, mid = 0; for (let i = 0; i < path.length; i++) { const p = path[i], dx = p.x - x, dz = p.z - z, r = dx * dx + dz * dz; if (r < best) { best = r; near = p; } if (i % 3 === 0) { const q = 1 / ((r + 60) * (r + 60)); sum += p.g * q; mid += (p.z * ax - p.x * az) * q; all += q; } }
     const dx = x - near.x, dz = z - near.z, cs = Math.cos(near.psi), sn = Math.sin(near.psi), along = dx * sn - dz * cs, d = dx * cs + dz * sn, far = Math.sqrt(best), s = Math.max(0, Math.min(n, near.s + Math.max(-3, Math.min(3, along)))), off = Math.max(Math.abs(d), far - 3);
-    const g = bed(s), up = ((x - near.x) * -az + (z - near.z) * ax) * hill; // metres toward the mountain side
+    // against the roads around, not the nearest one alone: that would jump halfway between two of them
+    const g = bed(s), up = (z * ax - x * az - mid / all) * hill; // metres toward the mountain side
     let y = sum / all; y += (up > 0 ? Math.min(up * 0.62, 46 + up * 0.12) : Math.max(up * 0.5, -60)) * (off / (off + 26));
     y += (noise(x / 47 + shift, z / 47) * 17 + noise(x / 17, z / 17 + shift) * 5.5 + noise(x / 6, z / 6) * 1.5) * ease(8, 46, off);
-    if (within(s, plan.lookout, 14) && up < 0) y -= ease(6, 40, off) * 16; // nothing in the way of the view
+    { const vx = x - seat.x, vz = z - seat.z, out = (vx * Math.cos(seat.psi) + vz * Math.sin(seat.psi)) * -hill, along = Math.abs(vx * Math.sin(seat.psi) - vz * Math.cos(seat.psi)), open = ease(1.5, 1, along / (out + 45)) * ease(4, 22, out); y += Math.min(0, seat.y - 5 - out * 0.2 - y) * open; } // nothing in the way of the view
     const over = ease(ha - 34, ha + 3, s) * ease(hb + 34, hb - 3, s); y += over * 15 * ease(70, 10, off);
     y = g + (y - g) * ease(w(s) + 1, w(s) + 17, off);
     if (inHole(s, -0.5)) y = Math.max(y, route.height(s) + 10.6 + noise(x / 9, z / 9) * 2 + ease(0, 20, Math.min(s - ha, hb - s)) * 4);
@@ -63,7 +65,7 @@ export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, '
     m.pipe([s, d, -1.6], [s, d, 9.9], 0.15, 0.11, 9, POLE); m.pipe([s, d, 9.1], [s, -LAMP.reach, LAMP.high + 0.22], 0.045, undefined, 7, DARK); m.pipe([s, d, 8.1], [s, -LAMP.reach - 0.8, LAMP.high + 0.12], 0.03, undefined, 6, DARK);
     m.pipe([s, -LAMP.reach, LAMP.high], [s, -LAMP.reach, LAMP.high + 0.26], 0.34, 0.1, 14, [0.1, 0.13, 0.12, 0.6]); l.pipe([s, -LAMP.reach, LAMP.high - 0.1], [s, -LAMP.reach, LAMP.high + 0.02], 0.09, 0.13, 10, [...glass, 62]);
     m.box(s, d, 9.45, 0.1, 1.5, 0.1, POLE);
-    const p = m.world(s, -LAMP.reach, LAMP.high - 0.05); glint(p, glass, 4.6); bake.add(p, tone, 60);
+    const p = m.world(s, -LAMP.reach, LAMP.high - 0.05); glint(p, glass, 4.6); bake.add(p, tone, 95);
     if (i && !inHole(s - LAMP.gap, 8)) for (const e of [-0.65, 0.65]) { const q0: V = [s - LAMP.gap, -w(s - LAMP.gap) - 0.75 + e, 9.6]; let was = q0; for (let j = 1; j <= 8; j++) { const t = j / 8, ss = s - LAMP.gap * (1 - t), next: V = [ss, -w(ss) - 0.75 + e, 9.6 - Math.sin(t * Math.PI) * 0.7]; m.pipe(was, next, 0.022, undefined, 4, DARK); was = next; } }
   }
   const PAPER = [[1, 0.42, 0.2], [1, 0.3, 0.32], [1, 0.74, 0.5]];
@@ -198,7 +200,8 @@ if (way < 0) board(lit, s - 0.72, 0, 8, 4.4, 1.05, [2, 0, 0, 0.75], cut(BOARD.pl
   const TREE = 6.6; for (let z = z0; z < z1; z += TREE) for (let x = x0; x < x1; x += TREE) {
     const px = x + rng.range(-2.7, 2.7), pz = z + rng.range(-2.7, 2.7), pick = rng.next(), size = rng.next(); if (fence(px, pz) < 26) continue;
     const i = Math.round((px - x0) / CELL), j = Math.round((pz - z0) / CELL), rough = grid[Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))]; const up = ((px - rough.near.x) * -az + (pz - rough.near.z) * ax) * hill > 0; if (rough.far > (up ? 215 : 105) || pick > (rough.far < 30 ? 0.92 : rough.far < 62 ? 0.5 : rough.far < 120 ? 0.26 : 0.17)) continue;
-    const g = land(px, pz), s = g.near.s, free = w(s) + 3.4 + wall(s, Math.sign(g.d)) * 0.25; if (g.far < free || (g.near.y - g.near.g > 0.6 && g.far < w(s) + 5) || g.y < 0.4) continue;
+    const g = land(px, pz), s = g.near.s, free = w(s) + 3.4 + wall(s, Math.sign(g.d)) * 0.25; if (g.d < 0 && g.far < w(s) + 8.5 && Math.abs((s / LAMP.gap) % 1 - 0.5) * LAMP.gap < 6) continue; // keep boughs off the lamps
+    if (g.far < free || (g.near.y - g.near.g > 0.6 && g.far < w(s) + 5) || g.y < 0.4) continue;
     if (within(s, plan.lookout, 4) && g.d * -hill > 0 && g.far < 90) { if (g.far > 9 && pick < 0.2) plant(bushes, bushLight, px, g.y - 0.2, pz, 0.8 + size, 1); continue; }
     if (keep.some((q) => Math.hypot(q[0] - px, q[1] - pz) < q[2]) || (within(s, plan.cherry, 2) && g.far < 13)) continue;
     if (g.far < free + 2.2 && size < 0.4) { plant(bushes, bushLight, px, g.y - 0.15, pz, 0.6 + size * 1.6, 1); continue; }
