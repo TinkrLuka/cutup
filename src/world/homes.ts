@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
-import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, snowed, type N } from './night.ts';
-import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, TIN } from './homesShape.ts';
+import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, snowed, type N } from './night.ts';
+import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, THATCH, EARTH, TIN } from './homesShape.ts';
 import { fronts, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
@@ -48,7 +48,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
     If(is(KAWARA), () => {
       // rows of curved clay tiles: a round rib every 27 cm, a step every 24 cm down the slope
       const col: N = fract(p.x.div(0.27)), rib: N = abs(col.sub(0.5)).mul(2), step1: N = fract(p.y.div(0.24)), id: N = hash(floor(vec2(p.x.div(0.27), p.y.div(0.24))).add(seed.mul(9))), near: N = smoothstep(0.12, 0.03, max(wx, wy)), near2: N = smoothstep(0.4, 0.1, wx);
-      const round: N = mix(float(0.62), smoothstep(0.15, 0.95, rib).mul(0.75).add(0.3), near2), lap: N = mix(float(1), smoothstep(0, 0.14, step1).mul(0.6).add(0.45), near), moss: N = smoothstep(0.55, 0.85, wear.y.mul(0.7).add(wear.w.mul(0.4)));
+      const round: N = mix(float(0.62), smoothstep(0.15, 0.95, rib).mul(0.5).add(0.4), near2), lap: N = mix(float(1), smoothstep(0, 0.14, step1).mul(0.6).add(0.45), near), moss: N = smoothstep(0.55, 0.85, wear.y.mul(0.7).add(wear.w.mul(0.4)));
       c.assign(mix(mix(vec3(0.105, 0.108, 0.116), vec3(0.15, 0.13, 0.11), step(0.8, fract(seed.mul(3.1)))), vec3(0.075, 0.08, 0.05), moss.mul(0.45)).mul(round).mul(lap).mul(mix(float(0.85), id.mul(0.4).add(0.65), near)).mul(1.35)); gloss.assign(round.mul(lap).mul(0.9));
     }).ElseIf(is(MACHIYA), () => {
       // bays between posts: lattice with light behind it, sliding doors, clay walls
@@ -115,10 +115,19 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       const red: N = vec3(0.44, 0.082, 0.032), gapTone: N = mix(vec3(0.5, 0.4, 0.27), vec3(0.09, 0.02, 0.012), k.z), flat: N = mix(mix(gapTone.mul(row.mul(-0.35).add(1)), red, bar), vec3(0.8, 0.74, 0.62), tip.mul(bar)), rim: N = step(0.34, p.y).mul(k.z);
       c.assign(mix(flat, vec3(0.3, 0.06, 0.025), rim)); shine.assign(c.mul(vec3(1, 0.72, 0.4)).mul(k.w.mul(0.5)).mul(mix(p.y.mul(0.16).add(0.62), float(0.7), k.z)));
     });
+    If(is(THATCH), () => { // stalks that lie down the slope, darker where rain and moss worked on them; at the gable their cut layers
+      const cut: N = step(1.5, k.z), a1: N = map4(grime.wear, vec2(p.x.mul(2.6), p.y.mul(0.23)).add(seed.mul(3))).toVar(), a2: N = map4(grime.asphalt, vec2(p.x.mul(1.9), p.y.mul(0.16))).toVar(), lay: N = map4(grime.wear, vec2(p.x.mul(0.35), p.y.mul(2.4))).toVar(), stalk: N = mix(a1.y.mul(0.6).add(a2.z.mul(0.5)), lay.y.mul(0.8).add(lay.w.mul(0.3)), cut), near: N = smoothstep(0.1, 0.01, max(wx, wy));
+      const step1: N = fract(p.y.div(0.62)), rows: N = smoothstep(0, 0.12, step1).mul(0.3).add(0.72); c.assign(mix(vec3(0.075, 0.055, 0.036), vec3(0.3, 0.225, 0.135), stalk.mul(mix(float(0.7), a2.w.mul(0.8).add(0.6), near))).mul(mix(rows, float(0.95), cut)).mul(smoothstep(0.45, 0.8, wear.y).mul(-0.4).add(1)).mul(k.z.equal(1).select(float(0.6), float(1))));
+    });
+    If(is(EARTH), () => { // clay with chopped straw, washed out below the eaves, cracked and stained at the foot
+      const a1: N = map4(grime.concrete, vec2(p.x, p.y.negate()).div(2.7)).toVar(), a2: N = map4(grime.wear, vec2(p.x.div(7), p.y.div(3)).add(seed)).toVar(), fleck: N = map4(grime.asphalt, vec2(p.x.mul(1.4), p.y.mul(0.8))).toVar();
+      c.assign(mix(vec3(0.42, 0.3, 0.155), vec3(0.6, 0.45, 0.25), a2.y.mul(0.7).add(a1.x.mul(0.3))).mul(fleck.z.mul(0.22).add(0.88)).mul(a1.y.mul(-0.2).add(1)).mul(smoothstep(0.15, 0.75, p.y.sub(a2.w.mul(0.35))).mul(0.42).add(0.58)).mul(smoothstep(1.85, 1.5, p.y).mul(0.35).add(0.65)));
+    });
     // a road may lead through the hills: they open up before you
     // hills are a backdrop for the town they stand around: never from behind, never close by
     If(is(HILL).and(positionWorld.sub(cameraPosition).length().lessThan(230).or(dot(eye, normalWorldGeometry).greaterThan(-0.02))), () => { Discard(); });
-    If(is(HILL), () => { const t: N = map4(grime.wear, at.yx.div(210)).toVar(); c.assign(vec3(0)); shine.assign(mix(vec3(0.0075, 0.0105, 0.0125), vec3(0.016, 0.021, 0.028), p.y.mul(0.8).add(t.y.mul(0.4)))); });
+    If(is(HILL), () => { const t: N = map4(grime.wear, at.yx.div(210)).toVar(); c.assign(vec3(0)); shine.assign(mix(vec3(0.0075, 0.0105, 0.0125), vec3(0.016, 0.021, 0.028), p.y.mul(0.8).add(t.y.mul(0.4)))); const gully: N = map4(grime.wear, vec2(p.x.mul(0.9), p.y.mul(0.55)).add(k.y.mul(3))).toVar(), wood1: N = map4(grime.wear, vec2(p.x.mul(5.3), p.y.mul(2.1))).toVar(), trees1: N = smoothstep(0.42, 0.6, gully.y.mul(0.65).add(wood1.y.mul(0.4)).sub(p.y.mul(0.16))); // woods in the folds, white slopes above
+      shine.assign(mix(shine, mix(vec3(0.15, 0.17, 0.215).mul(gully.z.mul(0.5).add(0.7)), vec3(0.028, 0.034, 0.044), trees1.mul(0.9)).mul(p.y.mul(0.5).add(0.6)).mul(mix(float(0.8), float(2), k.y)), night.snow)); });
     c.assign(snowed(c, n, at)); const light: N = lightOn(at, n).toVar(), flat: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(3);
     // wet tiles and glass take up the glow of the sky over the city
     // snow under a clear night sky; the forests below it lose themselves in the dark
@@ -126,7 +135,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       far.assign(fujiLook(p, n));
     });
     If(is(FUJI), () => { c.assign(vec3(0)); shine.assign(vec3(0)); gloss.assign(0); });
-    return mix(vec3(0), far, step(13.5, kind)).add(hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12)))).mul(step(kind, 13.5)));
+    const other: N = step(0.5, abs(kind.sub(FUJI))); return mix(far, vec3(0), other).add(hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12)))).mul(other));
   })() as N;
   return m;
 }

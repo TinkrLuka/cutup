@@ -41,7 +41,8 @@ export function treeMaterial(whole = false): THREE.MeshBasicNodeMaterial {
   const cell = (q: N): N => q.mul(0.485).add(0.5).clamp(0.008, 0.992).add(1).div(2), bough = (): N => texture(leaves, cell(varying(attribute('glow', 'vec3')).xy)) as N;
   const far = (): N => { const p: N = vec2(positionWorld.x.mul(0.8).add(positionWorld.z), positionWorld.y).div(1.9).toVar(), g: N = p, q: N = abs(fract(p.mul(0.5)).mul(2).sub(1)).mul(1.5).sub(0.75); return (texture(leaves, cell(q)) as N).grad(g.dFdx().mul(0.36), g.dFdy().mul(0.36)); };
   return grown((kind, deep, light, n, high) => {
-    const pic: N = (whole ? far() : bough()).toVar(), needles: N = mix(pic.rgb, vec3(0.72, 1, 0.62).mul(dot(pic.rgb, vec3(0.3, 0.55, 0.15))), 0.5).mul(light.w.mul(0.35).add(0.62)), bark: N = barkLook(whole ? positionWorld.x.add(positionWorld.z) : deep, positionWorld.y, vec3(0.15, 0.088, 0.055), vec3(0.2, 0.15, 0.115));
+    const pic: N = (whole ? far() : bough()).toVar(), needles: N = mix(pic.rgb, vec3(0.72, 1, 0.62).mul(dot(pic.rgb, vec3(0.3, 0.55, 0.15))), 0.5).mul(light.w.mul(0.35).add(0.62)).toVar(), bark: N = barkLook(whole ? positionWorld.x.add(positionWorld.z) : deep, positionWorld.y, vec3(0.15, 0.088, 0.055), vec3(0.2, 0.15, 0.115));
+    needles.assign(mix(needles, vec3(0.55, 0.6, 0.68), smoothstep(0.3, 0.62, map4(grime.wear, positionWorld.xz.add(positionWorld.y).div(3.1)).y.mul(0.5).add(deep.mul(0.45))).mul(night.snow).mul(0.62)));
     const moon: N = dot(n, vec3(...MOON)).max(0).mul(0.85).add(0.16), up: N = exp(high.sub(7).max(0).mul(-0.22)); // lamps reach only the lower boughs
     return mix(bark, needles, kind).mul(light.xyz.mul(up).mul(2.1).add(vec3(0.33, 0.42, 0.5).mul(moon))).mul(mix(float(1), deep.mul(whole ? 0.75 : 0.85).add(whole ? 0.32 : 0.2), kind));
   }, whole ? (kind, deep) => mix(float(1), far().a, kind.mul(smoothstep(0.35, 0.8, deep))) : (kind) => mix(float(1), bough().a, kind));

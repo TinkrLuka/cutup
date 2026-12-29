@@ -27,6 +27,8 @@ export const PLACES: Record<string, Place> = {
   himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [-47, -70, 15], busy: [0.25, 0.6] },
   onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
   sapporo: { title: 'Sapporo', part: 'Hokkaido', about: 'Susukino in deep snow', at: [141.3535, 43.0555], spot: [130, 26, 260], busy: [0.3, 0.55] },
+  shirakawa: { title: 'Shirakawa-go', part: 'Hida mountains', about: 'Thatched farmhouses deep in snow', at: [136.9065, 36.2575], spot: [-10, 200, 190], busy: [0.05, 0.16] },
+  kanazawa: { title: 'Kanazawa', part: 'Sea of Japan', about: 'Samurai quarter behind earth walls', at: [136.6505, 36.5632], spot: [-28, 40, 340], busy: [0.12, 0.38] },
 };
 
 export interface Stop { theme: string; name: string; /** degrees east and north */ at: [number, number] }
@@ -62,6 +64,11 @@ export const LINKS: Link[] = [
   { a: 'kabukicho', ga: 'Nagano', b: 'fujiyoshida', gb: 'Tokyo', busy: LAND, via: [stop('yellow tunnel', 'Kobotoke Tunnel', 139.21, 35.63), stop('pass', 'Otsuki', 138.94, 35.6)] },
   { a: 'fujiyoshida', ga: 'Kofu', b: 'magome', gb: 'Tokyo', busy: WILD, via: [stop('white tunnel', 'Misaka Tunnel', 138.77, 35.56)] },
   { a: 'fujiyoshida', ga: 'Hakone', b: 'minatomirai', gb: 'Kyoto', busy: WILD, via: [stop('pass', 'Lake Ashi', 139.0, 35.2)] },
+  // the snow country behind the mountains
+  { a: 'magome', ga: 'Kyoto', b: 'shirakawa', gb: 'Takayama', busy: WILD, via: [stop('pass', 'Takayama', 137.25, 36.13)] },
+  { a: 'shirakawa', ga: 'Kanazawa', b: 'kanazawa', gb: 'Shirakawa', busy: WILD, via: [stop('white tunnel', 'Gokayama Tunnel', 136.87, 36.42)] },
+  { a: 'kanazawa', ga: 'Kyoto', b: 'gion', gb: 'Nagano', busy: WILD, via: [stop('pass', 'Hokuriku road', 136.2, 35.75)] },
+  { a: 'kabukicho', ga: 'Nagano', b: 'kanazawa', gb: 'Tokyo', busy: WILD, via: [stop('yellow tunnel', 'Usui Tunnel', 138.65, 36.35), stop('pass', 'Nagano', 138.18, 36.65)] },
   // west
   { a: 'kabukicho', ga: 'Nagano', b: 'magome', gb: 'Tokyo', busy: WILD, via: [stop('white tunnel', 'Sasago Tunnel', 138.79, 35.61), stop('pass', 'Kiso valley', 137.7, 35.7)] },
   { a: 'minatomirai', ga: 'Kyoto', b: 'gion', gb: 'Yokohama', busy: LAND, via: [stop('pass', 'Hakone', 139.02, 35.23), stop('old town', 'Nagoya', 136.9, 35.17)] },

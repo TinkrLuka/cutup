@@ -50,6 +50,8 @@ export const night = {
   townAt: uniform(new THREE.Vector2()).setGroup(renderGroup) as N,
   /** what the narrow lanes of the town are paved with: 0 asphalt and pavement, 1 granite slabs, 2 slabs between field stones, 3 asphalt from wall to wall, 4 none: there the same picture marks lawns */
   paving: uniform(0).setGroup(renderGroup) as N,
+  /** a quarter whose lanes are laid with flat broken stones: middle in the metres of the town, reach */
+  quarter: uniform(new THREE.Vector3()).setGroup(renderGroup) as N,
   /** 1 in deep winter: whatever faces the sky is white */
   snow: uniform(0).setGroup(renderGroup) as N,
   /** 1 where the road runs through open country */
