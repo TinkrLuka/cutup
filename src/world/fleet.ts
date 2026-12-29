@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Fn, attribute, cameraPosition, cubeTexture, dot, float, frontFacing, instancedBufferAttribute, max, mix, normalWorld, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, If, attribute, cameraPosition, cubeTexture, dot, float, frontFacing, instancedBufferAttribute, max, mix, mx_noise_float, mx_worley_noise_vec2, normalWorld, normalize, positionWorld, reflect, smoothstep, texture, uniform, vec3, vec4 } from 'three/tsl';
 import { carLight, grime, hazed, lampLight, map4, night, type N } from './night.ts';
 
 // Everyday cars for the Tokyo map: made-up shapes in real sizes. A body is a skin over cross-sections along the
@@ -261,16 +261,34 @@ export interface Ride { ride: N; spot: N; tint: N }
 export const instancedRide = (n: number): Ride & { data: THREE.InstancedBufferAttribute[] } => { const data = [4, 3, 3].map((s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); return a; }); return { ride: instancedBufferAttribute(data[0]), spot: instancedBufferAttribute(data[1]), tint: instancedBufferAttribute(data[2]), data }; };
 export const singleRide = (): Ride & { values: [THREE.Vector4, THREE.Vector3, THREE.Vector3] } => { const v: [THREE.Vector4, THREE.Vector3, THREE.Vector3] = [new THREE.Vector4(), new THREE.Vector3(), new THREE.Vector3(0.5, 0.5, 0.5)]; return { ride: uniform(v[0]), spot: uniform(v[1]), tint: uniform(v[2]), values: v }; };
 
-export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = false): THREE.MeshBasicNodeMaterial {
+export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = false, windows: 'whole' | 'cracked' | 'open' = 'whole'): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: both ? THREE.DoubleSide : THREE.FrontSide });
   m.colorNode = Fn(() => {
-    const u: N = attribute('uv', 'vec2'), pic: N = (texture(sheet.colour, u) as N).rgb, mask: N = (texture(sheet.mask, u) as N).rgb, shine: N = (texture(sheet.glow, u) as N).rgb;
+    const u: N = attribute('uv', 'vec2'), pic: N = (texture(sheet.colour, u) as N).rgb, mask: N = (texture(sheet.mask, u) as N).rgb.toVar(), shine: N = (texture(sheet.glow, u) as N).rgb.toVar();
     const n0: N = normalize(normalWorld), eye: N = normalize(positionWorld.sub(cameraPosition)), n: N = dot(n0, eye).greaterThan(0).select(n0.negate(), n0);
     const psi: N = r.ride.z, fwd: N = vec3(psi.sin(), 0, psi.cos().negate()), side: N = vec3(psi.cos(), 0, psi.sin()), off: N = positionWorld.sub(r.spot);
     const at: N = vec3(r.ride.x.add(dot(off, fwd)), r.ride.y.add(dot(off, side)), off.y).toVar(), nr: N = vec3(dot(n, fwd), dot(n, side), n.y).toVar();
     // road film: grey-brown dust low down and on the tail
     const w: N = map4(grime.wear, at.xz.add(r.spot.xz).div(3)), dirt: N = smoothstep(0.75, 0.15, off.y).mul(0.5).add(0.1).mul(w.w.mul(0.7).add(0.4));
+    if (windows === 'open') Discard(mask.g.greaterThan(0.5)); // the frame around it stays
     let base: N = mix(pic, pic.mul(r.tint), mask.r);
+    if (windows === 'cracked') {
+      const p: N = attribute('position', 'vec3'), big: N = mx_worley_noise_vec2(p.mul(10)), small: N = mx_worley_noise_vec2(p.mul(27));
+      const line: N = smoothstep(0.045, 0, big.y.sub(big.x)).max(smoothstep(0.07, 0, small.y.sub(small.x)).mul(0.5)), haze: N = mx_noise_float(p.mul(5)).mul(0.5).add(0.5);
+      base = mix(base, vec3(0.62, 0.68, 0.68), line.mul(haze).add(0.05).mul(mask.g)); mask.y.assign(mask.g.mul(float(1).sub(line.mul(haze).mul(0.7))));
+    }
+    if (both) {
+      // where the metal is folded the paint flakes off in streaks, and a pushed-in lamp is a dead lamp
+      const h: N = attribute('hurt', 'float'), p: N = attribute('position', 'vec3'), painted: N = base.toVar();
+      If(h.greaterThan(0.02), () => {
+        // scratches run up and down where the noses slid over each other; cracks follow the folds
+        const line: N = mx_noise_float(p.mul(vec3(75, 4, 9))), patch: N = mx_noise_float(p.mul(3.1)), fold: N = float(1).sub(mx_noise_float(p.mul(vec3(6, 11, 8))).abs().mul(9)), s: N = line.mul(0.55).add(patch.mul(0.45)).max(fold.mul(0.4).add(patch.mul(0.4)).sub(0.12)).add(h.min(0.7).mul(0.5)).sub(0.36).mul(smoothstep(0.03, 0.2, h)), bare: N = smoothstep(0.02, 0.12, s).mul(mask.r).mul(0.8);
+        painted.assign(mix(painted, mix(vec3(0.2, 0.2, 0.21), vec3(0.36, 0.36, 0.37), smoothstep(0.1, 0.24, s)), bare).mul(float(1).sub(h.mul(0.35))));
+        shine.mulAssign(float(1).sub(smoothstep(0.3, 0.75, h.add(mx_noise_float(p.mul(9)).mul(0.2)))));
+        mask.mulAssign(float(1).sub(bare.mul(0.8)));
+      });
+      base = painted;
+    }
     base = mix(base, vec3(0.07, 0.062, 0.052), dirt.mul(float(1).sub(mask.g.mul(0.7))));
     const gutter: N = smoothstep(0.02, 0.5, off.y).mul(0.75).add(0.25);
     const light: N = lampLight(at, nr).mul(0.9).add(carLight(at, nr).xyz.mul(0.8)).add(vec3(0.035, 0.03, 0.03).mul(nr.z.mul(0.5).add(0.6)));

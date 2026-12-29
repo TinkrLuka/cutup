@@ -609,6 +609,7 @@ export class Traffic {
       return;
     }
     car.scrape = Math.max(car.scrape, 0.5);
+    crash.rub(0, slot, me.x, me.z, me.yaw, h.px, 0.55, h.pz, -h.nx, -h.nz, -rvx, -rvz);
     if (into <= 0) return;
     const arm = ax * h.nz - az * h.nx;
     const turn = K.bumpTurn * (1 - K.bumpEase * easy);
@@ -623,8 +624,8 @@ export class Traffic {
     car.refresh();
     if (into > 1.2) {
       const y = 0.55;
-      crash.dent(0, me.x, me.z, me.yaw, h.px, y, h.pz, -h.nx, -h.nz, j / mine, 0.6);
-      crash.dent(slot, tx, tz, tyaw, h.px, y, h.pz, h.nx, h.nz, j / mass, 0.6);
+      crash.dent(0, me.x, me.z, me.yaw, h.px, y, h.pz, -h.nx, -h.nz, j / mine, 0.6, slot, -rvx, -rvz);
+      crash.dent(slot, tx, tz, tyaw, h.px, y, h.pz, h.nx, h.nz, j / mass, 0.6, 0, rvx, rvz);
     }
     if (into > K.wakeAt || body) {
       if (!body) this.crashes++;
@@ -640,7 +641,8 @@ export class Traffic {
     car.registerHit(into, side);
   }
 
-  massOf(i: number): number { return this.kind[i] === TRUCK ? K.truckMass : K.carMass + this.halfLen[i] * K.carMassLong; }
+  /** box trucks carry a load, so they weigh more than their length says */
+  massOf(i: number): number { return this.kind[i] === TRUCK ? K.truckMass : K.carMass + this.halfLen[i] * K.carMassLong + Math.max(0, this.height[i] - 2.3) * 2400; }
 
   /** Turn a normally driving car into a 3D body, keeping its place and speed. */
   wake(i: number, road: Road): void {

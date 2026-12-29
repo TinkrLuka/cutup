@@ -1,8 +1,8 @@
 import { K } from './knobs.ts';
 import { Car, HALF_BODY, HALF_LENGTH, type Controls } from './car.ts';
-import { CrashWorld, type Shape } from './crash.ts';
+import { CrashWorld, WALL_HIT, type Shape } from './crash.ts';
 import type { CarSpec, Tune } from './params.ts';
-import type { Road } from './road.ts';
+import type { Road, RoadPoint } from './road.ts';
 import { MAX_TRAFFIC, Traffic } from './traffic.ts';
 
 /** Everything that moves, stepped together 120 times a second. */
@@ -19,7 +19,7 @@ export class Sim {
   shock = 0;
   /** biggest hit of the crash going on now */
   private worst = 0;
-  private jolt: Float64Array;
+  private jolt: Float64Array; private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private shape: Shape = { halfWid: HALF_BODY, halfLen: HALF_LENGTH, height: 1.42, mass: 0, truck: false };
 
   static async create(road: Road, spec: CarSpec, tune: Tune, seed = 11): Promise<Sim> {
@@ -52,7 +52,8 @@ export class Sim {
     this.shock = 0;
     if (crash.active[0]) this.tumble(input); else car.step(input, road);
     const w = car.wallDent;
-    if (w.strength > 0) crash.dent(0, car.pose.x, car.pose.z, car.pose.yaw, w.x, 0.55, w.z, w.nx, w.nz, w.strength, 0.8);
+    if (w.strength > 0) crash.dent(0, car.pose.x, car.pose.z, car.pose.yaw, w.x, 0.55, w.z, w.nx, w.nz, w.strength, 0.8, WALL_HIT, -car.vx, -car.vz);
+    if (car.scrape > 0 && !crash.active[0]) this.alongWall();
     traffic.step(road, car);
     if (car.wantsCrash) {
       car.wantsCrash = false;
@@ -65,6 +66,13 @@ export class Sim {
     this.hurt();
     if (!crash.active[0]) this.worst = 0;
     this.worst = Math.max(this.worst, this.shock);
+  }
+
+  /** The side nearest the wall rubs along it. */
+  private alongWall(): void {
+    const { car, crash } = this, p = car.pose, sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), side = Math.sign(p.d) || 1;
+    const lean = Math.atan2(Math.sin(p.yaw - this.road.at(p.s, this.pt).psi), 1) * side, on = Math.max(-1, Math.min(1, lean * 12)) * HALF_LENGTH * 0.86; // nose or tail first
+    crash.rub(0, WALL_HIT, p.x, p.z, p.yaw, p.x + sn * on + cs * side * HALF_BODY, 0.5, p.z - cs * on + sn * side * HALF_BODY, -Math.cos(this.pt.psi) * side, -Math.sin(this.pt.psi) * side, -car.vx, -car.vz);
   }
 
   private tumble(input: Controls): void {

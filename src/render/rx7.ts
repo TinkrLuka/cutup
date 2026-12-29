@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PHONE } from '../device.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Marks } from '../damage/marks.ts';
+import { MarkSheet } from './rx7Marks.ts';
 import { DamageModel } from '../damage/damage.ts';
 import type { CarModel } from './carMesh.ts';
 import { texture, uv } from 'three/tsl';
@@ -17,14 +19,19 @@ import { SKY, rx7Materials } from './rx7Materials.ts';
 export const RX7_SCALE = 1.04;
 const MIDDLE = 0.073; // how far the model's middle sits behind its origin
 const WHEELS = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
+/** painted surfaces that show scratches */
+const WORN = /^(orange|black|hoodblack|gloss)$/;
 const CALIPERS = ['caliper_FL', 'caliper_FR', 'caliper_RL', 'caliper_RR'];
 /** big outside surfaces only: the rest is inside their shadow anyway, and each caster is drawn twice */
 const CASTS = /^(orange|black|hoodblack|rubber|frit|underside)$/;
 
 export async function loadRx7(sun: THREE.Light | THREE.Light[], progress: (part: number) => void = () => {}): Promise<CarModel> {
   const base = `${import.meta.env.BASE_URL}rx7/`;
-  const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`, (e) => progress(Math.min(1, e.loaded / 5_229_012))), rx7Materials(base, sun)]);
+  const sheet = new MarkSheet();
+  const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`, (e) => progress(Math.min(1, e.loaded / 5_229_012))), rx7Materials(base, sun, sheet.target.texture)]);
   const model = assembleRx7(file.scene, mats);
+  model.sheet = sheet.target;
+  model.paintMarks = (renderer) => sheet.flush(renderer, model.marks!);
   // crack pictures, drawn by tools/glass-maps.mjs
   const [web, cells] = await Promise.all(['glass_web', 'glass_cells'].map((n) => new THREE.TextureLoader().loadAsync(`${base}tex/${n}${PHONE ? '_s' : ''}.png`)));
   for (const t of [web, cells]) { t.anisotropy = 8; t.flipY = false; t.wrapS = t.wrapT = t === web ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping; }
@@ -87,7 +94,7 @@ class Joined {
       for (let p: THREE.Object3D | null = o; p && p !== car; p = p.parent) if (p.name === 'interior' || p.name === 'steering') inside = true;
       if (cabin && inside && m.transparent) return; // stitching and logos, too small to see on a phone
       const g = new THREE.BufferGeometry(), from = o.geometry as THREE.BufferGeometry;
-      for (const k of ['position', 'normal', 'uv', '_ao']) g.setAttribute(k, from.getAttribute(k).clone());
+      for (const k of ['position', 'normal', 'uv', '_ao', 'rest', 'hurt']) if (from.getAttribute(k)) g.setAttribute(k, from.getAttribute(k).clone());
       g.setIndex(from.index!.clone());
       if (cabin && inside) {
         const c = (m as THREE.MeshStandardMaterial).color, tone = new Float32Array(g.getAttribute('position').count * 3);
@@ -126,6 +133,8 @@ class Joined {
       this.v.fromBufferAttribute(p, i).applyMatrix4(this.m).toArray(P.array, k);
       this.v.fromBufferAttribute(q, i).applyMatrix3(this.n).normalize().toArray(Q.array, k);
     }
+    const h = o.geometry.getAttribute('hurt'), H = to.into.geometry.getAttribute('hurt') as THREE.BufferAttribute | undefined;
+    if (h && H) { (H.array as Float32Array).set(h.array as Float32Array, to.at); H.addUpdateRange(to.at, p.count); H.needsUpdate = true; }
     this.send(P, to.at, p.count); this.send(Q, to.at, p.count);
   }
   private send(a: THREE.BufferAttribute, at: number, count: number): void { a.addUpdateRange(at * 3, count * 3); a.needsUpdate = true; }
@@ -216,11 +225,16 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   car.position.z = -MIDDLE * RX7_SCALE;
   body.add(car);
 
-  const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false });
+  const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false, shrug: 1.2, soft: 1.35, dings: true });
+  // where every painted spot was on the undamaged car: scratches stay on their panel when it bends or flies off
+  for (const s of damage.skins) if (WORN.test((s.mesh.material as THREE.Material).name)) { s.mesh.geometry.setAttribute('rest', new THREE.BufferAttribute(s.rest, 3)); s.mesh.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(s.count), 1)); }
+  root.traverse((o) => { if (o instanceof THREE.Mesh && WORN.test((o.material as THREE.Material).name) && !o.geometry.getAttribute('rest')) { const n = o.geometry.getAttribute('position').count; o.geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-9), 3)); o.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(n), 1)); } });
+  const marks = new Marks();
   const joined = new Joined(car, body, PHONE ? simpleCabin(mats) : null);
   damage.onShape = (mesh) => joined.shape(mesh);
   damage.onMoved = (object, gone) => joined.moved(object, gone);
   damage.onTouched = (hurt) => { if (!hurt) joined.restore(); };
+  damage.onRepair = () => marks.repair();
   // hood camera: the driver's view starts at the windshield, so nothing behind it is drawn
   const inside = ['windshield', 'interior', 'steering'].map(get);
   let shown = true;
@@ -228,5 +242,5 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     get visible() { return shown; },
     set visible(on: boolean) { shown = on; for (const o of inside) o.visible = on; },
   };
-  return { root, body, cabin, wheels, spinners, struts, apart: (on) => joined.apart(on), turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.9, 16], damage };
+  return { root, body, cabin, wheels, spinners, struts, apart: (on) => joined.apart(on), turnWheel: (i, perFrame) => looks[i].turn(perFrame), brakeLamp, brakeGlow: [0.9, 16], damage, marks };
 }

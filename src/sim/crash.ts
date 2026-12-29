@@ -30,7 +30,12 @@ export interface Impact {
   strength: number;
   /** how wide the contact was, m */
   spread: number;
+  /** what it hit: a slot, or WALL_HIT or ROAD_HIT, and how fast that slid over this car, in the car's own axes, m/s */
+  by: number; sx: number; sy: number; sz: number;
 }
+export const WALL_HIT = -1, ROAD_HIT = -2;
+/** Something slides along a car without a real blow. Same axes as Impact. */
+export interface Rub { slot: number; by: number; x: number; y: number; z: number; dx: number; dy: number; dz: number; sx: number; sy: number; sz: number }
 /** Metal sliding on road, wall or another car, in world metres. */
 export interface Scrape { x: number; y: number; z: number; vx: number; vy: number; vz: number; power: number }
 
@@ -64,6 +69,8 @@ export class CrashWorld {
   impactCount = 0;
   readonly scrapes: Scrape[] = [];
   scrapeCount = 0;
+  readonly rubs: Rub[] = [];
+  rubCount = 0;
   count = 0;
   /** 0 = raw physics, 1 = cars are helped to stay straight and on their wheels, yours most */
   forgive = 0;
@@ -90,6 +97,7 @@ export class CrashWorld {
   private nx = 0; private ny = 0; private nz = 0;
   private reading = 0;
   private lean = 0;
+  private met = WALL_HIT; private metPush = 0;
   private onWall = false;
   private onGround = false; // touching nothing but the road
   /** the player's car may still be put back on its wheels */
@@ -117,7 +125,8 @@ export class CrashWorld {
     this.q = f(4); this.pq = f(4);
     this.vx = f(); this.vy = f(); this.vz = f(); this.yawRate = f(); this.tumble = f();
     this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f(); this.bw = f(); this.loose = f(); this.rolled = f(); this.stuck = f(); this.slide = f(4);
-    for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0 });
+    for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0, by: WALL_HIT, sx: 0, sy: 0, sz: 0 });
+    for (let i = 0; i < 16; i++) this.rubs.push({ slot: 0, by: WALL_HIT, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, sx: 0, sy: 0, sz: 0 });
     for (let i = 0; i < 24; i++) this.scrapes.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, power: 0 });
 
     const w = (this.world = new RAPIER.World({ x: 0, y: -K.gravity, z: 0 }));
@@ -208,7 +217,7 @@ export class CrashWorld {
   }
 
   /** Report a dent that came from normal driving physics (world point and push direction). */
-  dent(slot: number, x: number, z: number, yaw: number, wx: number, wy: number, wz: number, dirX: number, dirZ: number, strength: number, spread: number): void {
+  dent(slot: number, x: number, z: number, yaw: number, wx: number, wy: number, wz: number, dirX: number, dirZ: number, strength: number, spread: number, by = WALL_HIT, slipX = 0, slipZ = 0): void {
     if (this.impactCount >= this.impacts.length) return;
     const s = Math.sin(yaw), c = Math.cos(yaw);
     const h = this.impacts[this.impactCount++];
@@ -217,10 +226,21 @@ export class CrashWorld {
     h.x = rx * c + rz * s; h.y = wy; h.z = -(rx * s - rz * c);
     h.dx = dirX * c + dirZ * s; h.dy = 0; h.dz = -(dirX * s - dirZ * c);
     h.strength = strength; h.spread = spread;
+    h.by = by; h.sx = slipX * c + slipZ * s; h.sy = 0; h.sz = -(slipX * s - slipZ * c);
+  }
+
+  /** Report that something slides along a car in normal driving. World point, direction it presses, and its speed over the car. */
+  rub(slot: number, by: number, x: number, z: number, yaw: number, wx: number, wy: number, wz: number, dirX: number, dirZ: number, slipX: number, slipZ: number): void {
+    if (this.rubCount >= this.rubs.length) return;
+    const s = Math.sin(yaw), c = Math.cos(yaw), h = this.rubs[this.rubCount++], rx = wx - x, rz = wz - z;
+    h.slot = slot; h.by = by;
+    h.x = rx * c + rz * s; h.y = wy; h.z = -(rx * s - rz * c);
+    h.dx = dirX * c + dirZ * s; h.dy = 0; h.dz = -(dirX * s - dirZ * c);
+    h.sx = slipX * c + slipZ * s; h.sy = 0; h.sz = -(slipX * s - slipZ * c);
   }
 
   /** Call at the start of each game step, before anything can report a hit. */
-  begin(): void { this.impactCount = 0; this.scrapeCount = 0; }
+  begin(): void { this.impactCount = 0; this.scrapeCount = 0; this.rubCount = 0; }
 
   step(road: Road, focus: number): void {
     if (this.count === 0) return;
@@ -383,7 +403,7 @@ export class CrashWorld {
    */
   private flip(i: number, strength: number): void {
     if (this.onGround) return;
-    const from = i ? K.flipAtNpc : K.flipAt;
+    const big = this.shapes[i].truck || this.shapes[i].height > 2.3, from = (i ? K.flipAtNpc : K.flipAt) * (big ? 1.5 : 1); // nobody tosses a truck
     if (strength < from || this.upright[i] < 0.5 || this.loose[i] > K.flipLoose - 0.4) return;
     this.loose[i] = K.flipLoose;
     const s = this.shapes[i], body = this.bodies[i];
@@ -393,7 +413,7 @@ export class CrashWorld {
     const pr = ((this.vx[i] - this.bx[i]) * -fz + (this.vz[i] - this.bz[i]) * fx) / strength;
     const off = Math.abs(pr) > 0.35 ? pr : -side;
     const how = Math.max(0, (Math.abs(off) - K.flipSide) / (1 - Math.min(0.95, K.flipSide)));
-    const power = (strength - from + 3) * (s.truck ? K.flipTruck : 1);
+    const power = (strength - from + 3) * (big ? K.flipTruck : 1);
     let rate = Math.min(K.flipRollMax, power * K.flipRoll) * how * Math.sign(off);
     let up = Math.min(K.flipLiftMax, power * K.flipLift) * (0.35 + 0.65 * how);
     let nose = -Math.min(3, power * K.flipNose * Math.max(0, 1 - how * 2)); // square hits only lift the tail
@@ -455,6 +475,7 @@ export class CrashWorld {
     let sum = 0;
     for (let k = 0; k < m.numContacts(); k++) sum += m.contactImpulse(k);
     const other = this.owner.get(this.other.handle);
+    if (sum > this.metPush) { this.metPush = sum; this.met = other ?? (this.other === this.ground ? ROAD_HIT : WALL_HIT); }
     const n = m.normal(this.n) as V;
     // rapier's normal leaves the first collider; the push on this car is the other way
     const sg = flipped ? 1 : -1;
@@ -491,7 +512,7 @@ export class CrashWorld {
 
   private contacts(i: number): void {
     this.reading = i;
-    this.onWall = false;
+    this.onWall = false; this.met = WALL_HIT; this.metPush = 0;
     this.onGround = true;
     this.hx = this.hy = this.hz = this.hw = this.nx = this.ny = this.nz = 0;
     this.lx0 = this.ly0 = this.lz0 = 1e12;
@@ -504,7 +525,7 @@ export class CrashWorld {
     const J = Math.hypot(this.nx, this.ny, this.nz);
     // what the car really felt: its change of speed, not every shove the solver made on the way
     const strength = Math.min(J / this.shapes[i].mass, Math.hypot(this.vx[i] - this.bx[i], this.vy[i] - this.by[i], this.vz[i] - this.bz[i]) + 0.1);
-    if (strength < 0.7) return;
+    if (strength < 0.7) { if (i === 0) this.slideOver(J); return; }
     // A box solver picks one corner to carry the whole hit, so even a dead square hit would turn the car.
     // Metal crumples and shares the load: put the push at the middle of the contact patch instead.
     // Both cars use the same point and opposite pushes, so the total spin is still conserved.
@@ -530,20 +551,35 @@ export class CrashWorld {
     this.flip(i, strength);
     if (strength > 1.5) { this.calm[i] = 0; this.brake[i] = Math.min(1, this.brake[i] + strength * K.hitBrake); }
     if (this.impactCount >= this.impacts.length) return;
-    // into the car's own space
-    const q = i * 4, qx = -this.q[q], qy = -this.q[q + 1], qz = -this.q[q + 2], qw = this.q[q + 3];
     const h = this.impacts[this.impactCount++];
+    h.slot = i; h.strength = strength;
+    h.spread = Math.hypot(this.lx1 - this.lx0, this.ly1 - this.ly0, this.lz1 - this.lz0);
+    this.tell(h, i, J);
+  }
+  /** Rubbing in a crash: marks on the paint, no blow. */
+  private slideOver(J: number): void {
+    if (this.rubCount >= this.rubs.length || J < 40) return;
+    const h = this.rubs[this.rubCount];
+    this.tell(h, 0, J);
+    if (Math.hypot(h.sx, h.sy, h.sz) > 2) { h.slot = 0; this.rubCount++; }
+  }
+  /** Fill in where the contact just read was, which way it pushed and how the other thing slid over it, in the car's own space. */
+  private tell(h: Impact | Rub, i: number, J: number): void {
+    const q = i * 4, qx = -this.q[q], qy = -this.q[q + 1], qz = -this.q[q + 2], qw = this.q[q + 3];
     const turn = (x: number, y: number, z: number, out: V): void => {
       const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
       out.x = x + qw * tx + qy * tz - qz * ty; out.y = y + qw * ty + qz * tx - qx * tz; out.z = z + qw * tz + qx * ty - qy * tx;
     };
     turn(this.hx / this.hw - this.x[i], this.hy / this.hw - this.y[i], this.hz / this.hw - this.z[i], this.a);
     turn(this.nx / J, this.ny / J, this.nz / J, this.b);
-    h.slot = i;
+    const o = this.met, rx = this.hx / this.hw - this.x[i], rz = this.hz / this.hw - this.z[i];
+    // speed of the other surface over this one, from the speeds just before the step
+    let vx = -(this.bx[i] - this.bw[i] * rz), vy = -this.by[i], vz = -(this.bz[i] + this.bw[i] * rx);
+    if (o >= 0) { vx += this.bx[o]; vy += this.by[o]; vz += this.bz[o]; }
+    turn(vx, vy, vz, this.t);
+    h.by = o; h.sx = this.t.x; h.sy = this.t.y; h.sz = this.t.z;
     h.x = this.a.x; h.y = this.a.y; h.z = this.a.z;
     h.dx = this.b.x; h.dy = this.b.y; h.dz = this.b.z;
-    h.strength = strength;
-    h.spread = Math.hypot(this.lx1 - this.lx0, this.ly1 - this.ly0, this.lz1 - this.lz0);
   }
 
   private placeGround(): void { this.ground.setTranslation({ x: 0, y: -1, z: 0 }); }

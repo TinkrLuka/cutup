@@ -59,7 +59,9 @@ function streetCopy(kind: number, skins: Skin[], sheet: Sheet, cube: THREE.CubeT
   for (const p of skins) { const mesh = new THREE.Mesh(p.geometry.clone().scale(size.x, size.y, size.z), m); mesh.name = p.name; if (p.role === 'wheel') { const c = new THREE.Vector3(); mesh.geometry.computeBoundingBox(); mesh.geometry.boundingBox!.getCenter(c); mesh.geometry.translate(-c.x, -c.y, -c.z); mesh.position.copy(c); wheels.push(mesh); } root.add(mesh); }
   const inside = new THREE.Mesh(core(k), coreLook()); inside.name = 'inside'; root.add(inside);
   root.visible = false;
-  const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2, shrug: 4, hold: 1.7 });
+  const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2, shrug: 4, hold: 1.7, dings: true, panes: [bodywork(sheet, cube, ride, true, 'cracked'), bodywork(sheet, cube, ride, true, 'open')] });
+  // how far each spot is pushed in: folded paint cracks off, lamps go out
+  root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === m) o.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(o.geometry.getAttribute('position').count), 1)); });
   return { root, damage, paint: [], shades: [], truck, owner: -1, born: 0, size, kind, ride };
 }
 
@@ -112,6 +114,9 @@ export class TrafficMesh {
   /** which everyday car stands for traffic car i */
   private kindOf(tr: Traffic, i: number): number { return tr.kind[i] === TRUCK ? 4 : tr.halfLen[i] > 2.8 ? 3 : tr.height[i] < 1.47 ? 0 : tr.height[i] < 1.58 ? 1 : 2; }
   private colour(tr: Traffic, i: number, k: number): number[] { const p = KINDS[k].paints, v = Math.sin(i * 12.9 + tr.born[i] * 78.2) * 43758.5; return p[Math.floor((v - Math.floor(v)) * p.length)]; }
+
+  /** its paint, linear */
+  paintOf(i: number, tr: Traffic): readonly number[] { if (this.fleet.length) return this.colour(tr, i, this.kindOf(tr, i)); const v = tr.shade[i]; return [v, v, v]; }
 
   /** The camera never goes through a car: it rises over whatever is where it wants to be. */
   clear(cam: THREE.Camera, dt: number): void {
@@ -241,7 +246,7 @@ export class TrafficMesh {
     const cc = this.cars.instanceColor!.array as Float32Array;
     const kc = this.trucks.instanceColor!.array as Float32Array;
     const tc = this.tails.instanceColor!.array as Float32Array;
-    const lit = time % 0.72 < 0.4;
+    const lit = time % 0.72 < 0.4, drawn = this.fleet.length > 0;
     for (const f of this.fleet) f.mesh.count = 0;
     for (let k = 0; k < this.copies.length; k++) {
       const c = this.copies[k];
@@ -284,7 +289,8 @@ export class TrafficMesh {
       } else { this.put(truck ? ka : ca, i, m, w, h, l); this.hide(truck ? ca : ka, i); }
       if (this.fleet.length) {
         const kind = this.kindOf(tr, i), f = this.fleet[kind], way = road.at(tr.s[i], p).psi + tr.yaw[i], up = this.rise ? road.height(tr.s[i]) + road.bank(tr.s[i]) * tr.d[i] : 0;
-        const on = tr.wreck[i] === 3 ? -0.15 : tr.braking[i], wx = m[9] + ox, wz = m[11] + oz;
+        // a crashed car shows its hazard lamps by its own, bent, lamps
+        const warn = tr.wreck[i] > 0 || (body && tr.hurt[i] > 0.1), on = tr.wreck[i] === 3 ? -0.15 : warn ? (lit ? 0.55 : 0) : tr.braking[i], wx = m[9] + ox, wz = m[11] + oz;
         if (copy) { copy.ride!.values[0].set(tr.s[i], tr.d[i], way, on); copy.ride!.values[1].set(wx, up, wz); }
         else {
           const n = f.mesh.count++, [a, b2, c2] = f.ride.data, t = this.colour(tr, i, kind);
@@ -297,7 +303,7 @@ export class TrafficMesh {
       if (dead || (copy && copy.damage.rear > 0.14)) this.hide(ta, i); else this.put(ta, i, m, w, lampH, l * 1.004);
       const sig = tr.lamp(i);
       const hazard = (body && tr.hurt[i] > 0.1) || (tr.wreck[i] > 0 && !dead);
-      if (lit && (sig !== 0 || hazard) && !(copy && Math.max(copy.damage.rear, copy.damage.front) > 0.3)) this.put(ba, i, m, w * 1.01 * (sig || 1), lampH, l * 1.008); else this.hide(ba, i);
+      if (lit && (sig !== 0 || hazard) && !(copy && Math.max(copy.damage.rear, copy.damage.front) > (drawn ? 0.03 : 0.3))) this.put(ba, i, m, w * 1.01 * (sig || 1), lampH, l * 1.008); else this.hide(ba, i);
       const c = truck ? kc : cc;
       c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = tr.shade[i];
       const b = tr.braking[i] ? 1 : 0.28;

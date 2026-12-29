@@ -14,6 +14,8 @@ import { RoadMesh } from './render/roadMesh.ts';
 import { Skids } from './render/skids.ts';
 import { TrafficMesh } from './render/trafficMesh.ts';
 import { Settings } from './settings.ts';
+import { CONCRETE } from './damage/marks.ts';
+import { hills } from './render/hills.ts';
 import { setCrackedGlass } from './damage/damage.ts';
 import { Effects, crackedGlassMaterial } from './render/effects.ts';
 import { STEP, type Pose } from './sim/car.ts';
@@ -192,23 +194,27 @@ async function boot(): Promise<void> {
     }
     // a softer thump for driving hits; big crashes are heard through their dents below
     if (car.hit > 0) { rig.hit(0.25 + Math.min(1, car.hit / 16), car.hitSide); input.feel(Math.min(1, car.hit / 16), 0.35 + car.hit / 16, now, true); }
-    if (crash.impactCount) crashEvents(now);
+    if (crash.impactCount || crash.rubCount) crashEvents(now);
     for (let i = 0; i < crash.scrapeCount; i++) {
       const c = crash.scrapes[i];
       if (Math.abs(c.x - car.pose.x) > 120 || Math.random() > K.scrapeSparks) continue;
       const k = 0.35 + Math.random() * 0.5;
       effects.spark(c.x - ox, c.y + 0.03, c.z - oz, c.vx * k + (Math.random() - 0.5) * 5, 1 + Math.random() * 4, c.vz * k + (Math.random() - 0.5) * 5);
     }
-    if (car.scrape > 0.3 && car.speed > 12 && !sim.tumbling && Math.random() < 0.5) {
-      const side = Math.sign(car.pose.d) || 1;
-      effects.spark(car.pose.x + Math.cos(car.pose.yaw) * side * 0.95 - ox, 0.5, car.pose.z + Math.sin(car.pose.yaw) * side * 0.95 - oz, car.vx * 0.6 + (Math.random() - 0.5) * 4, 1 + Math.random() * 3, car.vz * 0.6 + (Math.random() - 0.5) * 4);
+    // rubbing along a wall or another car: sparks where they touch
+    if (crash.rubCount && !sim.tumbling && Math.random() < 0.5) {
+      const h = crash.rubs[0];
+      if (Math.hypot(h.sx, h.sz) > (h.by < 0 ? 12 : 3)) { placePlayer(); model.root.localToWorld(at3.set(h.x, h.y, h.z)); effects.spark(at3.x, at3.y, at3.z, car.vx * 0.6 + (Math.random() - 0.5) * 4, 1 + Math.random() * 3, car.vz * 0.6 + (Math.random() - 0.5) * 4); }
     }
   };
 
   /** Velocity of whichever car is being bent, used by the pieces that fly off it. */
-  const carry = new THREE.Vector3();
+  const carry = new THREE.Vector3(), onRoad = { x: 0, z: 0, psi: 0, k: 0 };
+  /** paint colour of whatever touched the player's car */
+  const colourOf = (by: number): readonly number[] => by > 0 ? trafficMesh.paintOf(by - 1, traffic) : by === 0 ? [0.75, 0.16, 0.01] : CONCRETE;
   const at3 = new THREE.Vector3();
-  const pieces = (d: typeof model.damage): void => {
+  const out3 = new THREE.Vector3(), turn4 = new THREE.Quaternion();
+  const pieces = (d: typeof model.damage, slot: () => number): void => {
     d.onShatter = (centre, area, pane) => {
       d.root.localToWorld(at3.copy(centre));
       if (!pane.look) effects.glass(at3.x, at3.y, at3.z, carry.x, carry.y, carry.z, area);
@@ -217,11 +223,73 @@ async function boot(): Promise<void> {
       const now = performance.now();
       if (now - lastGlass > 70) { lastGlass = now; sound.play('glass', near(at3.x, at3.z)); }
     };
-    d.onDetach = (object) => effects.throwPart(object, carry.x, carry.y, carry.z);
+    d.onDetach = (object, push) => {
+      // a bumper drops off its clips and is dragged under or left behind; a lid is thrown up by the wind; small things burst away from the blow
+      const bumper = /bumper/i.test(object.name), lid = /hood|bonnet|trunk|tailgate/i.test(object.name), n = slot();
+      out3.set(-push.x * 2, bumper ? 0.3 : lid ? 1.6 + Math.random() * K.partUp * 0.7 : 0.5 + Math.random() * K.partUp * 0.4, -push.z * (bumper ? 0.6 : 2));
+      if (bumper) out3.x += (Math.random() < 0.5 ? -1 : 1) * (0.6 + Math.random() * 1.4);
+      d.root.getWorldQuaternion(turn4); out3.applyQuaternion(turn4);
+      effects.throwPart(object, turn4, ox, oz, n, n > 0 ? traffic.s[n - 1] : car.pose.s, carry.x, carry.y, carry.z, out3);
+    };
+    d.onDrag = (spot) => {
+      if (Math.random() > 0.5) return;
+      d.root.localToWorld(at3.copy(spot));
+      effects.spark(at3.x, 0.03, at3.z, carry.x * 0.55 + Math.random() * 2 - 1, 0.5 + Math.random() * 1.8, carry.z * 0.55 + Math.random() * 2 - 1);
+    };
   };
   const near = (x: number, z: number): number => 1 / (1 + ((x + ox - car.pose.x) ** 2 + (z + oz - car.pose.z) ** 2) / 900);
-  pieces(model.damage);
-  for (const c of trafficMesh.copies) pieces(c.damage);
+  pieces(model.damage, () => 0);
+  for (const c of trafficMesh.copies) pieces(c.damage, () => c.owner + 1);
+  effects.onKnock = (x, z, power) => { const now = performance.now(); if (now - lastHit > 90) { lastHit = now; sound.play('hit', near(x - ox, z - oz) * power * 0.35); } };
+
+  /** Speed of a car of the crash or of normal traffic, for what flies off it. */
+  const carryOf = (slot: number): void => {
+    if (slot === 0) carry.set(car.vx, sim.tumbling ? crash.vy[0] : 0, car.vz);
+    else if (crash.active[slot]) carry.set(crash.vx[slot], crash.vy[slot], crash.vz[slot]);
+    else { const psi = road.at(traffic.s[slot - 1], onRoad).psi + traffic.yaw[slot - 1], v = traffic.speed[slot - 1]; carry.set(Math.sin(psi) * v, 0, -Math.cos(psi) * v); }
+  };
+  const lie = { s: 0, d: 0 }, spotOut = { d: 0, left: 0, right: 0, psi: 0, open: route !== null };
+  effects.where = (x, z, body) => {
+    road.project(x, z, body.guess, lie); body.guess = lie.s;
+    spotOut.d = lie.d; spotOut.left = road.edge(lie.s, -1); spotOut.right = road.edge(lie.s, 1); spotOut.psi = road.at(lie.s, onRoad).psi;
+    return spotOut;
+  };
+  if (route) {
+    const m = { x: 0, z: 0, psi: 0, k: 0 }, far = { s: 0, d: 0 };
+    hills.probe = (x, z, out) => {
+      const me = car.pose; route.at(me.s, m);
+      const sn = Math.sin(m.psi), cs = Math.cos(m.psi), wx = x + ox, wz = z + oz, dx = wx - me.x, dz = wz - me.z, sl = route.slope(me.s), b = route.bank(me.s), ahead = dx * sn - dz * cs;
+      route.project(wx, wz, me.s + ahead, far);
+      const psi = route.at(far.s, m).psi, sn1 = Math.sin(psi), cs1 = Math.cos(psi), sl1 = route.slope(far.s), b1 = route.bank(far.s);
+      out.up = route.height(far.s) + b1 * far.d - route.height(me.s) - b * me.d - sl * ahead - b * (dx * cs + dz * sn);
+      out.gx = sl1 * sn1 + b1 * cs1 - sl * sn - b * cs; out.gz = -sl1 * cs1 + b1 * sn1 + sl * cs - b * sn;
+    };
+  }
+  /** What hangs swings, and the cars around are told to the loose parts on the road. */
+  const loose = (dt: number): void => {
+    const up = sim.tumbling ? crash.upright[0] : 1;
+    if (model.damage.hangs) { placePlayer(); carryOf(0); model.damage.swing(dt, car.speed, up); }
+    for (const c of trafficMesh.copies) if (c.owner >= 0 && c.damage.hangs) {
+      const i = c.owner, body = crash.active[i + 1] === 1;
+      trafficMesh.snap(c, i, crash, traffic, road, ox, oz); carryOf(i + 1);
+      c.damage.swing(dt, Math.hypot(carry.x, carry.z), body ? crash.upright[i + 1] : 1);
+    }
+    let any = false; effects.blockCount = 0;
+    for (const p of effects.chunks) if (p.on) { any = true; if (car.pose.s - p.guess > 260) { p.on = false; if (p.object) p.object.visible = false; } }
+    if (!any) return;
+    const add = (id: number, x: number, z: number, yaw: number, halfWid: number, halfLen: number, high: number): void => {
+      if (effects.blockCount >= effects.blocks.length) return;
+      carryOf(id); const b = effects.blocks[effects.blockCount++];
+      b.id = id; b.x = x; b.z = z; b.yaw = yaw; b.halfWid = halfWid; b.halfLen = halfLen; b.high = high; b.vx = carry.x; b.vz = carry.z;
+    };
+    add(0, car.pose.x, car.pose.z, car.pose.yaw, 0.95, 2.3, 1.2);
+    for (let i = 0; i < traffic.live.length; i++) {
+      if (!traffic.live[i] || Math.abs(traffic.s[i] - car.pose.s) > 70) continue;
+      if (crash.active[i + 1]) { if (crash.y[i + 1] < 0.5) add(i + 1, crash.x[i + 1], crash.z[i + 1], crash.yaw(i + 1), traffic.halfWid[i], traffic.halfLen[i], traffic.height[i]); continue; }
+      const p = road.at(traffic.s[i], onRoad), d = traffic.d[i];
+      add(i + 1, p.x + Math.cos(p.psi) * d, p.z + Math.sin(p.psi) * d, p.psi + traffic.yaw[i], traffic.halfWid[i], traffic.halfLen[i], traffic.height[i]);
+    }
+  };
 
   const placePlayer = (): void => {
     if (sim.tumbling) {
@@ -239,15 +307,14 @@ async function boot(): Promise<void> {
       const h = crash.impacts[i];
       const mine = h.slot === 0;
       let d = model.damage;
-      if (mine) { placePlayer(); carry.set(car.vx, sim.tumbling ? crash.vy[0] : 0, car.vz); }
+      if (mine) { placePlayer(); carryOf(0); model.marks?.hit(h, Math.max(1.5, h.strength * 2), h.spread, colourOf(h.by)); }
       else {
         if (h.strength < 0.9) continue;
         const n = h.slot - 1;
         const c = trafficMesh.copy(n, traffic, car.pose.s);
         if (!c) continue;
         trafficMesh.snap(c, n, crash, traffic, road, ox, oz);
-        if (crash.active[h.slot]) carry.set(crash.vx[h.slot], crash.vy[h.slot], crash.vz[h.slot]);
-        else carry.set(Math.sin(car.pose.yaw) * traffic.speed[n], 0, -Math.cos(car.pose.yaw) * traffic.speed[n]);
+        carryOf(h.slot);
         d = c.damage;
       }
       const sc = d.root.scale;
@@ -257,9 +324,12 @@ async function boot(): Promise<void> {
       if (loud > 0.05 && (now - lastHit > 60 || h.strength > 8)) { lastHit = now; sound.play('hit', loud); }
       const n = Math.min(60, Math.round(h.strength * K.sparks));
       if (h.strength > 2.5) for (let k = 0; k < n; k++) effects.spark(at3.x, at3.y, at3.z, carry.x * 0.6 + (Math.random() - 0.5) * K.sparkSpread, Math.random() * K.sparkUp, carry.z * 0.6 + (Math.random() - 0.5) * K.sparkSpread);
-      if (h.strength > 7) for (let k = 0; k < 4; k++) effects.puff(at3.x, at3.y, at3.z, carry.x * 0.3 + (Math.random() - 0.5) * 4, 0.6, carry.z * 0.3 + (Math.random() - 0.5) * 4, 0.5, 0.5, 0.35, 1.1);
+      // bits of plastic, lamp and paint
+      if (h.strength > 2.2) effects.bits(at3.x, at3.y, at3.z, carry.x, carry.z, Math.min(26, Math.round(h.strength * 2.2)), colourOf(h.slot));
+      if (h.strength > 5) for (let k = 0; k < 4; k++) effects.puff(at3.x, at3.y, at3.z, carry.x * 0.3 + (Math.random() - 0.5) * 4, 0.6, carry.z * 0.3 + (Math.random() - 0.5) * 4, 0.5, 0.5, 0.35, 1.1);
       if (mine && h.strength > 2) { rig.hit(Math.min(1.4, h.strength / 12), Math.sign(h.x) || 1); input.feel(1, 1, now, true); }
     }
+    for (let i = 0; i < crash.rubCount; i++) { const h = crash.rubs[i]; if (h.slot === 0) model.marks?.rub(h, STEP, colourOf(h.by), h.by < 0 ? 0.62 : 0.4, h.by < 0 ? 2 : 0.5); }
     if (sim.shock > K.slowAt) slow = Math.max(slow, K.slowTime);
   };
 
@@ -271,7 +341,7 @@ async function boot(): Promise<void> {
     wetAt += dt * Math.min(70, car.speed * 1.4);
     for (; wetAt > 1; wetAt--) {
       const i = Math.random() < 0.5 ? 2 : 3, v = 0.55 + Math.random() * 0.25;
-      effects.puff(car.wheelX[i] - ox, 0.12, car.wheelZ[i] - oz, car.vx * v + (Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.3, car.vz * v + (Math.random() - 0.5) * 1.5, 0.05, 0.35 + car.speed * 0.006, Math.min(0.09, car.speed * 0.0016), 0.5);
+      effects.puff(car.wheelX[i] - ox, 0.12, car.wheelZ[i] - oz, car.vx * v + (Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.3, car.vz * v + (Math.random() - 0.5) * 1.5, 0.5, 0.35 + car.speed * 0.006, Math.min(0.09, car.speed * 0.0016), 0.5);
     }
   };
   const smoke = (dt: number): void => {
@@ -292,7 +362,6 @@ async function boot(): Promise<void> {
   };
 
   /** Tire marks and tire smoke for you and for every car that is sliding. */
-  const onRoad = { x: 0, z: 0, psi: 0, k: 0 };
   let puffs = 0;
   const burn = (x: number, z: number, vx: number, vz: number, slip: number): void => {
     const much = Math.min(1, (slip - K.tireSmokeFrom) * 0.35) * K.tireSmoke;
@@ -392,7 +461,7 @@ async function boot(): Promise<void> {
       trafficMesh.clear(camera, dt);
     }
     camera.updateMatrixWorld();
-    effects.update(simDt, camera);
+    effects.update(simDt, camera, ox, oz);
     if (model.glass) { model.glass.carry.set(car.vx, tumbling ? crash.vy[0] : 0, car.vz); model.glass.update(simDt); }
 
     if (tokyo) {
@@ -447,7 +516,8 @@ async function boot(): Promise<void> {
     if (ran) input.consumed();
     if (car.dead && !wrecked) { wrecked = true; hud.hold(PHONE ? 'Your car is wrecked. Tap Reset for a new one' : 'Your car is wrecked. Press R for a new one'); }
     smoke(simDt);
-    model.damage.update(BUDGET.bend);
+    loose(simDt);
+    model.damage.update(BUDGET.bend); model.paintMarks?.(renderer);
     trafficMesh.work(BUDGET.work);
 
     sound.update(car, preset, settings.camera.volume, dt);
@@ -496,12 +566,14 @@ async function boot(): Promise<void> {
   setCrackedGlass(cracked);
   scene.add(sample);
   const samples = trafficMesh.copies;
+  let look = 0;
   for (const mode of ['chase', 'hood', 'chase'] as const) {
     rig.mode = mode;
     rig.snap();
     traffic.enabled = true;
     draw(1 / 60);
-    samples.forEach((c, i) => { c.root.visible = true; c.root.position.set(model.root.position.x + (i % 6) * 2.4 - 6, 0, model.root.position.z - 16 - i); });
+    look++;
+    samples.forEach((c, i) => { c.damage.preview((look % 3) as 0 | 1 | 2); c.root.visible = true; c.root.position.set(model.root.position.x + (i % 6) * 2.4 - 6, 0, model.root.position.z - 16 - i); });
     sample.position.set(model.root.position.x, 1, model.root.position.z - 8);
     effects.puff(sample.position.x, 1, sample.position.z, 0, 0, 0, 0.3, 0.5, 0.4, 0.1);
     effects.spark(sample.position.x, 1, sample.position.z, 0, 1, 0);
@@ -520,6 +592,8 @@ async function boot(): Promise<void> {
       d.hit(0.8, 0.8, 0.5, -1, 0, 0, strength, 1);
       while (d.busy) d.update(50);
     }
+    model.marks?.hit({ x: 0, y: 0.5, z: -2.3, dx: 0, dy: 0, dz: 1, sx: 5, sy: 0, sz: 0 }, 9, 1, CONCRETE); model.paintMarks?.(renderer);
+    loose(1 / 60);
     effects.update(1 / 120, camera);
     show();
     // the burst windows fly for a moment, so their pieces are known to the graphics chip as well
@@ -532,7 +606,7 @@ async function boot(): Promise<void> {
   for (let i = 0; i < 3; i++) crash.release(i);
   crash.begin();
   for (const c of samples) { c.damage.repair(); c.root.visible = false; }
-  model.damage.repair();
+  model.damage.repair(); model.paintMarks?.(renderer);
   effects.clear();
   model.glass?.clear();
   scene.remove(sample);
