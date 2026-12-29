@@ -63,7 +63,7 @@ export const GROUPS = {
     foldAt: ['Wall nose folding starts', 8, 1, 60], foldSharp: ['Wall nose folding squareness', 12, 1, 30], wallTwistMax: ['Wall spin limit', 5, 0.5, 30],
   },
   'Bumps you drive through': {
-    easyHit: ['Extra speed before cars stop you', 13, 0, 60], easyHitTruck: ['Extra speed before trucks stop you', 4, 0, 60], heavy: ['You count as heavier than cars', 1.2, 0, 10], heavyTruck: ['You count as heavier than trucks', 0.4, 0, 10],
+    easyHit: ['Extra speed before cars stop you', 17, 0, 60], easyHitTruck: ['Extra speed before trucks stop you', 7, 0, 60], heavy: ['You count as heavier than cars', 1.2, 0, 10], heavyTruck: ['You count as heavier than trucks', 0.4, 0, 10],
     bumpBounce: ['Bump bounce', 0.18, 0, 1.5], bumpTurn: ['Bump turns you', 0.3, 0, 2], bumpEase: ['Forgiving cuts that by', 0.6, 0, 1], bumpGrip: ['Bump scraping grip', 0.2, 0, 1], wakeAt: ['Bump that knocks a car loose (m/s)', 4.5, 1, 20],
     shove: ['Shove cars aside', 0.22, 0, 2], shoveHard: ['Shove aside in big crashes', 0.16, 0, 2], hitAlign: ['Pull straight after a hit', 7, 0, 25], hitCalm: ['Stop spin after a hit', 5, 0, 25], hitHelpMax: ['Straighten limit after a hit', 7, 0, 30], hitHelpTime: ['Straighten time after a hit', 1.3, 0, 6],
     crashAlign: ['Straighten inside a crash', 7, 0, 25], crashCalm: ['Stop spin inside a crash', 5, 0, 25], crashHelpMax: ['Straighten limit in a crash', 12, 0, 40], level: ['Keep wheels down', 16, 0, 50], levelCalm: ['Stop rolling', 5, 0, 25], levelMax: ['Wheels down limit', 14, 0, 50], othersHelp: ['Same help for other cars', 0.5, 0, 1],
@@ -73,7 +73,7 @@ export const GROUPS = {
     wallSpring: ['Hard touch bounce', 0.22, 0, 1.5], wallSpringSoft: ['Soft touch bounce', 0.05, 0, 1], wallTurn: ['Touch turns you', 0.3, 0, 2], wallTurnHard: ['Hard touch adds', 0.25, 0, 2], wallScrape: ['Scraping grip', 0.28, 0, 1.5], unstick: ['Turn away from wall when stuck', 14, 0, 40],
   },
   'Damage': {
-    lifeYou: ['Your toughness (m/s)', 21, 3, 100], lifeNpc: ['Other cars toughness (m/s)', 15, 3, 100], lifeEase: ['Forgiving adds toughness', 0.3, 0, 3], hurtCurve: ['Big hits count more', 1.7, 0.5, 4], joltFade: ['Hits add up for', 0.955, 0.5, 0.995], bentWheel: ['Wheels bend per hit', 0.05, 0, 0.5],
+    softHits: ['Small knocks count less', 0.62, 0, 1], softFrom: ['Knocks count more from (m/s)', 6, 0, 40], softFull: ['Knocks count in full from (m/s)', 27, 5, 80], lifeYou: ['Your toughness (m/s)', 21, 3, 100], lifeNpc: ['Other cars toughness (m/s)', 15, 3, 100], lifeEase: ['Forgiving adds toughness', 0.3, 0, 3], hurtCurve: ['Big hits count more', 1.7, 0.5, 4], joltFade: ['Hits add up for', 0.955, 0.5, 0.995], bentWheel: ['Wheels bend per hit', 0.05, 0, 0.5],
     backAge: ['Soonest you get control', 0.45, 0, 3], backEase: ['Forgiving makes it sooner', 0.2, 0, 0.45], backCalm: ['Calm needed for control', 0.3, 0, 2], backCalmEase: ['Forgiving cuts calm needed', 0.15, 0, 0.3], backSlide: ['Biggest slide with control (rad)', 0.6, 0.1, 1.5], backSpin: ['Biggest spin with control', 1.2, 0.1, 6],
     roofDead: ['On the roof this long is dead (s)', 2.5, 0.5, 15], limpAt: ['Others limp from damage', 0.3, 0, 1],
   },
@@ -87,7 +87,8 @@ export const GROUPS = {
     scareTime: ['Nervous: brake time', 1.1, 0, 5], scareBrake: ['Scared braking', 4.5, 0, 12], nervousDodge: ['Nervous: swerve (m)', 0.55, 0, 2], nervousHonk: ['Nervous: honk chance', 0.35, 0, 1], commuterDodge: ['Commuter: swerve (m)', 0.25, 0, 2], commuterHonk: ['Commuter: honk chance', 0.5, 0, 1],
     distractedDodge: ['Distracted: swerve (m)', 0.7, 0, 2], truckHonk: ['Truck: honk chance', 0.7, 0, 1], chaseTime: ['Speeder: races you for (s)', 9, 0, 60], chaseFaster: ['Speeder: tries to go faster by', 1.5, 0, 20], chaseMax: ['Speeder: top speed (m/s)', 50, 20, 95], dodgeFade: ['Swerve fades', 0.9, 0.1, 5],
     crowdTime: ['Patience when tailgated (s)', 1.2, 0.1, 10], crowdGap: ['Counts as tailgating (m)', 13, 1, 50], randomBrake: ['Distracted: random braking', 0.035, 0, 0.5], honkWait: ['Seconds between honks', 5, 0.2, 30],
-    rageMany: ['Road rage: how many (0 off)', 0.35, 0, 1], rageAnger: ['Road rage: how angry (0 off)', 0.5, 0, 1], rageTime: ['Road rage: gives up after (s)', 26, 5, 120], rageTop: ['Road rage: top speed (m/s)', 60, 20, 95],
+    rageMany: ['Road rage: how many (0 off)', 0.35, 0, 1], rageAnger: ['Road rage: how angry (0 off)', 0.5, 0, 1], rageTime: ['Road rage: gives up after (s)', 80, 5, 600], rageTop: ['Road rage: top speed (m/s)', 70, 20, 95],
+    rageFar: ['Road rage: loses you after (m)', 240, 60, 250], rageWeak: ['Road rage: how easily they break', 1, 0, 4], rageGlow: ['Road rage: red glow', 1, 0, 3], ragePsycho: ['Road rage: share of psychos who ram you', 0.3, 0, 1],
     dumbMany: ['Dumb drivers: how many (0 off)', 0.14, 0, 1], dumbness: ['Dumb drivers: how dumb (0 off)', 0.5, 0, 1], dumbWarn: ['Dumb drivers: hint before they move (s)', 1.3, 0.8, 4],
     nearGap: ['Near miss within (m)', 1.15, 0.2, 3], nearSpeed: ['Near miss needs (m/s)', 9, 0, 40],
   },

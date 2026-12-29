@@ -1,5 +1,5 @@
-import * as THREE from 'three/webgpu';
 import type { Road, RoadPoint } from '../sim/road.ts';
+import { raw, type Raw } from './raw.ts';
 
 type V = [number, number, number];
 
@@ -29,11 +29,11 @@ export class Shape {
   face(a: number, b: number, c: number, d: number): void { this.index.push(a, b, c, a, c, d); }
 
   /** A strip that follows the road. outline: across, up, in order; the visible side is on its left when looking along the road. */
-  sweep(from: number, to: number, step: number, outline: (s: number) => [number, number][], data: number[] = []): void {
+  sweep(from: number, to: number, step: number, outline: (s: number) => [number, number][], given: number[] | ((s: number) => number[]) = []): void {
     const n = Math.max(1, Math.round((to - from) / step));
     let last: number[] = [];
     for (let i = 0; i <= n; i++) {
-      const s = from + ((to - from) * i) / n, line = outline(s), row: number[] = [];
+      const s = from + ((to - from) * i) / n, line = outline(s), row: number[] = [], data = typeof given === 'function' ? given(s) : given;
       let run = 0;
       for (let j = 0; j + 1 < line.length; j++) {
         const [d0, h0] = line[j], [d1, h1] = line[j + 1], l = Math.hypot(d1 - d0, h1 - h0) || 1;
@@ -60,31 +60,15 @@ export class Shape {
 
   /** A pipe between two spots in road coordinates. */
   pipe(a: V, b: V, r0: number, r1 = r0, sides = 8, data: number[] = []): void {
-    const ax = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-    const e = Math.abs(ax.z) > 0.8 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1), f = new THREE.Vector3().crossVectors(ax, e).normalize(), g = new THREE.Vector3().crossVectors(ax, f);
+    const cross = (p: V, q: V): V => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], unit = (p: V): V => { const l = Math.hypot(...p) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
+    const ax = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), f = unit(cross(ax, Math.abs(ax[2]) > 0.8 ? [1, 0, 0] : [0, 0, 1])), g = cross(ax, f);
     const ring: [number, number][] = [];
     for (let i = 0; i <= sides; i++) {
-      const t = (i / sides) * Math.PI * 2, n: V = [f.x * Math.cos(t) + g.x * Math.sin(t), f.y * Math.cos(t) + g.y * Math.sin(t), f.z * Math.cos(t) + g.z * Math.sin(t)];
+      const t = (i / sides) * Math.PI * 2, n: V = [f[0] * Math.cos(t) + g[0] * Math.sin(t), f[1] * Math.cos(t) + g[1] * Math.sin(t), f[2] * Math.cos(t) + g[2] * Math.sin(t)];
       ring.push([this.corner(a[0] + n[0] * r0, a[1] + n[1] * r0, a[2] + n[2] * r0, n, i / sides, 0, data), this.corner(b[0] + n[0] * r1, b[1] + n[1] * r1, b[2] + n[2] * r1, n, i / sides, 1, data)]);
       if (i) this.face(ring[i - 1][0], ring[i - 1][1], ring[i][1], ring[i][0]);
     }
   }
 
-  /** the finished numbers, ready to be handed over from a worker */
-  raw(): Raw {
-    const f = (a: number[], n: number): [Float32Array, number] => [new Float32Array(a), n];
-    return { index: new Uint32Array(this.index), at: { position: f(this.pos, 3), normal: f(this.nor, 3), uv: f(this.uv, 2), place: f(this.place, 3), lean: f(this.lean, 3), data: f(this.data, 4) } };
-  }
-
-  mesh(material: THREE.Material): THREE.Mesh { return meshOf(this.raw(), material); }
-}
-
-export interface Raw { index: Uint32Array; at: Record<string, [Float32Array, number]> }
-export function meshOf(raw: Raw, material: THREE.Material): THREE.Mesh {
-  const g = new THREE.BufferGeometry();
-  for (const k in raw.at) g.setAttribute(k, new THREE.BufferAttribute(raw.at[k][0], raw.at[k][1]));
-  g.setIndex(new THREE.BufferAttribute(raw.index, 1));
-  const m = new THREE.Mesh(g, material);
-  m.matrixAutoUpdate = false;
-  return m;
+  raw(stuff: string, order = 0): Raw { return raw(stuff, order, this.index, { position: [this.pos, 3], normal: [this.nor, 3], uv: [this.uv, 2], place: [this.place, 3], lean: [this.lean, 3], data: [this.data, 4] }); }
 }

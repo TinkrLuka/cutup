@@ -55,7 +55,7 @@ const BRAKE_TURN = 0.2;
 
 /** how bent a wheel must be before it no longer turns, and the number for one that is not there any more */
 export const JAMMED = 0.7, GONE = 2;
-const BENT_TOE = 0.05;
+const BENT_TOE = 0.09;
 
 export class Car {
   readonly pose = newPose();
@@ -230,7 +230,7 @@ export class Car {
     this.beta = beta; this.lever = input.handbrake;
     const slide = forward ? smooth(Math.abs(beta), K.slideFrom, K.slideFull) : 0;
     const awake = this.dazed > 0 ? 0.12 : 1;
-    const worn = smooth(this.hurt, 0.08, 1); // scratches are free, real damage is felt everywhere
+    const worn = smooth(this.hurt, 0.2, 1); // scratches and dents are free, real damage is felt everywhere
 
     // ---- pedals: quick ramps that start on the very step the key is read
     const reverse = this.gear < 0;
@@ -547,7 +547,7 @@ export class Car {
   private engineTorque(): number {
     const { spec, tune } = this;
     if (this.limitCut > 0) return 0;
-    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 + K.nosPower * spec.bottlePower * this.nitro) * (1 - K.hurtPower * Math.min(1, this.hurt));
+    const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 + K.nosPower * spec.bottlePower * this.nitro) * (1 - K.hurtPower * Math.max(0, Math.min(1, (this.hurt - 0.12) / 0.88)));
     if (this.hurt > 0.55 && Math.sin(this.pose.spin[2] * 0.37) + Math.sin(this.pose.spin[2] * 0.113) > 2.6 - this.hurt * 1.6) return 0; // coughs
     const drag = K.engineBrake * this.torquePeak * tune.power * (this.rpm / spec.redline);
     if (this.rpm <= spec.idle * 1.05 && this.throttle < 0.02) return 0;

@@ -177,9 +177,10 @@ if (mode === 'shot') {
 } else {
   // follow the middle of the road with real steering, as fast as each bend allows
   const top = Number(rest[0]) || 110;
-  await page.evaluate(([top, from]) => {
+  await page.evaluate(([top, from, pace]) => {
     const c = window.cutup, p = { x: 0, z: 0, psi: 0, k: 0 }; c.probe.on = true; window.where = [];
     c.car.place(c.road, from, 0, 10);
+    if (pace) c.traffic.setEnabled(false, c.car);
     window.pilot = () => {
       const me = c.car.pose, v = c.car.speed;
       let want = top / 2.237;
@@ -196,7 +197,7 @@ if (mode === 'shot') {
       if (c.probe.n) window.where[c.probe.n - 1] = me.s;
     };
     const poll = c.input.poll.bind(c.input); c.input.poll = () => { poll(); window.pilot(); };
-  }, [top, Number(rest[1]) || 12]);
+  }, [top, Number(rest[1]) || 12, !!process.env.PACE]); // PACE=1: empty road, to get through as much new road as possible
   const until = Date.now() + (Number(process.env.SECS) || 150) * 1000; let s = 0, was = 0;
   while (Date.now() < until) { await page.waitForTimeout(1000); s = await page.evaluate(() => window.cutup.car.pose.s); if (s < was - 500) break; was = Math.max(was, s); }
   const r = await page.evaluate(() => {
@@ -204,6 +205,7 @@ if (mode === 'shot') {
     const sum = (a) => { const b = [...a].sort((x, y) => x - y); return { frames: b.length, mean: +(b.reduce((x, y) => x + y, 0) / b.length).toFixed(2), p99: +b[Math.floor(b.length * 0.99)].toFixed(1), worst: +b[b.length - 1].toFixed(1), late: b.filter((x) => x > 20).length }; };
     out.all = sum(dt); for (const k in road.parts) { const [a, b] = road.parts[k], some = dt.filter((_, i) => w[i] >= a && w[i] < b); if (some.length) out[k] = sum(some); }
     out.cpu = sum(p.cpu.slice(5, n)); out.gpu = sum(p.gpu.slice(5, p.g)); out.sharpness = quality.scale; out.changes = quality.changes; const sh = window.sharp, by = {}; for (const x of sh) by[x] = (by[x] ?? 0) + 1; out.sharpnessShare = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, Math.round(v / sh.length * 100) + '%']));
+    if (window.cutup.tokyo?.pool) { const q = window.cutup.tokyo.pool; out.meshes = { all: q.slots.length, madeWhileDriving: q.late, megabytes: Math.round(q.slots.reduce((m, x) => m + Object.values(x.geo.attributes).reduce((y, z) => y + z.itemSize * 4 * x.room.corners, 0), 0) / 1e6) }; }
     out.slowest = dt.map((d, i) => [Math.round(w[i]), +d.toFixed(0)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map((x) => x.join('m ')).join(', ');
     return out;
   });

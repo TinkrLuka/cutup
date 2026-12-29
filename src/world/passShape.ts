@@ -2,11 +2,11 @@ import type { RoadPoint } from '../sim/road.ts';
 import type { Route } from '../sim/route.ts';
 import type { PassPlan } from '../sim/winding.ts';
 import { Rng } from '../sim/rng.ts';
-import { planCity, type Lot } from './city.ts';
+import { buildCity, type Lot } from './cityShape.ts';
 import { BLACK, Bake, CONC, LACQUER, Lump, STONE, board, plate, type Built } from './loopShape.ts';
-import { DOT, LAMP, TUBE } from './measures.ts';
-import { Shape, type Raw } from './shape.ts';
-import type { SignSheet } from './signs.ts';
+import { DOT, LAMP, TUBE, type Sheet } from './measures.ts';
+import { raw, type Raw } from './raw.ts';
+import { Shape } from './shape.ts';
 import { BOARD, cut } from './windingBoards.ts';
 
 // The mountain pass: a hill grown around the road, cedars, stone walls, an old tunnel, a gorge, lanterns under
@@ -25,8 +25,8 @@ const unit = (a: V, long = 1): V => { const l = long / (Math.hypot(...a) || 1); 
 const speck = (x: number, z: number): number => { const v = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return v - Math.floor(v); };
 const noise = (x: number, z: number): number => { const i = Math.floor(x), j = Math.floor(z), u = ease(0, 1, x - i), v = ease(0, 1, z - j); return (speck(i, j) * (1 - u) + speck(i + 1, j) * u) * (1 - v) + (speck(i, j + 1) * (1 - u) + speck(i + 1, j + 1) * u) * v - 0.5; };
 
-export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, 'wide' | 'tall'>): Built {
-  const t0 = performance.now(), rng = new Rng(plan.seed), n = route.length, tone = plan.lamp, bake = new Bake(), pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }, { hill } = plan, [ha, hb] = plan.holes![0], shift = plan.seed % 977;
+export function buildPass(route: Route, plan: PassPlan, sheet: Sheet): Built {
+  const rng = new Rng(plan.seed), n = route.length, tone = plan.lamp, bake = new Bake(), pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }, { hill } = plan, [ha, hb] = plan.holes![0], shift = plan.seed % 977;
   bake.ground = [0.05, 0.03, 0.012]; bake.moon = { from: MOON, tone: [0.15, 0.2, 0.3] };
   const w = (s: number): number => route.edge(s), inHole = (s: number, m = 0): boolean => s > ha - m && s < hb + m, within = (s: number, [a, b]: [number, number], m = 0): boolean => s > a - m && s < b + m;
   /** height of the ground under the road: both ends and the gorge are bridges */
@@ -207,25 +207,26 @@ if (way < 0) board(lit, s - 0.72, 0, 8, 4.4, 1.05, [2, 0, 0, 0.75], cut(BOARD.pl
     if (g.far < free + 2.2 && size < 0.4) { plant(bushes, bushLight, px, g.y - 0.15, pz, 0.6 + size * 1.6, 1); continue; }
     away.push(g.far); along.push(s); plant(cedars, glows, px, g.y - 0.6, pz, 0.72 + size * 0.62, 0.85 + size * 0.5);
   }
-  const crowd = (use: 'tree' | 'grove' | 'blossom', raw: Raw, list: number[][], lights: number[][]): NonNullable<Built['crowds']>[number] => {
+  /** many of one shape (MOLDS): where each stands, how it is turned, its light */
+  const crowd = (stuff: string, list: number[][], lights: number[][]): Raw => {
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const q of list) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i]); hi[i] = Math.max(hi[i], q[i] + (i === 1 ? 26 : 0)); }
-    return { use, raw, spots: new Float32Array(list.flat()), light: new Float32Array(lights.flat()), round: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 7] };
+    const f = (a: number[][], n: number): { a: Float32Array; n: number } => ({ a: new Float32Array(a.flat()), n });
+    return { stuff, order: -1, index: new Uint32Array(0), many: list.length, attrs: { spot: f(list.map((q) => q.slice(0, 4)), 4), turn: f(list.map((q) => q.slice(4, 6)), 2), light: f(lights, 4) }, ball: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 7] };
   };
   // the wood in stretches along the road, so what is behind you or far off to the side costs nothing
   const pickOf = (a: number[][], ids1: number[]): number[][] => ids1.map((i) => a[i]), BINS = 5, bins = Array.from({ length: BINS * 2 }, (): number[] => []);
   cedars.forEach((_, i) => { bins[Math.min(BINS - 1, Math.floor(along[i] / n * BINS)) + (away[i] < 26 ? 0 : BINS)].push(i); });
-  const close = cedar(9, 11), distant = cedar(5, 7);
-  const crowds = [...bins.map((ids1, i) => crowd(i < BINS ? 'tree' : 'grove', i < BINS ? close : distant, pickOf(cedars, ids1), pickOf(glows, ids1))), crowd('tree', bush(), bushes, bushLight), crowd('blossom', cherry(), blooms, bloomLight)].filter((q) => q.spots.length);
+  const crowds = [...bins.map((ids1, i) => crowd(i < BINS ? 'tree' : 'grove', pickOf(cedars, ids1), pickOf(glows, ids1))), crowd('bush', bushes, bushLight), crowd('blossom', blooms, bloomLight)].filter((q) => q.many);
 
   // ---- the city at the foot of the mountain
   const first: Lot[] = []; for (let i = 0; i < 700 && first.length < 190; i++) {
     const p = path[Math.floor(rng.next() * path.length)], out = (rng.next() < 0.75 ? -hill : hill) * rng.range(wideOff + 262, wideOff + 640), along = p.x * ax + p.z * az, x = ax * along - az * out, z = az * along + ax * out; if (fence(x, z) < 26 || land(x, z).y > -0.5 || first.some((q) => Math.hypot(q.x - x, q.z - z) < 36)) continue;
     const h = rng.next() < 0.12 ? rng.range(60, 96) : rng.range(12, 40); first.push({ x, z, a: rng.range(-0.5, 0.5), w: rng.range(16, 30), l: rng.range(16, 30), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
-  const city = planCity(route, sheet, { seed: plan.seed, rows: [], rings: 0, far: false, fenced: true, first }); for (const b of first) { if (b.h > 60) glint([b.x, b.h + 6, b.z], [1, 0.03, 0.02], 9); const some = [[1, 0.8, 0.55], [0.8, 0.95, 1], [1, 0.45, 0.16], [0.35, 1, 0.75]][Math.floor(rng.next() * 4)]; glint([b.x + b.w * 0.7, rng.range(3, 14), b.z], some, rng.range(4, 9)); }
+  const city = buildCity(route, sheet, { seed: plan.seed, rows: [], rings: 0, far: false, fenced: true, first }); for (const b of first) { if (b.h > 60) glint([b.x, b.h + 6, b.z], [1, 0.03, 0.02], 9); const some = [[1, 0.8, 0.55], [0.8, 0.95, 1], [1, 0.45, 0.16], [0.35, 1, 0.75]][Math.floor(rng.next() * 4)]; glint([b.x + b.w * 0.7, rng.range(3, 14), b.z], some, rng.range(4, 9)); }
 
-  const meshes: Built['meshes'] = [{ use: 'land', order: -2, raw: raws.done() }, { use: 'concrete', order: -4, raw: c.raw() }, { use: 'metal', order: -5, raw: m.raw() }, { use: 'glow', order: -5, raw: l.raw() }, { use: 'baked', order: -4, raw: k.raw() }, { use: 'lit', order: -5, raw: lit.raw() }, { use: 'tubes', order: -5, raw: tubes.raw() }];
-  return { meshes: meshes.filter((q) => q.raw.index.length), crowds, halo, city, ms: performance.now() - t0 };
+  const meshes = [...city.meshes, raws.done('land', -2), c.raw('concrete', -4), m.raw('metal', -5), l.raw('glow', -5), k.raw('baked', -4), lit.raw('lit', -5), tubes.raw('tubes', -5)];
+  return { meshes: [...meshes.filter((q) => q.index.length), ...crowds], halo };
 }
 
 /** Loose corners with their light. */
@@ -234,7 +235,7 @@ class Heap {
   add(p: number[], n: number[], light: number[], a: number, b: number): number { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.d.push(light[0], light[1], light[2]); this.u.push(a, b); return this.p.length / 3 - 1; }
   quad(a: number, b: number, c: number, d: number): void { this.i.push(a, b, c, a, c, d); }
   tri(a: number, b: number, c: number): void { this.i.push(a, b, c); }
-  done(): Raw { const f = (a: number[], n: number): [Float32Array, number] => [new Float32Array(a), n], raw: Raw = { index: new Uint32Array(this.i), at: { position: f(this.p, 3), normal: f(this.n, 3), glow: f(this.d, 3), uv: f(this.u, 2) } }; this.p = []; this.n = []; this.d = []; this.u = []; this.i = []; return raw; }
+  done(stuff: string, order: number): Raw { const out = raw(stuff, order, this.i, { position: [this.p, 3], normal: [this.n, 3], glow: [this.d, 3], uv: [this.u, 2] }); this.p = []; this.n = []; this.d = []; this.u = []; this.i = []; return out; }
 }
 const raws = new Heap();
 
@@ -250,13 +251,13 @@ function cedar(layers: number, points: number): Raw {
       if (was >= 0) h.tri(top, v, was); else start = v; was = v;
     }
   }
-  return h.done();
+  return h.done('', 0);
 }
 /** low round growth at the edge of the wood */
 function bush(): Raw {
   const h = new Heap(), R = new Rng(4);
   for (let q = 0; q < 26; q++) { const a = R.range(0, 6.28), up = R.range(0.1, 1.2), r = R.range(0.2, 0.95), c = Math.cos(a), s = Math.sin(a), x = c * r, z = s * r, l = R.range(0.5, 0.95), t = a + R.range(-0.7, 0.7), ct = Math.cos(t), st = Math.sin(t), n = [ct * 0.7, 0.7, st * 0.7]; h.tri(h.add([x - st * 0.32, up, z + ct * 0.32], n, [0, 0, 0], 1, 0.3), h.add([x + st * 0.32, up, z - ct * 0.32], n, [0, 0, 0], 1, 0.3), h.add([x + ct * l, up + R.range(-0.25, 0.5), z + st * l], n, [0, 0, 0], 1, 1)); }
-  return h.done();
+  return h.done('', 0);
 }
 /** A cherry tree in full bloom: crooked trunk, and clouds of blossom made of many small clusters. */
 function cherry(): Raw {
@@ -269,5 +270,8 @@ function cherry(): Raw {
     const e = unit(over(n, [Math.cos(tilt), 0.4, Math.sin(tilt)]), size), g = unit(over(n, e), size), deep = R.next(), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [x, y, deep * 40], 1, deep);
 h.quad(at(-1.15, -1.15), at(1.15, -1.15), at(1.15, 1.15), at(-1.15, 1.15));
   }
-  return h.done();
+  return h.done('', 0);
 }
+
+/** the shapes that stand there many times */
+export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => cedar(9, 11), grove: () => cedar(5, 7), bush, blossom: cherry };

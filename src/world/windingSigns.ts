@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import type { Sign } from './signs.ts';
+import type { Sign } from './measures.ts';
 import { BOARD, H, W } from './windingBoards.ts';
 
 // The sign sheet of the winding places. All place names are made up.

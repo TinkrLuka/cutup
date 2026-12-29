@@ -1,6 +1,6 @@
 import { Rng } from './rng.ts';
 import { Route, bend, piece, type Piece } from './route.ts';
-import type { PartPlan } from './endless.ts';
+import type { PartPlan, Theme } from './places.ts';
 
 // Places full of bends, worked out from a seed: the same seed always gives the same road, another seed another one.
 // Only numbers in here, so it can run anywhere.
@@ -159,5 +159,5 @@ function tryPass(r: Rng, lean: number): PassPlan {
 }
 
 /** Both places as the endless road asks for them: a new layout from every throw of the dice. */
-export const LOOP = { name: 'loop', look: 'loop' as const, make: (r: Rng, lean: number): PartPlan => loopPlan(Math.floor(r.next() * 1e9) + 1, lean) };
-export const PASS = { name: 'pass', look: 'pass' as const, make: (r: Rng, lean: number): PartPlan => passPlan(Math.floor(r.next() * 1e9) + 1, lean) };
+export const LOOP: Theme = { name: 'loop', make: (r, lean) => loopPlan(Math.floor(r.next() * 1e9) + 1, lean) };
+export const PASS: Theme = { name: 'pass', make: (r, lean) => passPlan(Math.floor(r.next() * 1e9) + 1, lean) };

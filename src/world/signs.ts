@@ -1,13 +1,12 @@
 import * as THREE from 'three/webgpu';
+import { SIZE, type Sheet, type Sign } from './measures.ts';
 
 // Every sign and advert in the Tokyo map. All shop names are made up.
 
-export interface Sign { x: number; y: number; w: number; h: number }
-const SIZE = 2048;
 const FONT = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", sans-serif';
 const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", serif';
 
-export interface SignSheet { texture: THREE.Texture; wide: Sign[]; tall: Sign[]; green: Sign[] }
+export interface SignSheet extends Sheet { texture: THREE.Texture }
 
 export function signs(): SignSheet {
   const c = document.createElement('canvas');
@@ -49,5 +48,3 @@ export function signs(): SignSheet {
   texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false; texture.anisotropy = 8; texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter;
   return { texture, wide, tall, green };
 }
-/** corners of a sign in the sheet */
-export const spot = (s: Sign): [number, number, number, number] => [(s.x + 1) / SIZE, (s.y + 1) / SIZE, (s.w - 2) / SIZE, (s.h - 2) / SIZE];

@@ -1,4 +1,4 @@
-import type { Sign } from './signs.ts';
+import type { Sign } from './measures.ts';
 
 // Where each picture sits in the sign sheet of the winding places. Numbers only, for the worker.
 

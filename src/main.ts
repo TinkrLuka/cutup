@@ -66,7 +66,7 @@ async function boot(): Promise<void> {
   let preset: PresetId = driving === 'cop' ? 'cop' : 'grip';
 
   // ---- simulation
-  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), route = map === 'tokyo' ? new Endless(Number(query.get('seed')) || 3, query.get('part') ?? undefined) : map === 'loop' ? new Route() : null;
+  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), route = map === 'tokyo' ? new Endless(Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), query.get('part') ?? undefined) : map === 'loop' ? new Route() : null;
   if (route) useLanes(3, 3.4, 1.1);
   const road = route ?? new Road(Number(query.get('seed')) || 7);
   const sim = await Sim.create(road, SPECS[preset], settings.tunes[preset]);
@@ -252,7 +252,8 @@ async function boot(): Promise<void> {
         input.feel(0.5 * power + 0.2, 0.15, now, true);
       }
     }
-    if (traffic.raged) hud.toast(traffic.s[traffic.raged - 1] < car.pose.s ? 'Angry driver behind you' : 'Angry driver ahead');
+    if (traffic.raged) hud.toast(`${['', 'Annoyed driver', 'Angry driver', 'Psycho'][traffic.level[traffic.raged - 1]]} ${traffic.s[traffic.raged - 1] < car.pose.s ? 'behind you' : 'ahead'}`);
+    if (traffic.downed) hud.toast('Angry driver wrecked');
     for (let i = 0; i < traffic.honkCount; i++) {
       const h = traffic.honks[i];
       sound.play('horn', h.loud, h.side, h.tone, h.length);
@@ -386,7 +387,7 @@ async function boot(): Promise<void> {
         d = c.damage;
       }
       const sc = d.root.scale;
-      d.hit(h.x / sc.x, h.y / sc.y, h.z / sc.z, h.dx, h.dy, h.dz, h.strength * Math.max(0.35, Math.min(1.3, settings.damage)), h.spread);
+      d.hit(h.x / sc.x, h.y / sc.y, h.z / sc.z, h.dx, h.dy, h.dz, h.strength * h.counts * Math.max(0.35, Math.min(1.3, settings.damage)), h.spread);
       d.root.localToWorld(at3.set(h.x / sc.x, h.y / sc.y, h.z / sc.z));
       const loud = near(at3.x, at3.z) * Math.min(1, 0.15 + h.strength / 16);
       if (loud > 0.05 && (now - lastHit > 60 || h.strength > 8)) { lastHit = now; sound.play('hit', loud, side(at3.x, at3.z)); }

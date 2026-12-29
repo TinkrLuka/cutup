@@ -1,43 +1,14 @@
 import { Road, type RoadPoint } from './road.ts';
 import { Rng } from './rng.ts';
-import { Route, bend, piece, type Piece } from './route.ts';
-import { loopPlan, passPlan } from './winding.ts';
+import { Route, piece } from './route.ts';
+import { DECK, THEMES, type PartPlan, type Theme } from './places.ts';
+export { DECK, THEMES, type Look, type Mood, type PartPlan, type Theme } from './places.ts';
 
-// The endless Tokyo road: finished parts that snap together. Every part starts and ends the same way (straight,
-// level, 12 m up, same width), so any part fits any other. A part is only moved, never rebuilt, while you drive.
+// The endless Tokyo road: parts that snap together, made new as you come to them (places.ts has the recipes).
+// Every part starts and ends the same way (straight, level, 12 m up, same width), so any part fits any other.
 
-export const DECK = 12;
 /** part lengths are whole numbers of lamp gaps, so the row of lamps runs through every joint */
-const GAP = 34, H = DECK;
-export type Look = 'highway' | 'tunnel' | 'bridge' | 'loop' | 'pass';
-export interface PartPlan {
-  name: string; look: Look; /** plain road that only leads from one place to the next */ joiner?: boolean; pieces: Piece[];
-  /** colour of the street lamps */
-  lamp: number[];
-  /** metres with buildings beside them; inside a tunnel there are none */
-  city?: [number, number][];
-  /** where the tunnel mouth and its end are */
-  tunnel?: [number, number];
-  /** short underpasses instead, first to last metre, and the colour of their lamps */
-  holes?: [number, number][]; tube?: number[];
-  /** road signs across the road, and the share of sound walls */
-  signs?: number[]; screens?: number; seed: number;
-  /** how much harder than usual the others take the bends */
-  brisk?: number;
-}
-const go = (len: number, to = H): Piece => piece('highway', len, 0, to, 6.2);
-const turn = (radius: number, angle: number, to = H): Piece => piece('highway', bend(radius, angle), angle, to, 6.2);
-const WARM = [1, 0.8, 0.58], SODIUM = [1, 0.53, 0.19], COOL = [0.84, 1, 0.94];
-
-export const PLANS: PartPlan[] = [
-  // the places worth driving through
-  { name: 'yellow tunnel', look: 'tunnel', pieces: [go(60), go(130, 4), turn(300, -34, 3), go(90, 3), turn(260, 44, 3), go(120, 3), turn(380, -36, 3), turn(280, 30, 3), go(130, H), go(60)], lamp: SODIUM, tunnel: [118, 0], seed: 5 },
-  { name: 'rainbow bridge', look: 'bridge', pieces: [go(60), go(260, 17), turn(1500, 9, 19), go(260, 19), turn(1700, -7, 17), go(260, H), go(60)], lamp: COOL, seed: 9 },
-  // short pieces of city highway that lead from one to the next
-  { name: 'long bends', joiner: true, look: 'highway', pieces: [go(34), turn(230, 24), turn(190, -32), go(34)], lamp: WARM, screens: 0.5, seed: 41 },
-  { name: 'old town', joiner: true, look: 'highway', pieces: [go(34), turn(170, -40), turn(210, 26), go(40)], lamp: SODIUM, screens: 0.15, seed: 77 },
-  { name: 'office canyon', joiner: true, look: 'highway', pieces: [go(60), turn(260, 34), turn(300, -22), go(34)], lamp: COOL, signs: [90], screens: 0.3, seed: 112 },
-];
+const GAP = 34;
 
 /** One part, laid out from its own start. */
 export class Part extends Route {
@@ -47,49 +18,63 @@ export class Part extends Route {
   readonly holes: [number, number][];
   constructor(plan: PartPlan) {
     const sum = plan.pieces.reduce((a, q) => a + q.len, 0), whole = Math.ceil(sum / GAP) * GAP;
-    super([...plan.pieces, go(whole - sum)], true);
+    super([...plan.pieces, piece('highway', whole - sum, 0, DECK, 6.2)], true);
     this.plan = plan;
-    this.mouth = plan.tunnel ? [plan.tunnel[0], this.length - 118] : null;
-    this.brisk = () => plan.brisk ?? 1;
+    this.mouth = plan.tunnel ?? null;
     this.holes = this.mouth ? [this.mouth] : plan.holes ?? [];
+    this.brisk = () => plan.brisk ?? 1;
   }
 }
 
 export interface Placed { part: Part; s0: number; x: number; z: number; psi: number }
 
 export class Endless extends Road {
-  readonly lib: Part[];
   readonly chain: Placed[] = [];
-  /** a part was set down here: move its meshes */
+  /** the part that comes after the last one, chosen early so that it can be worked out in the background */
+  coming!: Part;
+  /** a part was set down here: put its meshes up */
   onPlace: (p: Placed) => void = () => {};
+  /** the next part is known: work out its meshes */
+  onPlan: (part: Part) => void = () => {};
   private rnd: Rng;
   private end: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+  /** places in the order they came up */
+  private been: string[] = [];
 
+  /** `first`: name of the place to begin with */
   constructor(seed = 3, first?: string) {
     super(1, true);
     this.rnd = new Rng(seed);
-    this.lib = [...PLANS, loopPlan(seed), passPlan(seed)].map((p) => new Part(p));
-    this.put(this.lib.find((p) => p.plan.name === first) ?? this.lib[0], 0, 0, 0, 0);
+    const places = THEMES.filter((t) => !t.joiner), start = THEMES.find((t) => t.name === first) ?? places[Math.floor(this.rnd.next() * places.length)];
+    this.put(this.from(start, 0), 0, 0, 0, 0);
     this.ensure(0);
   }
 
-  private put(part: Part, s0: number, x: number, z: number, psi: number): void { const p = { part, s0, x, z, psi }; this.chain.push(p); this.onPlace(p); }
+  private put(part: Part, s0: number, x: number, z: number, psi: number): void {
+    const p = { part, s0, x, z, psi }; this.chain.push(p); this.onPlace(p);
+    const lean = psi + part.turned; // a spiral is a full circle more
+    this.coming = this.next(Math.atan2(Math.sin(lean), Math.cos(lean)), !!part.plan.joiner); this.onPlan(this.coming);
+  }
+  private from(t: Theme, lean: number): Part { if (!t.joiner) this.been.push(t.name); return new Part(t.make(this.rnd, lean)); }
+
+  /** A place, a short joiner, the next place. A kind of place only comes back when most others have been. */
+  private next(lean: number, place: boolean): Part {
+    const all = THEMES.filter((t) => !t.joiner === place), rest = place ? Math.max(1, Math.ceil(all.length * 0.6)) : 0, late = rest ? this.been.slice(-rest) : [];
+    const open = all.filter((t) => !late.includes(t.name)), from = open.length ? open : all;
+    const draw = (): Theme => from[Math.floor(this.rnd.next() * from.length)], a = draw(), b = draw(); // of two, the one not seen for longer
+    return this.from(this.been.lastIndexOf(b.name) < this.been.lastIndexOf(a.name) ? b : a, lean);
+  }
 
   /** Keep at least 800 m of road ahead, and what you can still see behind. */
   override ensure(s: number): void {
-    if (!this.lib) return; // the base class builds first
+    if (!this.chain) return; // the base class builds first
     // the game asks for road up to 2400 m past the car: only the car's own place counts here
     this.focus = Math.max(this.focus, s - 2400);
     for (;;) {
       while (this.chain.length > 2 && this.chain[1].s0 < this.focus - 260) this.chain.shift();
       const last = this.chain[this.chain.length - 1], to = last.s0 + last.part.length;
       if (to > this.focus + 800) return;
-      this.at(to, this.end);
-      const used = this.chain.map((p) => p.part), open = this.lib.filter((p) => !used.includes(p)), other = open.filter((p) => !p.plan.joiner === !!last.part.plan.joiner), free = other.length ? other : open;
-      // a place, a short joiner, the next place. And stay roughly on one course, so the road never comes back to where it has been
-      const psi = (p: Part): number => Math.abs(Math.atan2(Math.sin(this.end.psi + p.turned), Math.cos(this.end.psi + p.turned)));
-      const fits = free.filter((p) => psi(p) < 0.75), from = fits.length ? fits : [free.reduce((a, b) => (psi(a) < psi(b) ? a : b))];
-      this.put(from[Math.floor(this.rnd.next() * from.length)], to, this.end.x, this.end.z, this.end.psi);
+      this.at(to, this.end); this.put(this.coming, to, this.end.x, this.end.z, this.end.psi);
     }
   }
   private focus = 0;
@@ -100,15 +85,18 @@ export class Endless extends Road {
   override edge(s: number): number { const p = this.on(s); return p.part.edge(s - p.s0); }
   override height(s: number): number { const p = this.on(s); return p.part.height(s - p.s0); }
   override slope(s: number): number { const p = this.on(s); return p.part.slope(s - p.s0); }
-  override bank(s: number): number { const p = this.on(s); return p.part.bank(s - p.s0); }
   override brisk(s: number): number { return this.on(s).part.plan.brisk ?? 1; }
-  /** lamp colour of the tunnel last asked for */
-  tube: number[] = SODIUM;
+  override bank(s: number): number { const p = this.on(s); return p.part.bank(s - p.s0); }
   /** metres of the tunnel closest to a place, or nowhere */
   tunnel(s: number): [number, number] {
     let best: [number, number] = [-1e6, -1e6], near = 1e9;
-    for (const p of this.chain) for (const h of p.part.holes) { const a = p.s0 + h[0], b = p.s0 + h[1], far = Math.max(a - s, s - b, 0); if (far < near) { near = far; best = [a, b]; this.tube = p.part.plan.tube ?? SODIUM; } }
+    for (const p of this.chain) for (const h of p.part.holes) { const a = p.s0 + h[0], b = p.s0 + h[1], far = Math.max(a - s, s - b, 0); if (far < near) { near = far; best = [a, b]; } }
     return best;
+  }
+
+  /** colour of the lamps in the tunnel closest to a place */
+  tubeNear(s: number): number[] | undefined {
+    const [a] = this.tunnel(s); return this.chain.find((p) => p.part.holes.some((h) => p.s0 + h[0] === a))?.part.plan.tube;
   }
 
   override at(s: number, out: RoadPoint): RoadPoint {

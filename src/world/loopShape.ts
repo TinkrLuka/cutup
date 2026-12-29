@@ -2,19 +2,18 @@ import type { Road, RoadPoint } from '../sim/road.ts';
 import type { Route } from '../sim/route.ts';
 import type { LoopPlan } from '../sim/winding.ts';
 import { Rng } from '../sim/rng.ts';
-import { planCity, type CityPlan, type Lot } from './city.ts';
-import { DOT, LAMP, TUBE } from './measures.ts';
-import { Shape, type Raw } from './shape.ts';
-import type { SignSheet } from './signs.ts';
+import { buildCity, type Lot } from './cityShape.ts';
+import { DOT, LAMP, TUBE, type Sheet } from './measures.ts';
+import type { Raw } from './raw.ts';
+import { Shape } from './shape.ts';
 import { BOARD, cut } from './windingBoards.ts';
 
 // The city loop: a night expressway of S-bends between the houses, with other roads over and under it.
 // Shapes only, as plain numbers: `buildLoop` runs in a worker as well as on the page. Its materials are in loop.ts.
 
 type V = [number, number, number];
-/** which material a mesh wants; the first five are shared with the rest of the city */
-export type Use = 'concrete' | 'metal' | 'glow' | 'panels' | 'tubes' | 'baked' | 'lit' | 'paint' | 'movers' | 'land' | 'tree' | 'grove' | 'blossom';
-export interface Built { meshes: { use: Use; order: number; raw: Raw }[]; /** many copies of one shape: x y z size, turn and light for each */ crowds?: { use: Use; raw: Raw; spots: Float32Array; light: Float32Array; /** middle and reach of all copies, to leave them out when out of view */ round: number[] }[]; /** soft glow around lamps */ halo: { at: number[]; tint: number[]; big: number[] }; city: CityPlan | null; ms: number }
+/** a place ready made; `halo`: soft glow around lamps */
+export interface Built { meshes: Raw[]; halo: { at: number[]; tint: number[]; big: number[] } }
 
 const TOP = 0.98, STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4], POLE = [0.23, 0.235, 0.23, 0.45];
 /** kinds of baked surface */
@@ -86,8 +85,8 @@ const mirror = (k: number, pts: [number, number][]): [number, number][] => k > 0
 interface Deck { line: Line; over: [number, number] | null; towers: number[][] }
 
 /** Everything of the loop highway except its asphalt. */
-export function buildLoop(route: Route, plan: LoopPlan, sheet: Pick<SignSheet, 'wide' | 'tall'>): Built {
-  const t0 = performance.now(), rng = new Rng(plan.seed), n = route.length, tone = plan.lamp, bake = new Bake(), pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+export function buildLoop(route: Route, plan: LoopPlan, sheet: Sheet): Built {
+  const rng = new Rng(plan.seed), n = route.length, tone = plan.lamp, bake = new Bake(), pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const w = (s: number): number => route.edge(s), holes = plan.holes ?? [], inHole = (s: number, m = 0): boolean => holes.some(([a, b]) => s > a - m && s < b + m);
   const path: { x: number; z: number; y: number; s: number; psi: number }[] = [];
   for (let s = 0; s <= n; s += 4) { route.at(s, pt); path.push({ x: pt.x, z: pt.z, y: route.height(s), s, psi: pt.psi }); }
@@ -304,15 +303,14 @@ export function buildLoop(route: Route, plan: LoopPlan, sheet: Pick<SignSheet, '
   // ---- houses, close enough to touch
   if (heart) for (let a = 0; a < 6.28; a += 0.5) keep.push({ x: heart[0] + Math.cos(a) * heart[2] * 0.7, z: heart[1] + Math.sin(a) * heart[2] * 0.7, w: heart[2] * 0.5, y: 0 });
   for (const [a, b] of holes) for (let s = a; s < b; s += 4) { route.at(s, pt); keep.push({ x: pt.x, z: pt.z, w: 8.2, y: 0 }); }
-  const city = planCity(route, sheet, { seed: plan.seed, rows: [[0, n]], rings: 3, far: false, fenced: true, gap: [1.75, 3.7], neon: 0.8, keep, first });
+  const city = buildCity(route, sheet, { seed: plan.seed, rows: [[0, n]], rings: 3, far: false, fenced: true, gap: [1.75, 3.7], neon: 0.8, keep, first });
   for (const b of city.lots) if (b.h > 62) glint([b.x, b.h + 6, b.z], [1, 0.03, 0.02], 9);
   const some = [[1, 0.8, 0.55], [1, 0.8, 0.55], [0.8, 0.95, 1], [0.8, 0.95, 1], [0.35, 1, 0.75], [1, 0.45, 0.16], [0.4, 0.6, 1], [1, 0.2, 0.3]];
   for (const b of city.lots) if (b.s > 0) for (let i = 0; i < 2; i++) { const a = b.a + Math.floor(rng.next() * 4) * Math.PI / 2, q = rng.range(-0.45, 0.45), long = Math.abs(Math.cos(a - b.a)) > 0.5 ? b.w : b.l, across = long === b.w ? b.l : b.w; glint([b.x + Math.cos(a) * (long / 2 + 0.7) - Math.sin(a) * across * q, rng.range(2, Math.max(3, Math.min(b.h, route.height(b.s) - 7))), b.z + Math.sin(a) * (long / 2 + 0.7) + Math.cos(a) * across * q], some[Math.floor(rng.next() * some.length)], rng.range(1.4, 3.4)); }
 
-  const mo = movers.raw(); // where each car over there drives: its whole way, and when it sets off
-  const way = new Float32Array(mo.at.lean[0].length), when = new Float32Array(mo.at.place[0].length); for (let i = 0; i < way.length / 3; i++) { way.set(far[Math.floor(i / 24) * 48], i * 3); when.set(far[Math.floor(i / 24) * 48 + 1], i * 3); }
-  mo.at.lean = [way, 3]; mo.at.place = [when, 3];
-  const meshes: Built['meshes'] = [{ use: 'concrete', order: -4, raw: c.raw() }, { use: 'metal', order: -5, raw: m.raw() }, { use: 'glow', order: -5, raw: l.raw() }, { use: 'baked', order: -4, raw: k.raw() }, { use: 'lit', order: -5, raw: lit.raw() }, { use: 'paint', order: 2, raw: paint.raw() }, { use: 'movers', order: -4, raw: mo }];
-  if (panels.count) meshes.push({ use: 'panels', order: -4, raw: panels.raw() }); if (tubes.count) meshes.push({ use: 'tubes', order: -5, raw: tubes.raw() });
-  return { meshes: meshes.filter((q) => q.raw.index.length), halo, city, ms: performance.now() - t0 };
+  const mo = movers.raw('movers', -4); // where each car over there drives: its whole way, and when it sets off
+  const way = mo.attrs.lean.a, when = mo.attrs.place.a; for (let i = 0; i < way.length / 3; i++) { way.set(far[Math.floor(i / 24) * 48], i * 3); when.set(far[Math.floor(i / 24) * 48 + 1], i * 3); }
+  mo.ball = [0, 0, 0, 1e5]; // the graphics chip moves them: never left out as out of view
+  const meshes = [...city.meshes, c.raw('concrete', -4), m.raw('metal', -5), l.raw('glow', -5), k.raw('baked', -4), lit.raw('lit', -5), paint.raw('paint', 2), mo, panels.raw('panels', -4), tubes.raw('tubes', -5)];
+  return { meshes: meshes.filter((q) => q.index.length), halo };
 }

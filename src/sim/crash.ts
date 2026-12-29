@@ -29,6 +29,8 @@ export interface Impact {
   dx: number; dy: number; dz: number;
   /** change of speed it caused, m/s */
   strength: number;
+  /** share of it that breaks things: small knocks to your own car do less than they would in real life */
+  counts: number;
   /** how wide the contact was, m */
   spread: number;
   /** what it hit: a slot, or WALL_HIT or ROAD_HIT, and how fast that slid over this car, in the car's own axes, m/s */
@@ -128,7 +130,7 @@ export class CrashWorld {
     this.q = f(4); this.pq = f(4);
     this.vx = f(); this.vy = f(); this.vz = f(); this.yawRate = f(); this.tumble = f();
     this.age = f(); this.calm = f(); this.upright = f(); this.brake = f(); this.cog = f(); this.bx = f(); this.by = f(); this.bz = f(); this.bw = f(); this.loose = f(); this.rolled = f(); this.stuck = f(); this.along = f(); this.slide = f(4);
-    for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, spread: 0, by: WALL_HIT, sx: 0, sy: 0, sz: 0 });
+    for (let i = 0; i < 48; i++) this.impacts.push({ slot: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, strength: 0, counts: 1, spread: 0, by: WALL_HIT, sx: 0, sy: 0, sz: 0 });
     for (let i = 0; i < 16; i++) this.rubs.push({ slot: 0, by: WALL_HIT, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, sx: 0, sy: 0, sz: 0 });
     for (let i = 0; i < 24; i++) this.scrapes.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, power: 0 });
 
@@ -226,7 +228,7 @@ export class CrashWorld {
     h.slot = slot;
     h.x = rx * c + rz * s; h.y = wy; h.z = -(rx * s - rz * c);
     h.dx = dirX * c + dirZ * s; h.dy = 0; h.dz = -(dirX * s - dirZ * c);
-    h.strength = strength; h.spread = spread;
+    h.strength = strength; h.counts = 1; h.spread = spread;
     h.by = by; h.sx = slipX * c + slipZ * s; h.sy = 0; h.sz = -(slipX * s - slipZ * c);
   }
 
@@ -303,6 +305,9 @@ export class CrashWorld {
       this.bodies[i].setLinearDamping(K.crashDrag); this.bodies[i].setAngularDamping(K.spinDrag);
     }
   }
+
+  /** Which way its roof points, sideways part only. */
+  roofward(i: number): [number, number] { const { q } = this, k = i * 4, x = q[k], y = q[k + 1], z = q[k + 2], w = q[k + 3]; return [2 * (x * y - w * z), 2 * (y * z + w * x)]; }
 
   private read(i: number): void {
     const b = this.bodies[i];
