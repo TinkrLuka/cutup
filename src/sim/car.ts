@@ -72,6 +72,10 @@ export class Car {
   /** turbo pressure, 1 = full (10 psi). Two turbos take turns: the first builds early, the second joins near 4,500 rpm */
   boost = 0;
   downshifts = 0;
+  /** nitrous flowing, 0..1. Nothing in the game turns it on yet; the sound follows it */
+  nitro = 0;
+  /** handbrake as pulled right now, 0..1 */
+  lever = 0;
 
   steerInput = 0;
   throttle = 0;
@@ -202,7 +206,7 @@ export class Car {
     const speedU = Math.max(Math.abs(this.u), 1);
     const forward = this.u > 3;
     const beta = forward ? Math.atan2(this.v, this.u) : 0;
-    this.beta = beta;
+    this.beta = beta; this.lever = input.handbrake;
     const slide = forward ? smooth(Math.abs(beta), K.slideFrom, K.slideFull) : 0;
     const awake = this.dazed > 0 ? 0.12 : 1;
 

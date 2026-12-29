@@ -60,9 +60,9 @@ export class Wreck {
     if (this.snap > 0.004) { this.snapF.run(white * this.snap, tune(3400, sr), 0.7); out += this.snapF.band * 1.1; this.snap *= 1 - dt / 0.006; } // plastic cracks
     if (scrape > 0.003) { // sticks and slips along the wall
       if (rnd.unit() < 240 * dt) this.chatter = 0.25 + 0.75 * rnd.unit();
-      this.rub += (this.chatter * scrape - this.rub) * 0.01; this.rasp.run(white * this.rub, tune(1500 + 900 * this.chatter, sr), 0.5); out += this.rasp.band * 0.2; push += white * this.rub * 0.18;
+      this.rub += (this.chatter * scrape - this.rub) * 0.01; this.rasp.run(white * this.rub, tune(1500 + 900 * this.chatter, sr), 0.5); out += this.rasp.band * 0.13; push += white * this.rub * 0.06;
     } else this.rub = 0;
-    out = (out + this.metal.run(push * 0.16) * 0.8) * (0.22 + 0.78 * Math.max(this.hard, scrape));
+    out = (out + this.metal.run(push * 0.16) * 0.8) * (0.12 + 0.88 * Math.max(this.hard, scrape));
     if (this.glass > 0.004) { // the pane goes at once, then hundreds of cubes land
       if (rnd.unit() < 420 * this.glass * dt) this.bits.hit(this.bits.set(2600 + 6800 * rnd.unit(), 0.004 + 0.016 * rnd.unit(), 1), this.glass * (0.1 + 0.35 * rnd.unit() ** 3));
       if (this.glass > 0.5) out += white * (this.glass - 0.5) * 0.4;

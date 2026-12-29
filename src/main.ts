@@ -215,11 +215,12 @@ async function boot(): Promise<void> {
       // breaking glass throws a breath of white dust
       else for (let k = 0; k < 3; k++) effects.puff(at3.x + (Math.random() - 0.5) * 0.5, at3.y, at3.z + (Math.random() - 0.5) * 0.5, carry.x * 0.8 + Math.random() - 0.5, 0.3, carry.z * 0.8 + Math.random() - 0.5, 0.85, 0.22, 0.16, 0.5);
       const now = performance.now();
-      if (now - lastGlass > 70) { lastGlass = now; sound.play('glass', near(at3.x, at3.z)); }
+      if (now - lastGlass > 70) { lastGlass = now; sound.play('glass', near(at3.x, at3.z), side(at3.x, at3.z)); }
     };
-    d.onDetach = (object) => effects.throwPart(object, carry.x, carry.y, carry.z);
+    d.onDetach = (object) => { object.getWorldPosition(at3); sound.play('part', near(at3.x, at3.z), side(at3.x, at3.z), Math.random()); effects.throwPart(object, carry.x, carry.y, carry.z); };
   };
   const near = (x: number, z: number): number => 1 / (1 + ((x + ox - car.pose.x) ** 2 + (z + oz - car.pose.z) ** 2) / 900);
+  const side = (x: number, z: number): number => { const dx = x + ox - car.pose.x, dz = z + oz - car.pose.z; return (dx * Math.cos(car.pose.yaw) + dz * Math.sin(car.pose.yaw)) / (3 + Math.hypot(dx, dz)); };
   pieces(model.damage);
   for (const c of trafficMesh.copies) pieces(c.damage);
 
@@ -254,7 +255,7 @@ async function boot(): Promise<void> {
       d.hit(h.x / sc.x, h.y / sc.y, h.z / sc.z, h.dx, h.dy, h.dz, h.strength * Math.max(0.35, Math.min(1.3, settings.damage)), h.spread);
       d.root.localToWorld(at3.set(h.x / sc.x, h.y / sc.y, h.z / sc.z));
       const loud = near(at3.x, at3.z) * Math.min(1, 0.15 + h.strength / 16);
-      if (loud > 0.05 && (now - lastHit > 60 || h.strength > 8)) { lastHit = now; sound.play('hit', loud); }
+      if (loud > 0.05 && (now - lastHit > 60 || h.strength > 8)) { lastHit = now; sound.play('hit', loud, side(at3.x, at3.z)); }
       const n = Math.min(60, Math.round(h.strength * K.sparks));
       if (h.strength > 2.5) for (let k = 0; k < n; k++) effects.spark(at3.x, at3.y, at3.z, carry.x * 0.6 + (Math.random() - 0.5) * K.sparkSpread, Math.random() * K.sparkUp, carry.z * 0.6 + (Math.random() - 0.5) * K.sparkSpread);
       if (h.strength > 7) for (let k = 0; k < 4; k++) effects.puff(at3.x, at3.y, at3.z, carry.x * 0.3 + (Math.random() - 0.5) * 4, 0.6, carry.z * 0.3 + (Math.random() - 0.5) * 4, 0.5, 0.5, 0.35, 1.1);
@@ -441,7 +442,7 @@ async function boot(): Promise<void> {
       road.ensure(car.pose.s + 2400);
       sim.step(input.controls);
       marks();
-      events(now);
+      events(now); sound.world(sim);
       if (car.pose.s > road.finish) { car.place(road, 12, 0, 14); rig.snap(); skids.clear(); }
     }
     if (ran) input.consumed();
