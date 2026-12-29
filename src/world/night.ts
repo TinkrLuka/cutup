@@ -18,6 +18,8 @@ export const night = {
   sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))).setGroup(renderGroup) as N,
   count: uniform(1, 'int').setGroup(renderGroup) as N,
   time: uniform(0).setGroup(renderGroup) as N,
+  /** roof lamps of the police car you drive: red, blue, angle of the turning beam */
+  beacon: uniform(new THREE.Vector4()).setGroup(renderGroup) as N,
   /** how hard it rains, 0..1 */
   rain: uniform(0).setGroup(renderGroup) as N,
   /** metres the road moves in one picture */
@@ -133,6 +135,13 @@ export const carLight = (at: N, n: N): N => Fn(() => {
     const red: N = float(1).div(b.max(0).pow(2).add(p.x.pow(2).mul(0.8)).mul(0.55).add(0.9)).mul(smoothstep(-0.3, 0.7, b)).mul(c.w.mul(1.1).add(0.3));
     sum.addAssign(vec3(1, 0.035, 0.015).mul(red).mul(smoothstep(2.2, 0.5, at.z)));
     });
+  });
+  // flashing roof lamps: a wash all around, with a beam that turns
+  const flash: N = night.beacon;
+  If(flash.x.add(flash.y).greaterThan(0.01), () => {
+    const p: N = inCar(at, night.cars.element(int(0))).toVar(), far: N = p.length(), way: N = p.div(far.max(0.01)), turn: N = vec2(sin(flash.z), cos(flash.z)), lobe: N = dot(way, turn).max(0).pow(5);
+    const reach: N = smoothstep(1.2, 3.6, far).div(far.mul(far).mul(0.016).add(1));
+    sum.addAssign(vec3(1, 0.03, 0.015).mul(flash.x.mul(lobe.mul(1.6).add(0.5)).mul(reach))); sum.addAssign(vec3(0.03, 0.1, 1).mul(flash.y.mul(dot(way, turn).negate().max(0).pow(5).mul(1.6).add(0.4)).mul(reach)));
   });
   return vec4(sum, open);
 })();

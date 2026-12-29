@@ -227,7 +227,7 @@ export class Garage {
     }).join('');
     return `<header><h1>Garage</h1><strong>${usd(bank.money)}</strong><button data-close="1">Back to the road <kbd>Esc</kbd></button></header>
 <nav aria-label="Categories">${tabs}</nav>
-<section aria-label="${t.name}"><h2>${t.name}</h2>${t.id === 'body' ? '<p class="lead">Your car already wears a wide body. Other bodies come later.</p>' : ''}${list}</section>
+<section aria-label="${t.name}"><h2>${t.name}</h2>${t.look && b.preset.startsWith('cop') ? '<p class="lead">The police car keeps its own look. This goes on your RX-7.</p>' : t.id === 'body' ? '<p class="lead">Your car already wears a wide body. Other bodies come later.</p>' : ''}${list}</section>
 <footer>${bars}</footer>`;
   }
 }

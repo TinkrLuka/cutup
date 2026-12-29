@@ -11,7 +11,7 @@ import { bones, moveAhead } from './rx7Bones.ts';
 import { street } from './rx7Coat.ts';
 import { rx7Glass } from './rx7Glass.ts';
 import { wheelBlur, type WheelLook } from './rx7Wheels.ts';
-import { SKY, rx7Materials } from './rx7Materials.ts';
+import { SKY, rx7Materials, type Other } from './rx7Materials.ts';
 
 /**
  * The real car is 4.33 m long and 1.99 m wide; the driving model's box is 4.64 by 1.90.
@@ -21,18 +21,21 @@ export const RX7_SCALE = 1.04;
 const MIDDLE = 0.073; // how far the model's middle sits behind its origin
 const WHEELS = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'];
 /** painted surfaces that show scratches */
-const WORN = /^(orange|black|hoodblack|gloss|carbon)$/;
+const WORN = /^(orange|white|black|hoodblack|gloss|carbon)$/;
 /** wheel faces that show scrapes */
-const RIM = /^(chrome|steelp|spoke_blur)$/;
+const RIM = /^(chrome|steelp|spoke_blur|wheel|wheellip)$/;
 const CALIPERS = ['caliper_FL', 'caliper_FR', 'caliper_RL', 'caliper_RR'];
 /** big outside surfaces only: the rest is inside their shadow anyway, and each caster is drawn twice */
-const CASTS = /^(orange|black|hoodblack|rubber|frit|underside)$/;
+const CASTS = /^(orange|white|black|hoodblack|rubber|frit|underside)$/;
 
-export async function loadRx7(sun: THREE.Light | THREE.Light[], progress: (part: number) => void = () => {}): Promise<CarModel> {
+/** What differs from the RX-7 when another car is built the same way. */
+export interface Sort { base: string; bytes: number; look: Other; middle: number; /** lamp glass that lights up when braking */ lamp: string; /** nothing of these in the game */ drop: RegExp; /** small things that share a material: every material is one more thing to draw */ same: Record<string, string> }
+
+export async function loadRx7(sun: THREE.Light | THREE.Light[], progress: (part: number) => void = () => {}, sort: Sort | null = null): Promise<CarModel> {
   const base = `${import.meta.env.BASE_URL}rx7/`;
   const sheet = new MarkSheet();
-  const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${base}car.glb`, (e) => progress(Math.min(1, e.loaded / 5_229_012))), rx7Materials(base, sun, sheet.target.texture)]);
-  const model = assembleRx7(file.scene, mats);
+  const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${sort?.base ?? base}car.glb`, (e) => progress(Math.min(1, e.loaded / (sort?.bytes ?? 5_229_012)))), rx7Materials(base, sun, sheet.target.texture, sort?.look)]);
+  const model = assembleRx7(file.scene, mats, sort);
   model.sheet = sheet.target;
   model.paintMarks = (renderer) => sheet.flush(renderer, model.marks!);
   // crack pictures, drawn by tools/glass-maps.mjs
@@ -41,14 +44,15 @@ export async function loadRx7(sun: THREE.Light | THREE.Light[], progress: (part:
   model.later = [web, cells];
   model.glass = rx7Glass(model.damage, web, cells, (mats.glass_front as THREE.MeshPhysicalNodeMaterial).envMap);
   // soft dark patch where the car meets the road, baked from the model
-  const map = await new THREE.TextureLoader().loadAsync(`${base}tex/ground_ao.png`);
+  const map = await new THREE.TextureLoader().loadAsync(`${sort?.base ?? base}tex/ground_ao.png`);
   const shade = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   shade.opacityNode = texture(map, uv()).r.oneMinus().mul(0.88);
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 7.2), shade);
   contact.rotation.set(-Math.PI / 2, 0, -Math.PI / 2);
   contact.scale.set(2 * RX7_SCALE, 0.5 * RX7_SCALE, 1);
-  contact.position.set(0, 0.008, (0.0375 - MIDDLE) * RX7_SCALE);
+  contact.position.set(0, 0.008, (0.0375 - (sort?.middle ?? MIDDLE)) * RX7_SCALE);
   contact.renderOrder = -1;
+  if (sort) { contact.geometry = new THREE.PlaneGeometry(7.2, 4.4); contact.scale.set(RX7_SCALE, RX7_SCALE, 1); }
   model.root.add(contact);
   model.contact = contact;
   model.sky = (k) => { model.root.traverse((o) => { if (o instanceof THREE.Mesh && 'envMapIntensity' in o.material) { const m = o.material; m.userData.sky ??= m.envMapIntensity; m.envMapIntensity = m.userData.sky * k; } }); street.sky.value = SKY * k; };
@@ -181,12 +185,13 @@ class Joined {
 }
 
 /** Sort the loaded model into the pieces the game moves: body, turning wheels, damage parts. */
-export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Material>): CarModel {
+export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Material>, sort: Sort | null = null): CarModel {
+  const middle = sort?.middle ?? MIDDLE;
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
   // the lamp under the smoked cover needs its own red, so braking does not light up the cabin switches
-  const brakeLamp = (mats.redlens as THREE.MeshStandardMaterial).clone();
+  const brakeLamp = (mats[sort?.lamp ?? 'redlens'] as THREE.MeshStandardMaterial).clone();
   brakeLamp.name = 'redlens';
   brakeLamp.emissive.set(0xff0200);
   brakeLamp.emissiveIntensity = 0;
@@ -195,23 +200,24 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   const lip = mats.black.clone();
   lip.side = THREE.FrontSide;
 
+  if (sort) { const out: THREE.Object3D[] = []; car.traverse((o) => { if (o instanceof THREE.Mesh && sort.drop.test((o.material as THREE.Material).name)) out.push(o); }); for (const o of out) o.removeFromParent(); }
   const named = new Map<string, THREE.Object3D>(), done = new Set<THREE.BufferGeometry>();
   car.traverse((o) => {
     if (o.name) named.set(o.name, o);
     if (!(o instanceof THREE.Mesh)) return;
-    const name = (o.material as THREE.Material).name;
+    const given = (o.material as THREE.Material).name, name = sort?.same[given] ?? given;
     unpack(o.geometry);
-    if (!done.has(o.geometry) && /^(orange|orangeshade|black|hoodblack|gloss|frit|redlens|reverse|dark|plastic)$/.test((o.material as THREE.Material).name)) { done.add(o.geometry); lips(o.geometry); }
+    if (!done.has(o.geometry) && /^(orange|white|orangeshade|black|hoodblack|gloss|frit|redlens|reverse|dark|plastic)$/.test((o.material as THREE.Material).name)) { done.add(o.geometry); lips(o.geometry); }
     let lamp = false, rear = false;
     for (let p: THREE.Object3D | null = o; p; p = p.parent) { if (p.name.startsWith('light_tail')) lamp = true; if (p.name === 'bumper_rear') rear = true; }
-    const m = lamp && name === 'redlens' ? brakeLamp : rear && name === 'black' ? lip : mats[name];
+    const m = lamp && name === (sort?.lamp ?? 'redlens') ? brakeLamp : rear && name === 'black' ? lip : mats[name];
     if (!m) throw new Error(`RX-7: no material called ${name}`);
     o.material = m;
     o.castShadow = CASTS.test(name);
     o.receiveShadow = !/lamp|lens|reverse|amber|glass|smoke/.test(name);
     if (m.transparent) o.renderOrder = name.startsWith('decal') ? 3 : name === 'lens' ? 1 : 2;
     // stickers and painted edges leave with their window but do not crack like glass
-    if (name === 'lampclear' || name === 'smoke') o.name = `${name} glass cover`; // lamp covers crack too
+    if (name === 'lampclear' || name === 'smoke' || name === 'ledlens') o.name = `${name} glass cover`; // lamp covers crack too
     else if (!/^glass/.test(name)) o.userData.solid = true;
   });
   const get = (name: string): THREE.Object3D => {
@@ -226,7 +232,7 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   for (const o of holders) moveAhead(o, -1.9, get('bumper_front'));
   car.add(bones(mats));
 
-  const place = (o: THREE.Object3D): THREE.Vector3 => new THREE.Vector3(o.position.x, o.position.y, o.position.z - MIDDLE).multiplyScalar(RX7_SCALE);
+  const place = (o: THREE.Object3D): THREE.Vector3 => new THREE.Vector3(o.position.x, o.position.y, o.position.z - middle).multiplyScalar(RX7_SCALE);
   const wheels: THREE.Group[] = [], spinners: THREE.Group[] = [], struts: THREE.Group[] = [], looks: WheelLook[] = [];
   WHEELS.forEach((name, i) => {
     const hub = get(name), caliper = get(CALIPERS[i]);
@@ -248,7 +254,7 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
     spinners.push(spinner);
   });
   car.scale.setScalar(RX7_SCALE);
-  car.position.z = -MIDDLE * RX7_SCALE;
+  car.position.z = -middle * RX7_SCALE;
   body.add(car);
 
   const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false, shrug: 1.2, soft: 1.27, dings: true, creases: true });
