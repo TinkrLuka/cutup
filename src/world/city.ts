@@ -9,7 +9,7 @@ import { spot, type Sign, type SignSheet } from './signs.ts';
 // Buildings around the route. Walls are plain boxes; windows, the rooms behind them, balconies and stains are
 // worked out per pixel. Kinds: 0 flats with open corridors, 1 offices, 2 small tiled blocks, 3 far towers.
 
-interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
+export interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
 
 class Boxes {
   pos: number[] = []; nor: number[] = []; uv: number[] = []; info: number[] = []; tint: number[] = []; place: number[] = []; lean: number[] = []; index: number[] = [];
@@ -30,10 +30,10 @@ class Boxes {
 export interface City { group: THREE.Group; lots: Lot[] }
 
 export interface Plot { seed: number; rows: [number, number][]; rings: number; far: boolean;
-  /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean }
+  /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean; /** houses already placed by the part itself */ own?: Lot[] }
 
 export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
-  const rng = new Rng(plot.seed), lots: Lot[] = [], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+  const rng = new Rng(plot.seed), lots: Lot[] = [...plot.own ?? []], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const path: { x: number; z: number; w: number; y: number; s: number }[] = [];
   for (let s = 0; s < road.length; s += 3) { road.at(s, pt); path.push({ x: pt.x, z: pt.z, w: road.edge(s), y: road.height(s), s }); }
 

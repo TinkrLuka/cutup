@@ -8,7 +8,7 @@ import { Route, bend, piece, type Piece } from './route.ts';
 export const DECK = 12;
 /** part lengths are whole numbers of lamp gaps, so the row of lamps runs through every joint */
 const GAP = 34, H = DECK;
-export type Look = 'highway' | 'tunnel' | 'bridge';
+export type Look = 'highway' | 'tunnel' | 'bridge' | 'osaka';
 export interface PartPlan {
   name: string; look: Look; /** plain road that only leads from one place to the next */ joiner?: boolean; pieces: Piece[];
   /** colour of the street lamps */
@@ -28,6 +28,7 @@ export const PLANS: PartPlan[] = [
   // the places worth driving through
   { name: 'yellow tunnel', look: 'tunnel', pieces: [go(60), go(130, 4), turn(300, -34, 3), go(90, 3), turn(260, 44, 3), go(120, 3), turn(380, -36, 3), turn(280, 30, 3), go(130, H), go(60)], lamp: SODIUM, tunnel: [118, 0], seed: 5 },
   { name: 'rainbow bridge', look: 'bridge', pieces: [go(60), go(260, 17), turn(1500, 9, 19), go(260, 19), turn(1700, -7, 17), go(260, H), go(60)], lamp: COOL, seed: 9 },
+  { name: 'osaka canal', look: 'osaka', pieces: [go(60), go(170, 1.5), go(60, 1.5), turn(420, 14, 1.5), go(75, 1.5), turn(340, -26, 1.5), go(150, 1.5), go(170, H), go(60)], lamp: [1, 0.66, 0.4], seed: 61 },
   // short pieces of city highway that lead from one to the next
   { name: 'long bends', joiner: true, look: 'highway', pieces: [go(34), turn(230, 24), turn(190, -32), go(34)], lamp: WARM, screens: 0.5, seed: 41 },
   { name: 'old town', joiner: true, look: 'highway', pieces: [go(34), turn(170, -40), turn(210, 26), go(40)], lamp: SODIUM, screens: 0.15, seed: 77 },
