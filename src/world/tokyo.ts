@@ -18,6 +18,7 @@ import { streetMaterials } from './street.ts';
 import { shibuyaMaterials } from './shibuya.ts';
 import { osakaMaterials } from './osaka.ts';
 import { Shore } from './shore.ts';
+import { Horizon } from './horizon.ts';
 import { skyline } from './cityShape.ts';
 import { build, buildPart, lampOf } from './build.ts';
 import { Pool, type Slot } from './pool.ts';
@@ -27,7 +28,8 @@ import { Country, TOWN, giveField, type Town } from '../sim/country.ts';
 import { fieldOf, type Field, type Net, type Spot } from '../sim/area.ts';
 import { areaMaterials } from './area.ts';
 import { homeMaterials } from './homes.ts';
-import { loadPhotos } from './photos.ts';
+import { loadPhotos, surface, SURFACE } from './photos.ts';
+import { COUNTRYSIDE } from '../sim/places.ts';
 import { buildTown, type TownMade } from './areaShape.ts';
 import type { Room } from './room.ts';
 import rooms from './rooms.json' with { type: 'json' };
@@ -88,7 +90,7 @@ export class Tokyo {
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(),
       wall: facade(), advert: inFront(advert(this.sheet.texture)), board: inFront(board(this.sheet.texture)), halo: halo(), yard: yard(), lampFace: lampFace(),
       baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), leaf: leafMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror), ...areaMaterials(this.mirror), ...homeMaterials() };
-    this.stuff.bush = this.stuff.tree; this.stuff.shrub = this.stuff.leaf; this.stuff['area-quay'] = this.stuff['area-home']; this.stuff.trifle = this.stuff.metal;
+    this.stuff.bush = this.stuff.tree; this.stuff.shrub = this.stuff.farleaf = this.stuff.leaf; this.stuff['area-quay'] = this.stuff['area-home']; this.stuff.trifle = this.stuff.metal;
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -103,18 +105,18 @@ export class Tokyo {
     const roof: N = vec2(x, z).div(y.max(0.05).add(0.12)), cloud: N = map4(grime.wear, roof.mul(0.11)).y.mul(0.65).add(map4(grime.wear, roof.mul(0.31).add(0.4)).z.mul(0.35));
     scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy).add(mix(vec3(0.036, 0.024, 0.019), vec3(0.012, 0.01, 0.011), smoothstep(0, 0.7, y)).mul(smoothstep(0.38, 0.8, cloud)).mul(smoothstep(-0.02, 0.1, y))).add(moon(normalWorldGeometry, y));
   }
-  private shore: Shore | null = null; private along = 0;
+  private shore: Shore | null = null; private horizon: Horizon | null = null; private along = 0;
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'trifle' || stuff === 'grove' || stuff === 'shrub' || stuff === 'leaf' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'trifle' || stuff === 'grove' || stuff === 'shrub' || stuff === 'leaf' || stuff === 'farleaf' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }
 
   /** The endless road. What you see at the start is worked out here and now, everything after it by the helper while you drive. */
   private parts(road: Endless): void {
-    night.byPart.value = 1;
+    night.byPart.value = 1; this.horizon = new Horizon(); this.group.add(this.horizon.group);
     const land = road instanceof Country ? road : null, begin = land ? land.exits.flatMap((e) => e.chain) : road.chain;
     for (const p of begin) this.made.set(p.part, buildPart(p.part, this.sheet));
     // meshes for everything that can be on the road at once (tools/room.mjs counts them), so none is made while you drive
@@ -230,8 +232,15 @@ export class Tokyo {
       const g1: N = map4(grime.wear, q.div(13)).toVar(), g2: N = map4(grime.concrete, q.div(5)).toVar();
       let c: N = vec3(0.022, 0.021, 0.02).mul(g1.y.add(0.5)); // yards and roofs of sheds
       c = mix(c, vec3(0.115, 0.108, 0.1).mul(g2.x.mul(0.5).add(0.6)), walk); c = mix(c, vec3(0.05, 0.049, 0.05).mul(g1.z.mul(0.7).add(0.6)), street); c = mix(c, vec3(0.42, 0.41, 0.38).mul(g2.y.mul(0.4).add(0.6)), lines);
+      const d1 = (u: N, v: N): N => u.min(v);
       const pool = (d: N, t: N): N => exp(d.sub(4.8).pow(2).mul(-0.028)).mul(exp(t.div(26).fract().sub(0.5).mul(26).pow(2).mul(-0.022))), lamp: N = pool(da, q.y).add(pool(db, q.x.add(9)));
-      return hazed(c.mul(vec3(1, 0.79, 0.56).mul(lamp.mul(1.15).add(0.1))));
+      const town: N = c.mul(vec3(1, 0.79, 0.56).mul(lamp.mul(1.15).add(0.1))).toVar();
+      If(night.rural.greaterThan(0.01), () => { // the country: gardens, meadows and gravel yards, narrow lanes with a lamp here and there
+        const lane: N = max(band(da, 2.3), band(db, 2.3)), g3: N = map4(grime.wear, q.div(47)).toVar(), grass: N = surface(SURFACE.grass, q, 3.1).mul(mix(vec3(0.5, 0.56, 0.34), vec3(0.46, 0.4, 0.27), smoothstep(0.35, 0.7, g3.y))), gravel: N = vec3(0.15, 0.138, 0.12).mul(g2.x.mul(0.6).add(0.6));
+        const field: N = mix(mix(grass, gravel, smoothstep(0.52, 0.66, g1.w.mul(0.6).add(g3.z.mul(0.45)))), vec3(0.075, 0.074, 0.075).mul(g1.z.mul(0.7).add(0.6)), lane), spill: N = exp(d1(da, db).mul(-0.09));
+        town.assign(mix(town, field.mul(vec3(1, 0.86, 0.68).mul(mix(lamp, float(0.13), smoothstep(0.25, 1.1, w)).mul(0.9).add(spill.mul(0.1)).add(0.17))), night.rural));
+      });
+      return hazed(town);
     })() as N;
     g.position.y = -0.12; g.frustumCulled = false; this.ground = g;
     this.group.add(g);
@@ -304,9 +313,11 @@ export class Tokyo {
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
+    { const r = this.road, wild = (at: number): boolean => r instanceof Endless && (r.on(at).part.plan.mood === COUNTRYSIDE.mood || r.on(at).part.plan.look === 'pass'), want = r instanceof Endless && !here.town && (wild(this.along) || (wild(this.along + 220) && this.along > 0)) || (here.town && night.paving.value > 0 && night.paving.value < 3.5) ? 1 : 0; night.rural.value += (want - night.rural.value) * 0.03;
+      if (r instanceof Endless) { const p = r.on(this.along), hills = here.town ? 0 : Math.max(night.rural.value, 0), way = camera.getWorldDirection(this.near); this.horizon!.update(camera.position, hills, here.town ? 0 : p.part.plan.fuji ?? 0, Math.atan2(way.x, -way.z)); if (this.sky) this.sky.scale.y = Math.max(0.001, 1 - hills); } }
     // small things on the pavements are only there while they are near
-    this.unseen.length = 0; if (here.town) for (const q of this.townSlots) { const small = q.room.stuff === 'trifle'; if (!small && q.room.stuff !== 'metal') continue;
-      const b = q.geo.boundingSphere!, far = this.near.copy(b.center).applyMatrix4(q.root.matrix).distanceTo(camera.position) - b.radius; for (const m of q.meshes) { if (small) m.visible = far < 130; if (m.visible && (small || far > 45)) this.unseen.push(m); } }
+    this.unseen.length = 0; if (here.town) for (const q of this.townSlots) { const { stuff } = q.room, small = stuff === 'trifle', near = stuff === 'leaf'; if (!small && !near && stuff !== 'metal' && stuff !== 'farleaf') continue;
+      const b = q.geo.boundingSphere!, far = this.near.copy(b.center).applyMatrix4(q.root.matrix).distanceTo(camera.position) - b.radius; for (const m of q.meshes) { if (small) m.visible = far < 130; else if (stuff !== 'metal') m.visible = near === far < 60; if (m.visible && stuff !== 'farleaf' && !near && (small || far > 45)) this.unseen.push(m); } }
     if (this.sky) { this.sky.visible = this.cityAround; this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.y = here.town && ((this.road as Country).town?.map.canal || (this.road as Country).town?.map.ponds?.length) ? -9 : -0.12; this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
