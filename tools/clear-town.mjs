@@ -14,6 +14,8 @@ for (const name of names.length ? names : Object.keys(AREAS)) for (const seed of
           if (l) for (let m = 0; m < l.length; m += 3) if (y > l[m] + 0.7 && y < l[m] + 4) note(`${r.stuff} of ${who} on the way to ${label(l[m + 1])}`, l[m + 2]);
           if (streets && y > 0.7 && y < 4) { const w = c.toTown(x, z), on = depth(t.field, w.x, w.y), past = t.gates.some((g3) => c.past(g3, w.x, w.y) > -4); const b = t.map.box; if (on > 1.2 && !past && w.x > b[0] && w.x < b[2] && w.y > b[1] && w.y < b[3]) note(`${r.stuff} of ${who} on a street`, 0); } } } };
     for (const e of shown) for (const p of e.chain) for (const r of buildPart(p.part, sheet)) walk(r, p.x, p.z, p.psi, `${label(e)} ${p.part.plan.name}`, true);
+    for (const r of town.meshes) if (r.many && r.attrs.spot && !/bush|shrub|reed/.test(r.stuff)) { const co = Math.cos(t.psi), si = Math.sin(t.psi), P = r.attrs.spot.a; // trunks and lowest branches
+      for (let i = 0; i < P.length; i += 4) for (const [a, b] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) { const X = P[i] + a, Z = P[i + 2] + b, x = t.x + X * co - Z * si, z = t.z + X * si + Z * co, l = spots.get(key(x, z)); if (l) for (let m = 0; m < l.length; m += 3) if (l[m] < P[i + 1] + 9) note(`${r.stuff} tree of the town on the way to ${label(l[m + 1])}`, l[m + 2]); } }
     for (const r of town.meshes) walk(r, t.x, t.z, t.psi, 'the town', false);
   }
   for (const [k, o] of bad) if (o.n > 2) { total++; console.log(name, seed, k, JSON.stringify(o)); }
