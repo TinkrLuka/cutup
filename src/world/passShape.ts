@@ -315,6 +315,17 @@ function cherry(): Raw {
   }
   return h.done('', 0);
 }
+/** A weeping cherry, 8 m: an old leaning trunk, limbs that rise and bend over, and from them long strands of blossom that hang almost to the ground. */
+function weeping(): Raw {
+  const h = new Heap(), R = new Rng(23), fork: V = [0.35, 2.9, 0.1], mid: V = [0, 5, 0]; limbs(h, [[0, -0.6, 0], [0, 0.05, 0], [0.05, 0.6, 0], [0.22, 1.7, 0.08], fork], [0.6, 0.46, 0.36, 0.3, 0.32], 10);
+  const card = (p: V, wide: number, long: number, out: number): void => { const a = R.range(0, 6.28), e: V = [Math.cos(a) * wide, R.range(-0.06, 0.06), Math.sin(a) * wide], g: V = [R.range(-0.08, 0.08), -long, R.range(-0.08, 0.08)], n = unit([p[0] - mid[0] - e[2] * 0.4, 0.5, p[2] - mid[2] + e[0] * 0.4]), pic = Math.floor(R.range(0, 4)), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [pic & 1 ? -x : x, pic & 2 ? -y : y, 0], 1, out); h.quad(at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)); };
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * 6.28 + R.range(-0.3, 0.3), r = R.range(2.6, 4.7), high = R.range(6, 8.3), w = R.range(-0.5, 0.5), at = (t: number): V => [fork[0] + Math.cos(a + w * t * (1 - t) * 2) * r * t, fork[1] + (high - fork[1]) * Math.sin(Math.min(1, t * 1.25) * Math.PI / 2) - Math.max(0, t - 0.72) * 3.4, fork[2] + Math.sin(a + w * t * (1 - t) * 2) * r * t];
+    limbs(h, [[fork[0], fork[1] - 0.4, fork[2]], at(0.15), at(0.35), at(0.55), at(0.78), at(1)], [0.17, 0.15, 0.11, 0.075, 0.045, 0.012], 6);
+    for (let q = 0; q < 18; q++) { const t = 0.28 + 0.72 * (q + R.next()) / 18, o = at(t), b = R.range(0, 6.28), s = R.range(0.1, 0.75), x = o[0] + Math.cos(b) * s, z = o[2] + Math.sin(b) * s, low = R.range(1.9, 3.9) + (1 - t) * 1.6; for (let y = o[1] + 0.15, k = 0; y > low; k++) { const size = Math.max(0.17, 0.4 - k * 0.035) * R.range(0.8, 1.15); card([x + Math.cos(b) * k * 0.05 + R.range(-0.06, 0.06), y - size, z + Math.sin(b) * k * 0.05 + R.range(-0.06, 0.06)], size * 0.6, size * 1.25, Math.min(1, R.range(0.35, 0.6) + 0.45 * Math.hypot(x, z) / 3.6)); y -= size * 1.3; } }
+  }
+  return h.done('', 0);
+}
 /** A Japanese cedar, 17 m: a straight bare trunk, and boughs that leave it level and hang at their ends, as pictures on cards. */
 function sugi(rows: number, each: number): Raw {
   const h = new Heap(), R = new Rng(rows), TALL = 17; limbs(h, [[0, -1.5, 0], [0, 0.1, 0], [0, 1, 0], [0.04, 7, 0], [0, TALL - 0.8, 0]], [0.42, 0.34, 0.27, 0.19, 0.03], 8);
@@ -346,4 +357,4 @@ function shrub(): Raw {
 }
 
 /** the shapes that stand there many times */
-export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => sugi(19, 6), grove: () => cedar(9, 9), bush, blossom: cherry, leaf: () => broadleaf(), /** the same tree from far away */ farleaf: () => broadleaf(true), shrub, reed };
+export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => sugi(19, 6), grove: () => cedar(9, 9), bush, blossom: cherry, weeping, leaf: () => broadleaf(), /** the same tree from far away */ farleaf: () => broadleaf(true), shrub, reed };

@@ -29,6 +29,7 @@ export const PLACES: Record<string, Place> = {
   onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
   nakasu: { title: 'Fukuoka', part: 'Kyushu', about: 'Nakasu, food stalls and neon on the river', at: [130.406, 33.5915], spot: [-215, 105, 62], busy: [0.35, 0.65] },
   ginzan: { title: 'Ginzan Onsen', part: 'Tohoku', about: 'Hot spring street in the snow, inns under gas lamps', at: [140.5305, 38.5705], spot: [-37, 27, 160], busy: [0.03, 0.1] },
+  kakunodate: { title: 'Kakunodate', part: 'Tohoku', about: 'Samurai street under weeping cherries', at: [140.5615, 39.5985], spot: [-8, 270, 176], busy: [0.08, 0.22] },
   sapporo: { title: 'Sapporo', part: 'Hokkaido', about: 'Susukino in deep snow', at: [141.3535, 43.0555], spot: [130, 26, 260], busy: [0.3, 0.55] },
   kamakura: { title: 'Kamakura', part: 'Shonan coast', about: 'Sea road, green trams, the famous crossing', at: [139.4955, 35.3078], spot: [530, -134, 274], busy: [0.2, 0.5] },
   shirakawa: { title: 'Shirakawa-go', part: 'Hida mountains', about: 'Thatched farmhouses deep in snow', at: [136.9065, 36.2575], spot: [-10, 200, 190], busy: [0.05, 0.16] },
@@ -57,7 +58,8 @@ export const LINKS: Link[] = [
   { a: 'asakusa', ga: 'Mukojima', b: 'minatomirai', gb: 'Bay', busy: LAND, via: [stop('loop', 'Hakozaki Junction', 139.787, 35.68), stop('bay road', 'Tatsumi', 139.81, 35.645)] },
   // north
   { a: 'yanaka', ga: 'Nikko', b: 'ginzan', gb: 'Sendai', busy: WILD, via: [stop('office canyon', 'Sendai', 140.87, 38.2), stop('yellow tunnel', 'Sekiyama Tunnel', 140.63, 38.37)] },
-  { a: 'ginzan', ga: 'Yamagata', b: 'sapporo', gb: 'Hakodate', busy: WILD, via: [stop('pass', 'Hakkoda', 140.88, 40.65), stop('white tunnel', 'Seikan Tunnel', 140.33, 41.2)] },
+  { a: 'ginzan', ga: 'Yamagata', b: 'kakunodate', gb: 'Omagari', busy: WILD, via: [stop('white tunnel', 'Okachi Tunnel', 140.42, 38.95), stop('pass', 'Yokote', 140.55, 39.31)] },
+  { a: 'kakunodate', ga: 'Aomori', b: 'sapporo', gb: 'Hakodate', busy: WILD, via: [stop('pass', 'Hakkoda', 140.88, 40.65), stop('white tunnel', 'Seikan Tunnel', 140.33, 41.2)] },
   { a: 'kabukicho', ga: 'Nikko', b: 'sapporo', gb: 'Otaru', busy: WILD, via: [stop('yellow tunnel', 'Kanetsu Tunnel', 138.93, 36.84), stop('pass', 'Niseko', 140.7, 42.85)] },
   // the bay
   { a: 'ginza', ga: 'Bay', b: 'minatomirai', gb: 'Bay', busy: LAND, via: [stop('rainbow bridge', 'Rainbow Bridge', 139.7636, 35.6365), stop('bay road', 'Honmoku', 139.67, 35.43)] },

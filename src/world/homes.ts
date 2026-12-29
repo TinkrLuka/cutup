@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, snowed, type N } from './night.ts';
 import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, LITSTONE, THATCH, EARTH, ISLE, SAND, TIN } from './homesShape.ts';
 import { fronts, indoors, rooms, street, surface, SURFACE } from './photos.ts';
@@ -11,6 +11,17 @@ export const homeMaterials = (): Record<HomeStuff, THREE.Material> => ({ 'area-w
 /** light on a wall or roof of a town: street lamps, cars, the glow of the streets from below, the night sky from above */
 const lightOn = (at: N, n: N): N => lampLight(at, n).add(carLight(at, n).xyz).add(vec3(1, 0.76, 0.54).mul(exp(at.z.max(0).mul(-0.07)).mul(0.1))).add(vec3(0.02, 0.023, 0.034).mul(n.z.max(0).mul(0.8).add(0.55)));
 
+type V3 = [number, number, number];
+/** Every family house gets a paint of its own: whatever has the colour of the bare wall in the picture (doors, frames and glass do not) is painted over. */
+function paintHouse(pic: N, layer: N, p: N, seed: N): void {
+  const t: N = fract(seed.mul(47.3)), one = (a: V3, b: V3, c: V3, d: V3): N => mix(mix(vec3(...a), vec3(...b), step(0.25, t)), mix(vec3(...c), vec3(...d), step(0.75, t)), step(0.5, t)), light = (c: N): N => dot(c, vec3(0.3, 0.6, 0.1)), foot: N = step(0.142, p.y);
+  const coat = (id: number, bare: V3, paints: [V3, V3, V3, V3]): void => { If(abs(layer.sub(id)).lessThan(0.5), () => {
+    const c: N = pic.rgb, sum = bare[0] + bare[1] + bare[2], far: N = c.div(c.r.add(c.g).add(c.b).max(0.001)).sub(vec3(bare[0] / sum, bare[1] / sum, bare[2] / sum)).length(), on: N = smoothstep(0.09, 0.05, far).mul(pic.a.oneMinus()).mul(foot);
+    pic.assign(vec4(mix(c, one(...paints).mul(light(c).div(bare[0] * 0.3 + bare[1] * 0.6 + bare[2] * 0.1)).min(0.9), on), pic.a)); }); };
+  coat(8, [0.445, 0.333, 0.188], [[0.445, 0.333, 0.188], [0.62, 0.56, 0.45], [0.36, 0.35, 0.335], [0.26, 0.175, 0.125]]); coat(9, [0.07, 0.08, 0.089], [[0.07, 0.08, 0.089], [0.165, 0.112, 0.082], [0.045, 0.062, 0.092], [0.13, 0.125, 0.115]]);
+  coat(10, [0.296, 0.235, 0.13], [[0.6, 0.53, 0.4], [0.64, 0.63, 0.59], [0.4, 0.385, 0.355], [0.5, 0.39, 0.3]]); coat(13, [0.138, 0.235, 0.191], [[0.138, 0.235, 0.191], [0.15, 0.205, 0.265], [0.48, 0.44, 0.34], [0.2, 0.115, 0.075]]);
+  If(abs(layer.sub(12)).lessThan(0.5), () => { pic.assign(vec4(pic.rgb.mul(mix(vec3(1), one([1, 1, 1], [1, 0.9, 0.73], [0.82, 0.87, 0.92], [0.84, 0.72, 0.59]), smoothstep(0.85, 0.7, light(pic.rgb)).mul(pic.a.oneMinus()).mul(foot))), pic.a)); });
+}
 /** City fronts. uv: windows across and floors up; data: seed, which picture, windows across and floors up in it */
 function frontLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
@@ -21,10 +32,11 @@ function frontLook(): THREE.MeshBasicNodeMaterial {
     const family: N = step(7.5, k.y), cell: N = floor(p), id: N = hash(cell.add(seed.mul(311))).toVar(), row: N = hash1(cell.y.add(seed.mul(97))), id2: N = fract(id.mul(57.31)), id3: N = fract(id.mul(913.7)), w: N = max(fwidth(p.x), fwidth(p.y));
     const office: N = step(k.y, 1.5).add(step(2.5, k.y).mul(step(k.y, 5.5))).clamp(0, 1), on: N = step(id, mix(float(0.34), mix(float(0.12), float(0.85), step(0.68, row)), office));
     const eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, into: N = dot(eye, nor).negate().max(0.03), up: N = eye.y.negate();
+    paintHouse(pic, k.y, p, seed);
     // stains and unevenness, so no two houses look the same
     const old: N = map4(grime.concrete, vec2(at.x.add(at.y), at.z.negate()).div(9).add(seed)).toVar(), wide: N = map4(grime.wear, vec2(at.x.sub(at.y), at.z).div(23).add(seed.mul(3))).toVar();
     const tint: N = mix(vec3(1.05, 0.98, 0.88), vec3(0.88, 0.95, 1.04), fract(seed.mul(29))).mul(fract(seed.mul(83)).mul(0.45).add(0.62)), run: N = smoothstep(0.4, 0.95, old.y.mul(0.6).add(wide.z.mul(0.5)));
-    const wall: N = pic.rgb.mul(tint).mul(old.x.mul(0.4).add(0.75)).mul(run.mul(-0.42).add(1)).mul(lightOn(at, n));
+    const wall: N = pic.rgb.mul(tint).mul(mix(old.x.mul(0.4).add(0.75), old.x.mul(0.2).add(0.92), family)).mul(run.mul(mix(float(-0.42), fract(seed.mul(71)).pow(3).mul(-0.4), family)).add(1)).mul(lightOn(at, n));
     // a lit room: the curtain or blind of the photo glows, bare glass shows a ceiling lamp and a pale wall
     const q: N = fract(p), lum: N = dot(pic.rgb, vec3(0.3, 0.6, 0.1)), warm: N = mix(mix(vec3(1, 0.74, 0.46), vec3(1, 0.86, 0.68), id2), mix(vec3(0.86, 0.95, 1), vec3(1, 0.92, 0.78), step(0.6, id2)), office);
     const strip: N = smoothstep(0.035, 0.015, abs(q.y.sub(0.8).sub(up.mul(0.12)))).mul(office), right: N = normalize(cross(vec3(0, 1, 0), nor)), look: N = vec2(dot(eye, right), eye.y).div(into.max(0.06)), room: N = mix(indoors(vec2(q.x.mul(1.9).add(id3.mul(4.1)), q.y.mul(3)), float(3), look, p.mul(vec2(1.9, 3)), mix(step(0.55, id2).add(2), step(0.7, id2), office)), vec3(0.44, 0.41, 0.36).add(strip.mul(0.6)), smoothstep(0.25, 0.8, w));

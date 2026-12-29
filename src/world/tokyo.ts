@@ -90,7 +90,7 @@ export class Tokyo {
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(),
       wall: facade(), advert: inFront(advert(this.sheet.texture)), board: inFront(board(this.sheet.texture)), halo: halo(), yard: yard(), lampFace: lampFace(),
       baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), leaf: leafMaterial(), reed: reedMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror), ...areaMaterials(this.mirror), ...homeMaterials() };
-    this.stuff.bush = this.stuff.tree; this.stuff.shrub = this.stuff.farleaf = this.stuff.leaf; this.stuff['area-quay'] = this.stuff['area-home']; this.stuff.trifle = this.stuff.metal;
+    this.stuff.bush = this.stuff.tree; this.stuff.shrub = this.stuff.farleaf = this.stuff.leaf; this.stuff.weeping = this.stuff.blossom; this.stuff['area-quay'] = this.stuff['area-home']; this.stuff.trifle = this.stuff.metal;
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -150,7 +150,7 @@ export class Tokyo {
     const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(FAR_OFF); light.fill(0);
     for (let j = 0; j < f.ny; j++) put.set(made.deep.subarray(j * f.nx, (j + 1) * f.nx), j * TOWN_SIZE);
     for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
-    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps; night.quarter.value.set(...(t.map.quarter ?? [0, 0, 0]));
+    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps; night.quarter.value.set(...(t.map.name === 'kakunodate' ? [0, 0, 0] : t.map.quarter ?? [0, 0, 0]) as [number, number, number]); // its flat stones lie in Kanazawa only
     this.toPour = made.meshes.map((raw) => ({ raw, t })); this.arrived?.(0); this.arrived = null;
   }
   /** the town you start in, once it stands */
