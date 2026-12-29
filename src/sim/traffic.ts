@@ -266,7 +266,7 @@ export class Traffic {
       this.dumb[i] = hog ? 2 : daft ? 1 : 0;
       if (hog) this.cruise[i] *= 0.88 - 0.2 * K.dumbness;
       this.urge[i] = daft ? r.range(1, 8) : 0;
-      this.hot[i] = !truck && this.chance.next() < K.rageMany * K.rageSigns ? 1 : 0;
+      this.hot[i] = !truck && !big && this.chance.next() < K.rageMany * K.rageSigns ? 1 : 0;
       this.act[i] = this.gone[i] = this.mode[i] = this.flash[i] = 0;
       this.rage[i] = this.across[i] = this.cool[i] = this.recoil[i] = this.swerve[i] = this.struck[i] = 0;
       this.wreck[i] = 0;
@@ -724,7 +724,7 @@ export class Traffic {
       else if (ds < -K.kamikazeRun || (ds < -20 && room < 5) || (t > this.modeLen[i] && ds < -lens - 4)) this.turnTo(i, BOOM, 12);
     } else {
       want += this.miss[i];
-      if (ds > -Math.max(6, v * 0.3)) want = this.planD[i]; // too late to steer
+      if (ds > -Math.max(8, v * 0.6)) want = this.planD[i]; // too late to steer
       if ((this.tick + i) % 8 === 0) this.bendMax[i] = this.bend(i, 8);
       let accel = clamp((Math.min(K.rageTop, this.bendMax[i]) - v) * 2, -6, K.kamikazePull * (1 - (Math.max(0, v) / 95) ** 2));
       const gap = this.seenGap[i];
@@ -736,7 +736,7 @@ export class Traffic {
     this.speed[i] = v; this.s[i] += v * dt;
     if ((this.tick + i) % 4 === 0) this.plan(i, road, car, want, this.mode[i]);
     if (this.crash.active[i + 1]) return;
-    this.slide(i, dt, this.planD[i], 4, 6);
+    this.slide(i, dt, this.planD[i], 3.4, 6);
     this.lane[i] = this.laneAt(this.d[i]); this.goal[i] = this.laneAt(this.planD[i]);
     this.flash[i] = this.clock % 0.3 < 0.15 ? 1 : 0;
     if (this.mode[i] === BOOM && this.quiet[i] <= 0) { this.honk(i, car, 1.2); if (this.quiet[i] > 0) this.quiet[i] = 0.9; }
@@ -1000,7 +1000,7 @@ export class Traffic {
     const mass = this.massOf(i);
     // Forgiving hits: the player's car counts as heavier than it is, so it shoves cars aside and rolls on.
     const easy = car.forgive;
-    const truck = this.kind[i] === TRUCK;
+    const truck = this.bulky(i);
     const mine = car.tune.mass * (1 + (truck ? K.heavyTruck : K.heavy) * easy);
     const total = mine + mass;
     const fx = Math.sin(p.psi), fz = -Math.cos(p.psi), rx = Math.cos(p.psi), rz = Math.sin(p.psi);
@@ -1047,7 +1047,7 @@ export class Traffic {
     if (body && !truck && Math.abs(beside) < 0.7 && this.s[i] > me.s && car.u > 4) {
       this.rode[i] += STEP;
       const edge = this.road!.edge(this.s[i], side) - this.halfWid[i], way = Math.abs(this.d[i]) > edge - 0.6 && Math.sign(this.d[i]) === side ? -side : side;
-      const aside = way * mass * Math.min(14, 4 + this.rode[i] * 25) * STEP;
+      const aside = way * mass * Math.min(16, 6 + this.rode[i] * 35) * STEP;
       crash.push(slot, tx - fx * this.halfLen[i] * 0.35, 0.5, tz - fz * this.halfLen[i] * 0.35, rx * aside, rz * aside);
     }
     if (into <= 0) return;
@@ -1081,8 +1081,11 @@ export class Traffic {
     car.registerHit(into, side);
   }
 
-  /** box trucks carry a load, so they weigh more than their length says */
-  massOf(i: number): number { return this.kind[i] === TRUCK ? K.truckMass : (K.carMass + this.halfLen[i] * K.carMassLong + Math.max(0, this.height[i] - 2.3) * 2400) * (this.rage[i] > 0 ? 0.8 : 1); }
+  /** a truck or box truck: heavy, tall, and nothing a car can toss around */
+  bulky(i: number): boolean { return this.kind[i] === TRUCK || this.height[i] > 2.2; }
+
+  /** a small hatchback is light, a minivan heavier than a sedan, and trucks are several times that */
+  massOf(i: number): number { return this.kind[i] === TRUCK ? K.truckMass : this.bulky(i) ? K.boxMass * (this.halfLen[i] / 3.4) : (K.carMass + this.halfLen[i] * K.carMassLong) * (this.height[i] < 1.47 ? 0.92 : this.height[i] < 1.58 ? 0.7 : 1.2); }
 
   /** Turn a normally driving car into a 3D body, keeping its place and speed. */
   wake(i: number, road: Road): void {
@@ -1093,7 +1096,7 @@ export class Traffic {
     const yaw = p.psi + this.yaw[i];
     const sh = this.shape;
     sh.halfWid = this.halfWid[i]; sh.halfLen = this.halfLen[i]; sh.height = this.height[i];
-    sh.mass = this.massOf(i); sh.truck = this.kind[i] === TRUCK;
+    sh.mass = this.massOf(i); sh.truck = this.bulky(i);
     const v = this.speed[i];
     this.crash.activate(slot, sh, p.x + Math.cos(p.psi) * this.d[i], p.z + Math.sin(p.psi) * this.d[i], yaw, Math.sin(yaw) * v, -Math.cos(yaw) * v, 0, this.s[i]);
     this.signal[i] = 0;

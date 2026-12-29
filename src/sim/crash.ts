@@ -176,6 +176,7 @@ export class CrashWorld {
     const body = this.bodies[slot];
     body.setEnabled(true);
     body.setAdditionalMassProperties(m, vec(), { x: (m * (l * l * 4 + h * h)) / 13 / K.roll, y: (m * (l * l * 4 + w * w * 4)) / 12 / K.twist, z: (m * (w * w * 4 + h * h)) / 11 / K.roll }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    body.recomputeMassPropertiesFromColliders(); // else a push in this very step still counts with the weight of whoever used this body last
     body.setTranslation({ x: x - this.ox, y: c, z: z - this.oz }, true);
     body.setRotation({ x: 0, y: Math.sin(-yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
     body.setLinvel({ x: vx, y: 0, z: vz }, true);

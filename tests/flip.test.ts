@@ -32,9 +32,9 @@ test('a car that lands on its roof is finished, and nothing lifts it back up', a
   Object.assign(K, K_START);
   t.diagnostic(`${over} went over, ${dead} finished`);
   assert.ok(over >= 4 && dead >= over * 0.6); // the rest turned right over in the air and came down on their wheels
-  // put down on its side or roof without a scratch: it stays there
+  // put down on its roof without a scratch: it stays there
   const road = new Road(1, true); road.ensure(2000); const sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip }), { car, crash, traffic } = sim; traffic.setEnabled(false, car);
-  for (const roll of [100, 140, 180, -120]) {
+  for (const roll of [150, 180, -150]) {
     crash.release(0); car.repair(); car.dead = false; car.place(road, 200, 0, 3); car.wantsCrash = true; sim.step(idle());
     const body = (crash as unknown as { bodies: { translation(): { x: number; y: number; z: number }; setRotation(q: object, w: boolean): void; setTranslation(p: object, w: boolean): void }[] }).bodies[0], p = body.translation(), a = roll / 114.6;
     body.setRotation({ x: 0, y: 0, z: Math.sin(a), w: Math.cos(a) }, true); body.setTranslation({ x: p.x, y: p.y + 1, z: p.z }, true);

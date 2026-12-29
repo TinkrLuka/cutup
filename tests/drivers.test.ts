@@ -260,7 +260,7 @@ test('road rage: shoving an angry driver hurts it and finishes it off, its own n
     const safe = fight(map, seed, true, {}, 0); assert.equal(safe.hurt, 0, 'damage 0 means nobody breaks');
   }
   o.diagnostic(`finished off in ${died} of 24 fights (the others gave up or the road ended first), after ${(shoves / died).toFixed(1)} shoves (${least} to ${most}) and ${(time / died).toFixed(0)} s on average, ${wreck} stayed as wrecks, ${back} times it got knocked loose and came back; left alone it broke ${self} times, worst own damage ${worst.toFixed(2)}`);
-  assert.ok(died >= 15 && wreck === died && least >= 2 && self === 0);
+  assert.ok(died >= 15 && wreck === died && shoves / died >= 3 && self === 0);
 });
 
 for (const map of MAPS) test(`${map}: a knock or your own crash does not shake an angry driver off`, (o) => {
