@@ -2,6 +2,8 @@ import { K } from './knobs.ts';
 import { Rng } from './rng.ts';
 import { type Car, HALF_BODY, HALF_LENGTH, STEP } from './car.ts';
 import { WALL_HIT, type CrashWorld, type Shape } from './crash.ts';
+import { Country } from './country.ts';
+import { TownDrive } from './townDrive.ts';
 import { HALF_WIDTH, LANES, LANE_WIDTH, laneCentre, type Road, type RoadPoint, type RoadPos } from './road.ts';
 
 export const MAX_TRAFFIC = 130;
@@ -64,6 +66,9 @@ export class Traffic {
   readonly height = new Float64Array(MAX_TRAFFIC);
   readonly shade = new Float64Array(MAX_TRAFFIC);
   readonly live = new Uint8Array(MAX_TRAFFIC);
+  /** drives on the streets of a town, where lanes lead every way */
+  readonly town = new Uint8Array(MAX_TRAFFIC);
+  readonly streets: TownDrive = new TownDrive(this, MAX_TRAFFIC);
   readonly kind = new Uint8Array(MAX_TRAFFIC);
   /** 0 fine, 1 broken and limping to the shoulder, 2 parked there, 3 finished where it lies */
   readonly wreck = new Uint8Array(MAX_TRAFFIC);
@@ -206,7 +211,9 @@ export class Traffic {
     if (on) this.fill(car.pose.s);
   }
 
-  private remove(i: number): void { this.live[i] = 0; this.crash.release(i + 1); }
+  drop(i: number): void { this.remove(i); }
+  beep(i: number, car: Car, length: number): void { this.honk(i, car, length); }
+  private remove(i: number): void { this.live[i] = this.town[i] = 0; this.crash.release(i + 1); }
 
   /** Empty the area around the player, e.g. after a reset. */
   clearNear(s: number): void {
@@ -219,6 +226,7 @@ export class Traffic {
   timer0(): void { this.timer[0] = 1e9; this.moveT[0] = 0; this.signal[0] = 0; }
 
   private fill(at: number): void {
+    if (this.road instanceof Country && this.road.inTown) return; // the first steps do it
     for (let i = 0; i < this.target; i++) this.spawn(i, at + 60 + ((this.ahead - 90) * i) / this.target, 45);
   }
 
@@ -238,11 +246,40 @@ export class Traffic {
     return n;
   }
 
+  /** A new car: its size, its driver, its habits. `small`: no trucks here. */
+  fresh(i: number, small = false, kind = -1, lane = 0, hog = false, daft = false): void {
+    const r = this.rng;
+    if (kind < 0) { let pick = r.next(); kind = 0; while (kind < STYLES.length - 1 && pick > STYLES[kind].share) pick -= STYLES[kind++].share; if (kind === TRUCK && (small || r.next() < 0.45)) kind = COMMUTER; }
+    const truck = kind === TRUCK, style = STYLES[kind]; this.town[i] = 0;
+    const big = !truck && r.next() < K.vans;
+    this.halfLen[i] = truck ? r.range(4.1, 5) : big ? r.range(3, 4.2) : r.range(2.1, 2.5);
+    this.halfWid[i] = truck ? 1.22 : big ? 1.08 : r.range(0.88, 0.97);
+    this.height[i] = truck ? r.range(3.2, 3.6) : big ? r.range(2.3, 2.9) : r.range(1.35, 1.7);
+    this.shade[i] = r.range(0.16, 0.72);
+    this.live[i] = 1;
+    this.yaw[i] = this.pyaw[i] = 0;
+    this.lane[i] = this.goal[i] = lane;
+    this.kind[i] = kind;
+    // right lanes are slower
+    this.cruise[i] = (r.range(style.slow, style.fast) + (truck ? 0 : ((LANES - 1) / 2 - lane) * K.laneSlow)) * (1.05 - K.denseSlow * this.density);
+    this.dumb[i] = hog ? 2 : daft ? 1 : 0;
+    if (hog) this.cruise[i] *= 0.88 - 0.2 * K.dumbness;
+    this.urge[i] = daft ? r.range(1, 8) : 0;
+    this.hot[i] = !truck && !big && this.chance.next() < K.rageMany * K.rageSigns ? 1 : 0;
+    this.act[i] = this.gone[i] = this.mode[i] = this.flash[i] = 0;
+    this.rage[i] = this.across[i] = this.cool[i] = this.recoil[i] = this.swerve[i] = this.struck[i] = 0;
+    this.wreck[i] = 0;
+    this.phase[i] = r.range(0, 100);
+    this.heard[i] = this.yields[i] = this.ears[i] = this.dive[i] = this.lean[i] = this.lost[i] = this.skid[i] = this.stale[i] = this.dodge[i] = this.scare[i] = this.slip[i] = this.riled[i] = this.crowded[i] = this.quiet[i] = 0;
+    this.signal[i] = this.braking[i] = 0; this.hurt[i] = this.moveT[i] = 0; this.seenGap[i] = 1e9; this.seenSlow[i] = 1e9; this.side[i] = 0; this.told[i] = this.touched[i] = this.rode[i] = 0;
+  }
+
   private spawn(i: number, near: number, spread: number): boolean {
     const r = this.rng;
     for (let attempt = 0; attempt < 10; attempt++) {
       const s = near + r.range(-spread, spread);
       if (this.road && (s < this.road.busy[0] || s > this.road.busy[1])) continue;
+      if (this.road instanceof Country && (this.road.toEnd(s) < 12 || s < 30)) continue;
       let pick = r.next();
       let kind = 0;
       while (kind < STYLES.length - 1 && pick > STYLES[kind].share) pick -= STYLES[kind++].share;
@@ -259,28 +296,9 @@ export class Traffic {
         if (j !== i && this.live[j] && back > 0 && back < 90 && (this.lane[j] === lane || this.goal[j] === lane) && back < 24 + Math.max(0, this.speed[j] - style.slow) * 3) { rushed = true; break; }
       }
       if (rushed) continue;
-      const big = !truck && r.next() < K.vans;
-      this.halfLen[i] = truck ? r.range(4.1, 5) : big ? r.range(3, 4.2) : r.range(2.1, 2.5);
-      this.halfWid[i] = truck ? 1.22 : big ? 1.08 : r.range(0.88, 0.97);
-      this.height[i] = truck ? r.range(3.2, 3.6) : big ? r.range(2.3, 2.9) : r.range(1.35, 1.7);
-      this.shade[i] = r.range(0.16, 0.72);
-      this.live[i] = 1;
+      this.fresh(i, false, kind, lane, hog, daft);
       this.s[i] = this.ps[i] = s;
       this.d[i] = this.pd[i] = laneCentre(lane);
-      this.yaw[i] = this.pyaw[i] = 0;
-      this.lane[i] = this.goal[i] = lane;
-      this.kind[i] = kind;
-      // right lanes are slower
-      this.cruise[i] = (r.range(style.slow, style.fast) + (truck ? 0 : ((LANES - 1) / 2 - lane) * K.laneSlow)) * (1.05 - K.denseSlow * this.density);
-      this.dumb[i] = hog ? 2 : daft ? 1 : 0;
-      if (hog) this.cruise[i] *= 0.88 - 0.2 * K.dumbness;
-      this.urge[i] = daft ? r.range(1, 8) : 0;
-      this.hot[i] = !truck && !big && this.chance.next() < K.rageMany * K.rageSigns ? 1 : 0;
-      this.act[i] = this.gone[i] = this.mode[i] = this.flash[i] = 0;
-      this.rage[i] = this.across[i] = this.cool[i] = this.recoil[i] = this.swerve[i] = this.struck[i] = 0;
-      this.wreck[i] = 0;
-      this.phase[i] = r.range(0, 100);
-      this.heard[i] = this.yields[i] = this.ears[i] = this.dive[i] = this.lean[i] = this.lost[i] = this.skid[i] = this.stale[i] = this.dodge[i] = this.scare[i] = this.slip[i] = this.riled[i] = this.crowded[i] = this.quiet[i] = 0;
       // arrive already matched to whoever is ahead in this lane
       let pace = this.cruise[i];
       for (let j = 0; j < MAX_TRAFFIC; j++) {
@@ -316,20 +334,23 @@ export class Traffic {
     this.tick++;
     const target = this.target;
     this.temper(dt, car);
+    const land = road instanceof Country ? road : null; if (land) { this.streets.begin(land, car); if (land.town) this.townsfolk(land, car); }
 
     for (let i = 0; i < MAX_TRAFFIC; i++) {
       if (!this.live[i]) {
         // refill far away, a few tries per second, never in view up close
-        if (i < target && (this.tick + i * 7) % 16 === 0) {
+        if (i < target && !land?.inTown && (this.tick + i * 7) % 16 === 0) {
           const faster = car.speed < this.cruise[i] - 3 && this.rng.next() < 0.6;
           this.spawn(i, faster ? me.s - K.behind + 25 : me.s + this.ahead - 110, faster ? 20 : 100);
         }
         continue;
       }
       this.ps[i] = this.s[i]; this.pd[i] = this.d[i]; this.pyaw[i] = this.yaw[i];
+      if (this.town[i]) { this.inTown(i, dt, land!, car); continue; }
       const rel = this.s[i] - me.s;
       const after = this.rage[i] > 0 && Math.abs(rel) < K.rageFar + 20; // whoever is after you stays on the road, even far back
       if ((!after && (rel < -K.behind - 25 || rel > this.ahead + 60 || (i >= target && Math.abs(rel) > 250))) || this.s[i] > road.busy[1]) { this.remove(i); continue; }
+      if (land && this.s[i] > me.s && land.toEnd(this.s[i]) < 4) { if (this.wreck[i] || this.crash.active[i + 1] || !this.streets.adopt(i, land, this.rng)) this.remove(i); continue; }
 
       const before = this.speed[i];
       if (this.crash.active[i + 1]) this.follow(i, road);
@@ -351,6 +372,37 @@ export class Traffic {
       if (!this.crash.active[0] && Math.abs(this.s[i] - me.s) < 9 && Math.abs(this.d[i] - me.d) < 7) this.collide(i, road, car);
       if (!this.crash.active[i + 1] && this.hold(i) && this.rage[i] > 0) this.grind(i, road);
       if (this.rage[i] > 0 && this.hurt[i] >= 1) this.perish(i, road);
+    }
+  }
+
+  /** Keep the streets around you as busy as the place is. */
+  private townsfolk(road: Country, car: Car): void {
+    const near = road.inTown, want = Math.round(this.target * this.streets.crowd * (near ? 1 : 0.55)); let n = 0; for (let i = 0; i < MAX_TRAFFIC; i++) if (this.live[i] && this.town[i]) n++;
+    if (!near && road.toEnd(car.pose.s) > 330) return;
+    const first = n === 0; let left = first ? want : this.tick % 9 === 0 ? 1 : 0;
+    for (let i = MAX_TRAFFIC - 1; i >= 0 && left > 0 && n < want; i--) if (!this.live[i]) { left--; if (this.streets.spawn(i, this.rng, first && near)) { this.streets.land(i, road); n++; } }
+  }
+  /** One car on the streets of a town. */
+  private inTown(i: number, dt: number, road: Country, car: Car): void {
+    if (!road.town) { this.remove(i); return; }
+    const before = this.speed[i], turned = this.yaw[i], far = (this.tick + i) % 30 === 0 ? this.streets.away(i, road) : 0;
+    if (far > 320 || (far > 60 && this.wreck[i] && this.dead(i) > 25)) { this.remove(i); return; }
+    if (this.quiet[i] > 0) this.quiet[i] -= dt;
+    if (this.crash.active[i + 1]) this.follow(i, road); else if (this.wreck[i]) { this.speed[i] = 0; this.timer[i] += dt; } else this.streets.drive(i, dt, road, car, this.rng);
+    if (!this.live[i]) return;
+    const force = Math.max(-9, Math.min(4, (this.speed[i] - before) / dt));
+    this.dive[i] += (-force * 0.0042 - this.dive[i]) * Math.min(1, dt * 7);
+    this.lean[i] += (clamp((this.yaw[i] - turned) / dt * this.speed[i] * -0.006, -0.05, 0.05) - this.lean[i]) * Math.min(1, dt * 5);
+    this.watchPass(i, car);
+    if (!this.crash.active[0] && Math.abs(this.s[i] - car.pose.s) < 9 && Math.abs(this.d[i] - car.pose.d) < 9) this.collide(i, road, car);
+  }
+  private dead(i: number): number { return this.timer[i]; }
+  /** Numbers for a new road: everybody drives through the gate with you. */
+  moved(road: Country): void {
+    for (let i = 0; i < MAX_TRAFFIC; i++) if (this.live[i]) {
+      this.crash.along[i + 1] = this.s[i];
+      if (road.inTown) { if (!this.town[i]) { this.act[i] = this.gone[i] = this.rage[i] = this.mode[i] = this.flash[i] = 0; if (this.wreck[i] || this.crash.active[i + 1]) { this.town[i] = 1; this.streets.lane[i] = 0; } else if (!this.streets.adopt(i, road, this.rng)) this.remove(i); } }
+      else if (this.town[i] && this.s[i] > 30 && Math.abs(this.d[i]) < 7 && Math.abs(this.yaw[i]) < 0.7) { this.town[i] = 0; this.nearestLane(i); this.cruise[i] = this.rng.range(24, 32); this.moveT[i] = 0; this.timer[i] = 3; }
     }
   }
 
@@ -1014,15 +1066,15 @@ export class Traffic {
   }
 
   private watchPass(i: number, car: Car): void {
-    const rel = this.s[i] - car.pose.s;
-    const closing = car.u - this.speed[i];
-    const gap = Math.abs(this.d[i] - car.pose.d) - this.halfWid[i] - HALF_BODY;
+    let rel = this.s[i] - car.pose.s, side = this.d[i] - car.pose.d, closing = car.u - this.speed[i];
+    if (this.town[i]) { if (Math.abs(rel) > 40 || Math.abs(side) > 40) { this.told[i] = 0; this.touched[i] = 0; this.side[i] = 0; return; } const a = car.pose.yaw - this.road!.at(car.pose.s, this.pt).psi, sn = Math.sin(a), cs = Math.cos(a), f = rel; rel = f * cs + side * sn; side = side * cs - f * sn; closing = car.u - this.speed[i] * Math.cos(this.yaw[i] - a); }
+    const gap = Math.abs(side) - this.halfWid[i] - HALF_BODY;
     // Fire just before the cars are level, so the sound peaks as they pass.
     const lead = Math.abs(closing) * 0.07;
     const now = rel > lead ? 1 : rel < -lead ? -1 : 0;
     if (this.told[i] === 0 && this.side[i] !== 0 && now !== this.side[i] && Math.abs(closing) > 5 && gap < 5 && this.passCount < this.passes.length) {
       const p = this.passes[this.passCount++];
-      p.side = this.d[i] > car.pose.d ? 1 : -1;
+      p.side = side > 0 ? 1 : -1;
       p.gap = Math.max(0, gap);
       p.closing = Math.abs(closing);
       p.near = gap < K.nearGap && gap > -0.2 && Math.abs(closing) > K.nearSpeed && !this.touched[i];
@@ -1059,13 +1111,13 @@ export class Traffic {
     const truck = this.bulky(i);
     const mine = car.tune.mass * (1 + (truck ? K.heavyTruck : K.heavy) * easy);
     const total = mine + mass;
-    const fx = Math.sin(p.psi), fz = -Math.cos(p.psi), rx = Math.cos(p.psi), rz = Math.sin(p.psi);
+    const way = this.town[i] ? tyaw : p.psi, fx = Math.sin(way), fz = -Math.cos(way), rx = Math.cos(way), rz = Math.sin(way), gx = Math.sin(p.psi), gz = -Math.cos(p.psi);
     const ovx = body ? crash.vx[slot] : fx * this.speed[i] + rx * this.across[i], ovz = body ? crash.vz[slot] : fz * this.speed[i] + rz * this.across[i];
     const ax = h.px - me.x, az = h.pz - me.z;
     const rvx = car.vx - car.yawRate * az - ovx;
     const rvz = car.vz + car.yawRate * ax - ovz;
     const into = rvx * h.nx + rvz * h.nz;
-    const side = Math.sign(this.d[i] - me.d) || 1;
+    const side = (this.town[i] ? Math.sign((tx - me.x) * rx + (tz - me.z) * rz) : Math.sign(this.d[i] - me.d)) || 1;
     this.touched[i] = 1;
     if (this.act[i]) { this.gone[i] = 2; this.signal[i] = 0; } // wakes up and goes back to its own lane
     if (this.rage[i] > 0) this.recoil[i] = this.level[i] === PSYCHO ? 0.8 : 1.2; else if (into > 0.3) this.provoke(i, 1, car);
@@ -1074,8 +1126,8 @@ export class Traffic {
     me.x -= h.nx * back;
     me.z -= h.nz * back;
     if (!body) {
-      this.s[i] += (h.nx * fx + h.nz * fz) * (h.depth - back);
-      this.d[i] += (h.nx * rx + h.nz * rz) * (h.depth - back);
+      this.s[i] += (h.nx * gx + h.nz * gz) * (h.depth - back);
+      this.d[i] += (h.nz * gx - h.nx * gz) * (h.depth - back);
     }
     const bomb = this.rage[i] > 0 && this.mode[i] === BOOM && !body && into > 6;
     if (bomb || into > K.hardHit + (truck ? K.easyHitTruck : K.easyHit) * easy) {
@@ -1087,7 +1139,7 @@ export class Traffic {
         if (who < 0.45) crash.eager[0] = -way; if (who > 0.35) crash.eager[slot] = way;
         this.hurt[i] = Math.max(this.hurt[i], 1); this.boom = i + 1;
       } else if (easy > 0 && !truck) { // it peels off to the side instead of riding on your nose
-        const push = (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * Math.min(into, 30) * K.shoveHard * easy;
+        const push = (!this.town[i] && Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * Math.min(into, 30) * K.shoveHard * easy;
         crash.push(slot, tx, 0.5, tz, rx * push, rz * push);
       }
       this.crashes++;
@@ -1100,7 +1152,7 @@ export class Traffic {
     const fresh = furious && this.shoved(i, into, yours, side);
     crash.rub(0, slot, me.x, me.z, me.yaw, h.px, 0.55, h.pz, -h.nx, -h.nz, -rvx, -rvz);
     // a loose car never rides along on your nose: the longer you push it, the harder it slews off to the open side
-    if (body && !truck && Math.abs(beside) < 0.7 && this.s[i] > me.s && car.u > 4) {
+    if (body && !truck && Math.abs(beside) < 0.7 && (this.town[i] || this.s[i] > me.s) && car.u > 4) {
       this.rode[i] += STEP;
       const edge = this.road!.edge(this.s[i], side) - this.halfWid[i], way = Math.abs(this.d[i]) > edge - 0.6 && Math.sign(this.d[i]) === side ? -side : side;
       const aside = way * mass * Math.min(16, 6 + this.rode[i] * 35) * STEP;
@@ -1127,7 +1179,7 @@ export class Traffic {
       if (!body) this.crashes++;
       this.wake(i, road);
       // and the car that was hit goes a little sideways, out of the way
-      const aside = into > K.wakeAt && !truck ? (Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * into * K.shove * easy : 0;
+      const aside = into > K.wakeAt && !truck ? (!this.town[i] && Math.abs(this.d[i]) > HALF_WIDTH - 2.5 ? -Math.sign(this.d[i]) : side) * mass * into * K.shove * easy : 0;
       crash.push(slot, h.px, 0.5, h.pz, -jx, -jz);
       if (aside) crash.push(slot, tx, 0.5, tz, rx * aside, rz * aside);
     } else {
@@ -1194,8 +1246,13 @@ export class Traffic {
     this.speed[i] = Math.max(0, crash.vx[k] * Math.sin(p.psi) - crash.vz[k] * Math.cos(p.psi));
     this.braking[i] = this.hurt[i] < 1 ? 1 : 0;
     this.nearestLane(i);
+    if (this.town[i]) this.speed[i] = Math.hypot(crash.vx[k], crash.vz[k]);
     if (crash.roofed(k)) { this.hurt[i] = Math.max(1, this.hurt[i]); this.hot[i] = 0; } // on its roof it is finished, and so is the sign up there
     if (this.hurt[i] >= 1) { this.wreck[i] = 3; return; }
+    if (this.town[i]) { // rolls on in the nearest lane, or stays where it is
+      if (crash.age[k] > 0.6 && crash.calm[k] > 0.8 && crash.upright[k] > 0.97 && Math.abs(crash.y[k]) < 0.12 && this.speed[i] < 9) { crash.release(k); if (this.hurt[i] > K.limpAt || !this.streets.adopt(i, road as Country, this.rng)) { this.wreck[i] = 3; this.timer[i] = 0; } }
+      return;
+    }
     const age = crash.age[k];
     const steady = crash.calm[k] > 0.6 && crash.upright[k] > 0.97 && crash.tumble[k] < 0.5 && Math.abs(this.yaw[i]) < 0.6 && Math.abs(crash.y[k]) < 0.12;
     if (age > 0.35 && steady && Math.abs(this.d[i]) < HALF_WIDTH) {

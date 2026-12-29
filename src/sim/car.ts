@@ -1,3 +1,4 @@
+import { Country } from './country.ts';
 import { K } from './knobs.ts';
 import type { CarNumbers, CarSpec, Tune } from './params.ts';
 import { type Road, type RoadPoint, type RoadPos } from './road.ts';
@@ -186,14 +187,14 @@ export class Car {
   }
 
   /** Put the car on the road, rolling at the given speed. */
-  place(road: Road | null, s: number, d: number, speed = 0): void {
+  place(road: Road | null, s: number, d: number, speed = 0, turn = 0): void {
     this.nitro = 0; this.bottle = 1; this.spent = false;
     const p = this.pose;
     if (road) {
       road.at(s, this.pt);
-      p.yaw = this.pt.psi;
-      p.x = this.pt.x + Math.cos(p.yaw) * d;
-      p.z = this.pt.z + Math.sin(p.yaw) * d;
+      p.yaw = this.pt.psi + turn;
+      p.x = this.pt.x + Math.cos(this.pt.psi) * d;
+      p.z = this.pt.z + Math.sin(this.pt.psi) * d;
     } else { p.x = 0; p.z = 0; p.yaw = 0; }
     p.s = s; p.d = d;
     p.pitch = p.roll = p.heave = p.steer = 0;
@@ -682,36 +683,41 @@ export class Car {
     this.yawRate = clamp(this.yawRate, -7, 7);
   }
 
+  private face = { nx: 0, nz: 0 };
   private barriers(road: Road, inertia: number): void {
     const { pose, tune } = this;
     road.project(pose.x, pose.z, pose.s + this.speed * STEP * 0.9, this.pos);
     pose.s = this.pos.s;
     pose.d = this.pos.d;
-    const half = road.edge(pose.s, pose.d < 0 ? -1 : 1);
-    if (Math.abs(pose.d) < half - 2.6) return;
+    const town = road instanceof Country && road.inTown ? road : null, face = this.face;
+    let half = 0;
+    if (town) { half = town.wall(pose.s, pose.d, face); if (half > 2.6) return; } // metres to the wall, whichever way it lies
+    else { half = road.edge(pose.s, pose.d < 0 ? -1 : 1); if (Math.abs(pose.d) < half - 2.6) return; }
     road.at(pose.s, this.pt);
-    const nx = Math.cos(this.pt.psi);
-    const nz = Math.sin(this.pt.psi);
+    if (town) { this.pt.psi = Math.atan2(face.nz, face.nx); this.pt.k = 0; } // along the wall, with the wall on the right
+    let nx = Math.cos(this.pt.psi), nz = Math.sin(this.pt.psi);
     const sy = Math.sin(pose.yaw);
     const cy = Math.cos(pose.yaw);
     let deepest = 0;
     let px = 0;
     let pz = 0;
-    const side = Math.sign(pose.d);
+    const side = town ? 1 : Math.sign(pose.d);
     for (let i = 0; i < 4; i++) {
       const lx = (i < 2 ? 1 : -1) * HALF_LENGTH;
       const ly = (i & 1 ? 1 : -1) * HALF_BODY;
       const ox = sy * lx + cy * ly;
       const oz = -cy * lx + sy * ly;
       const along = ox * nz - oz * nx; // distance along the road from the car centre
-      const over = (pose.d + ox * nx + oz * nz + 0.5 * this.pt.k * along * along * -1) * side - half;
+      let over = 0;
+      if (town) { town.project(pose.x + ox, pose.z + oz, pose.s, this.pos); over = -town.wall(this.pos.s, this.pos.d, face); if (over > deepest) { nx = face.nx; nz = face.nz; } }
+      else over = (pose.d + ox * nx + oz * nz + 0.5 * this.pt.k * along * along * -1) * side - half;
       if (over > deepest) { deepest = over; px = pose.x + ox; pz = pose.z + oz; }
     }
     if (deepest <= 0) return;
     // move out, then bounce the touching corner
     pose.x -= nx * side * deepest;
     pose.z -= nz * side * deepest;
-    pose.d -= side * deepest;
+    if (town) { this.pt.psi = Math.atan2(nz, nx); town.project(pose.x, pose.z, pose.s, this.pos); pose.s = this.pos.s; pose.d = this.pos.d; } else pose.d -= side * deepest;
     const rx = px - pose.x;
     const rz = pz - pose.z;
     const cvx = this.vx - this.yawRate * rz;
@@ -722,7 +728,8 @@ export class Car {
     const rub = Math.max(0, 1 - (K.wallRub * STEP) / Math.max(this.speed, 5));
     this.vx *= rub;
     this.vz *= rub;
-    const off = wrap(this.pt.psi - pose.yaw);
+    let off = wrap(this.pt.psi - pose.yaw);
+    if (town) { if (Math.abs(off) > Math.PI / 2) off = wrap(off + Math.PI); if (Math.abs(off) > 1.1) off = 0; } // either way along it; head-on it does not turn you
     if (this.dazed <= 0) this.yawRate += clamp(off * K.wallSteer - this.yawRate * K.wallCalm, -5, 5) * STEP * K.wallPull;
     this.pressed = 0.2;
     if (into <= 0) return;
