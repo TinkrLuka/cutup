@@ -45,6 +45,8 @@ export class Quality {
   private relief = 0;
   /** computers: what was given up to keep pictures on time */
   readonly pace = new Pace();
+  /** a screen with fine dots: below 1.25 edges and seams turn into steps and single bright dots, so never go there */
+  private fine = false;
   /** how many steps of things to leave out, 0 to 3, and whether only 30 pictures a second are drawn */
   get saving(): number { return this.pace.count('spare'); }
   get half(): boolean { return this.pace.half; }
@@ -61,7 +63,7 @@ export class Quality {
     this.top = STEPS.findIndex((s) => s <= native + 0.01);
     if (this.top < 0) this.top = 4;
     this.level = Math.max(this.top, STEPS.findIndex((s) => s <= BUDGET.startScale));
-    this.scale = Math.min(native, STEPS[this.level]);
+    this.scale = Math.min(native, STEPS[this.level]); this.fine = native >= 2;
     renderer.setPixelRatio(this.scale);
   }
 
@@ -92,7 +94,7 @@ export class Quality {
     if (!this.auto) return;
     if (!PHONE) {
       if (!this.half) this.refresh = Math.min(1 / 60, Math.max(1 / 144, this.refresh + (Math.min(dt, 0.02) - this.refresh) * 0.02));
-      this.pace.sharps = STEPS.indexOf(0.8) - this.top;
+      this.pace.sharps = Math.max(0, STEPS.indexOf(this.fine ? 1.25 : 0.8) - this.top);
       if (!this.pace.frame(dt, this.refresh, this.script, this.chip)) return;
       const level = this.top + this.pace.count('sharp'), saving = this.saving;
       if (level !== this.level) this.set(level);

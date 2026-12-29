@@ -47,10 +47,10 @@ export class Pace {
     const ms = Math.min(aim, 1 / 60) * 1000, processor = this.script / (ms * 0.55), graphics = this.own / (ms * 1.55);
     const spare = this.count('spare') < this.spares, sharp = this.count('sharp') < this.sharps;
     if (!this.count('spare')) return 'spare';
-    if (graphics > 1 && graphics > processor) { if (sharp) return 'sharp'; }
+    if (graphics > 0.75 && graphics > processor && sharp && this.count('spare') > 1) return 'sharp'; // a smaller mirror or shadow picture first
     if (spare) return 'spare';
     // both slow
-    if (graphics > 1 && sharp) return 'sharp';
+    if (graphics > 0.75 && sharp) return 'sharp';
     return this.half ? null : 'half';
   }
 

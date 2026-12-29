@@ -567,7 +567,7 @@ async function boot(): Promise<void> {
     }
 
     // Sun follows the car in whole shadow pixels, so shadow edges do not crawl.
-    const texel = BUDGET.shadowSize / BUDGET.shadow;
+    const texel = BUDGET.shadowSize / sun.shadow.mapSize.x;
     const wx = Math.round((view.x + Math.sin(view.yaw) * 12) / texel) * texel - ox;
     const wz = Math.round((view.z - Math.cos(view.yaw) * 12) / texel) * texel - oz;
     sun.target.position.set(wx, 0, wz);
@@ -580,7 +580,7 @@ async function boot(): Promise<void> {
   const detail: Record<number, string> = {}, maker = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? ', WebGPU' : ', WebGL';
   let myTurn = true;
   // a computer that is too slow or busy: first what nobody misses, fewer other cars only after that
-  quality.onSaving = (step) => { if (tokyo) tokyo.thrifty = step > 0; if (shower) shower.few = step > 1; traffic.limit = Math.round(BUDGET.traffic * [1, 1, 0.7, 0.45][step]); };
+  quality.onSaving = (step) => { if (tokyo) { tokyo.thrifty = step > 0; tokyo.mirrorScale = step > 1 ? 0.4 : 0.55; } else sun.shadow.mapSize.setScalar(BUDGET.shadow / (step > 1 ? 2 : 1)); if (shower) shower.few = step > 1; traffic.limit = Math.round(BUDGET.traffic * [1, 1, 0.7, 0.45][step]); };
   const frame = (now: number): void => {
     if (quality.skipTurn(now, last)) return;
     const began = performance.now();
