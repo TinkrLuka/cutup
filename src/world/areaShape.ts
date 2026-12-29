@@ -69,6 +69,8 @@ class Walls {
   box(x: number, y: number, h: number, a: number, wide: number, long: number, high: number, info: number[], tint: number[]): void { const c = Math.cos(a), s = Math.sin(a), P = (u: number, v: number): Spot => [x + u * c + v * s, y - u * s + v * c], q = [P(-wide / 2, -long / 2), P(wide / 2, -long / 2), P(wide / 2, long / 2), P(-wide / 2, long / 2)]; for (let i = 0; i < 4; i++) this.wall(q[i], q[(i + 1) % 4], h, h + high, info, tint); this.flat(q, h + high, [info[0], 9, 3, 1], tint); }
   raws(): Raw[] { return [...this.tiles.values()].filter((t) => t.index.length).flatMap((t) => split(raw('street-wall', -4, t.index, { position: [t.pos, 3], normal: [t.nor, 3], uv: [t.uv, 2], place: [t.place, 3], lean: [t.lean, 3], info: [t.info, 4], tint: [t.tint, 3] }))); }
 }
+/** The part of a flat shape where side is above 0. */
+const cut = (p: Spot[], side: (q: Spot) => number): Spot[] => { const o: Spot[] = []; p.forEach((a, i) => { const b = p[(i + 1) % p.length], u = side(a), v = side(b); if (u >= 0) o.push(a); if ((u > 0 && v < 0) || (u < 0 && v > 0)) { const t = u / (u - v); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); return o; };
 /** A flat shape cut into triangles. Corners go anticlockwise. */
 export function ears(p: Spot[]): [number, number, number][] {
   const out: [number, number, number][] = [], l = p.map((_, i) => i), side = (a: Spot, b: Spot, c: Spot): number => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
@@ -142,10 +144,12 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   if (open) contour(field, SIDEWALK, (x0, y0, x1, y1) => { const x = (x0 + x1) / 2, y = (y0 + y1) / 2; if (map.sea) return; const l = Math.hypot(x1 - x0, y1 - y0); if (l < 0.02 || wet(x, y) > 0.4) return; const a = Math.atan2(x1 - x0, y1 - y0); if (map.name === 'ginzan') { if (wet(x, y) > -0.45) return; const RED = [0.36, 0.035, 0.018, -0.55]; concrete.box(x, y, -0.45, a, 0.3, l + 0.1, 0.5, [], true); for (const h of [0.45, 0.8]) metal.box(x, y, h, a, 0.08, l + 0.1, 0.08, RED, true); metal.box(x, y, 0.05, a, 0.1, 0.1, 0.9, RED); return; } concrete.box(x, y, -1.1, a, 0.34, l + 0.1, 2.05, [], true); });
 
   const Q = 25; for (let x = field.x0; x < field.x0 + field.nx - Q; x += Q) for (let y = field.y0; y < field.y0 + field.ny - Q; y += Q) {
-    if (gone(x + Q / 2, y + Q / 2, 18)) continue;
-    if (open && wet(x + Q / 2, y + Q / 2) < Q * 0.75) { floor.at(x, y); tiles(x, y, Q); continue; }
-    const whole = !gates.some((g) => Math.hypot(g.x - x - Q / 2, g.y - y - Q / 2) < 45), step = whole ? Q : Q / 10;
-    for (let i = x; i < x + Q - 0.01; i += step) for (let j = y; j < y + Q - 0.01; j += step) { if (!whole && gone(i + step / 2, j + step / 2, 0.5)) continue; floor.at(x, y).quad([i, j, 0], [i + step, j, 0], [i + step, j + step, 0], [i, j + step, 0], [0, 0, 1], [i, j, i + step, j + step], [ROAD]); }
+    if (open && wet(x + Q / 2, y + Q / 2) < Q * 0.75) { if (!gone(x + Q / 2, y + Q / 2, 18)) { floor.at(x, y); tiles(x, y, Q); } continue; }
+    // cut along the straight borders of the roads out: what lies beyond is their own ground
+    let left: Spot[][] = [[[x, y], [x + Q, y], [x + Q, y + Q], [x, y + Q]]];
+    for (const g of gates) { const c = Math.cos(g.a), n = Math.sin(g.a), on = (q: Spot): number => (q[0] - g.x) * n + (q[1] - g.y) * c, off = (q: Spot): number => (q[0] - g.x) * c - (q[1] - g.y) * n;
+      const lines = [(q: Spot): number => on(q) - 0.5, (q: Spot): number => 16 + on(q) * 0.4 - off(q), (q: Spot): number => 16 + on(q) * 0.4 + off(q)], keep: Spot[][] = []; for (let piece of left) { for (const line of lines) { const [out, inn] = [cut(piece, (q) => -line(q)), cut(piece, line)]; if (out.length > 2) keep.push(out); piece = inn; if (piece.length < 3) break; } } left = keep; }
+    floor.at(x, y); for (const q of left) { const ids = q.map((c) => floor.corner([c[0], c[1], 0], [0, 0, 1], c[0], c[1], [ROAD])); for (let k = 2; k < ids.length; k++) floor.tri(ids[0], ids[k - 1], ids[k]); }
   }
 
   // houses, sorted into squares of the town
@@ -466,6 +470,8 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   if (map.scramble) for (const [x, y] of [[0, 0], [15, 0], [-15, 0], [0, 15], [0, -15]]) sources.push({ x: map.scramble[0] + x, y: map.scramble[1] + y, h: 15, c: [0.93, 0.95, 1], power: 0.62 }); // the screens around light up the whole crossing
   const W = Math.ceil(field.nx / 2), H = Math.ceil(field.ny / 2), sum = new Float32Array(W * H * 3);
   for (const s of sources) { const r = s.h > 5 ? 34 : 20, u = (s.x - field.x0) / 2, v = (s.y - field.y0) / 2; for (let j = Math.max(0, Math.floor(v - r / 2)); j <= Math.min(H - 1, v + r / 2); j++) for (let i = Math.max(0, Math.floor(u - r / 2)); i <= Math.min(W - 1, u + r / 2); i++) { const dx = (i - u) * 2, dy = (j - v) * 2, q = dx * dx + dy * dy, e = s.power * 52 * s.h / Math.pow(q + s.h * s.h, 1.5) * s.h ** 0.35 * Math.max(0, 1 - q / (r * r)); const k = (j * W + i) * 3; sum[k] += e * s.c[0]; sum[k + 1] += e * s.c[1]; sum[k + 2] += e * s.c[2]; } }
+  // the pavement gets darker towards the ground beside the roads out, which has few lamps
+  for (const g of gates) { const c = Math.cos(g.a), n = Math.sin(g.a); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = field.x0 + i * 2 - g.x, y = field.y0 + j * 2 - g.y; if (Math.abs(x) + Math.abs(y) > 90) continue; const on = x * n + y * c, off = Math.abs(x * c - y * n); if (f(x + g.x, y + g.y) > -0.8 && on < 6) continue; const d = Math.max(-on, (off - 16 - on * 0.4) * 0.93), t = Math.max(0, Math.min(1, d / 20)), e = 0.1 + 0.9 * t * t * (3 - 2 * t), k = (j * W + i) * 3; for (let q = 0; q < 3; q++) sum[k + q] *= e; } }
   const light = new Uint16Array(W * H * 4); for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) light[i * 4 + c] = halfOf(sum[i * 3 + c] + (quiet ? [0.05, 0.05, 0.058][c] : style === 'port' ? [0.075, 0.072, 0.066][c] : style === 'neon' || style === 'canal' ? [0.075, 0.072, 0.078][c] : [0.04, 0.039, 0.042][c])); // gardens far from every lamp are dark, not black
     light[i * 4 + 3] = lanes[i] === 128 ? 14336 : lanes[i] === 1 ? 48128 : lanes[i] ? 15360 : 0; }
   // woods: cedars around the mountain towns, broad trees in the parks of the cities. A calm wave decides where they stand close
