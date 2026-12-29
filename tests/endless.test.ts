@@ -25,7 +25,7 @@ test('streets: level ground between the ramps, crossings where the lamps leave r
   for (const part of new Endless(1).lib) {
     const { street, plan } = part; if (plan.look !== 'street') { assert.equal(street, null); continue; }
     const [a, b] = street!, p = { x: 0, z: 0, psi: 0, k: 0 };
-    assert.ok(b - a >= 500 && b - a <= 900, `${plan.name}: ${b - a} m of street`);
+    assert.ok(b - a >= 500 && b - a <= 1300, `${plan.name}: ${b - a} m of street`);
     for (let s = a; s <= b; s++) assert.ok(Math.abs(part.height(s)) < 0.02 && Math.abs(part.bank(s)) < 0.004, `${plan.name} not level at ${s}`);
     for (const c of plan.street!.crossings) {
       assert.equal(c.at % 34, 0, `${plan.name}: crossing at ${c.at}`); assert.ok(c.at - 30 > a && c.at + 30 < b);

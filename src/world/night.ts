@@ -58,13 +58,15 @@ export const cover = (dist: N, half: N | number, w: N): N => clamp(float(half).s
 /** Colour of lamp number k. They change every five lamps: warm white, old sodium orange, new cold white. */
 export const lampColor = (k: N): N => {
   const s: N = k.add(0.5).mul(LAMP.gap); let tone: N = night.tones.element(0).xyz;
-  for (let i = 1; i < 5; i++) { const t: N = night.tones.element(i); tone = s.greaterThan(t.w).select(t.xyz, tone); }
+  for (let i = 1; i < 5; i++) { const t: N = night.tones.element(i); tone = s.add(aside(s).mul(3400)).greaterThan(t.w).select(t.xyz, tone); }
   return mix(oldLamp(k), tone, night.byPart);
 };
 /** 1 inside the tunnel, soft at its mouths */
 export const inTunnel = (s: N): N => smoothstep(-5, 5, s.sub(night.tunnel.x)).mul(smoothstep(-5, 5, night.tunnel.y.sub(s)));
 /** 1 on a street at ground level, soft at its ramps */
-export const inStreet = (s: N): N => smoothstep(-12, 12, s.sub(night.street.x)).mul(smoothstep(-12, 12, night.street.y.sub(s)));
+export const inStreet = (s: N): N => max(smoothstep(-12, 12, s.sub(night.street.x)).mul(smoothstep(-12, 12, night.street.y.sub(s))), aside(s));
+/** Streets that branch off count their metres from far below the start of their part (AWAY in streetShape.ts), a whole number of lamp gaps off: no car light falls on them, but lamps and signs do. */
+export const aside = (s: N): N => step(s, partStart.sub(1000));
 /** Shop signs on both sides of a street, as two long soft lights that slowly change colour along the way. */
 const neonLight = (at: N, n: N): N => {
   let sum: N = vec3(0);

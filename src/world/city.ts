@@ -9,7 +9,7 @@ import { spot, type Sign, type SignSheet } from './signs.ts';
 // Buildings around the route. Walls are plain boxes; windows, the rooms behind them, balconies and stains are
 // worked out per pixel. Kinds: 0 flats with open corridors, 1 offices, 2 small tiled blocks, 3 far towers.
 
-interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
+export interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
 
 export class Boxes {
   pos: number[] = []; nor: number[] = []; uv: number[] = []; info: number[] = []; tint: number[] = []; place: number[] = []; lean: number[] = []; index: number[] = [];
@@ -31,10 +31,12 @@ export interface City { group: THREE.Group; lots: Lot[] }
 
 export interface Plot { seed: number; rows: [number, number][]; rings: number; far: boolean;
   /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean;
+  /** houses already placed by the part itself */ own?: Lot[];
+  /** ground that is taken: nothing is built there, and nothing is drawn for it */ taken?: Lot[];
   /** a street at ground level: its own houses stand there, so the rows behind start further out and leave the side streets open */ street?: { from: number; to: number; sides: [number, number][] } }
 
 export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
-  const rng = new Rng(plot.seed), lots: Lot[] = [], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+  const rng = new Rng(plot.seed), taken = plot.taken?.length ?? 0, lots: Lot[] = [...plot.taken ?? [], ...plot.own ?? []], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const path: { x: number; z: number; w: number; y: number; s: number }[] = [];
   for (let s = 0; s < road.length; s += 3) { road.at(s, pt); path.push({ x: pt.x, z: pt.z, w: road.edge(s), y: road.height(s), s }); }
 
@@ -102,7 +104,7 @@ export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41
     lots.push({ x: px, z: pz, a: Math.floor(px / 300) * 0.35 + 0.2, w: rng.range(20, 36), l: rng.range(20, 36), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
 
-  return dress(road, lots, sheet);
+  return dress(road, lots.slice(taken), sheet);
 }
 
 /** Towers all around, far enough away that they may travel with you. */
@@ -221,7 +223,7 @@ function facade(): THREE.MeshBasicNodeMaterial {
     const side3: N = vec3(nor.x, nor.z, nor.y); void side3;
     const toRoad: N = vec3(0, at.y.greaterThan(0).select(float(-0.96), float(0.96)), 0.28);
     const lamps: N = vec3(0).toVar();
-    If(own.x.greaterThan(-100), () => { lamps.assign(lampLight(at, mix(attribute('lean', 'vec3') as N, normalize(toRoad), 0.12))); });
+    If(own.x.greaterThan(-5000), () => { lamps.assign(lampLight(at, mix(attribute('lean', 'vec3') as N, normalize(toRoad), 0.12))); });
     const light: N = vec3(1, 0.72, 0.47).mul(glowUp).add(vec3(0.007, 0.008, 0.013)).add(lamps).toVar();
 
     const tiles: N = max(cover(abs(mod(uv.x, 0.24).sub(0.12)), 0.006, wu), cover(abs(mod(uv.y, 0.07).sub(0.035)), 0.004, wv)).mul(smoothstep(0.05, 0.01, wv));

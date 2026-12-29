@@ -1,5 +1,6 @@
 import { Road, type RoadPoint } from './road.ts';
 import { Rng } from './rng.ts';
+import { SHIBUYA, type ShibuyaPlan } from './shibuyaPlan.ts';
 import { Route, bend, piece, type Piece } from './route.ts';
 
 // The endless Tokyo road: finished parts that snap together. Every part starts and ends the same way (straight,
@@ -17,7 +18,17 @@ export interface StreetPlan {
   walk: number;
   /** zebra: stripes across the road. scramble: a whole crossroads painted over, in all directions. side: half the width of the street that opens on both sides, 0 for none */
   crossings: { at: number; kind: 'zebra' | 'scramble'; side: number }[];
+  /** bends of about 90 degrees where the street straight ahead is closed off. side: 1 the road turns right */
+  corners?: Corner[];
+  /** height of the street above the ground, for water beside it (0) */
+  level?: number;
+  /** how far the paving runs on past the pavement (8 m) */
+  under?: number;
+  /** covered stretches: light, but no lamp posts and no rain */
+  roof?: [number, number][];
 }
+/** first and last metre of the bend, and the way it turns */
+export interface Corner { from: number; to: number; side: number }
 export interface PartPlan {
   name: string; look: Look; /** plain road that only leads from one place to the next */ joiner?: boolean; pieces: Piece[];
   /** colour of the street lamps */
@@ -29,16 +40,16 @@ export interface PartPlan {
   /** where the tunnel mouth and its end are */
   tunnel?: [number, number];
   /** look 'street': which street it is, and how it is laid out */
-  place?: string; street?: StreetPlan;
+  place?: string; street?: StreetPlan; shibuya?: ShibuyaPlan;
+  /** how much harder than usual the others take the bends */
+  brisk?: number;
+  /** the others go no faster than this, in m/s */
+  pace?: number;
   /** road signs across the road, and the share of sound walls */
   signs?: number[]; screens?: number; seed: number;
 }
 const go = (len: number, to = H): Piece => piece('highway', len, 0, to, 6.2);
 const turn = (radius: number, angle: number, to = H): Piece => piece('highway', bend(radius, angle), angle, to, 6.2);
-/** pieces from the start of a part up to this metre: fills up with straight road, so crossings land where the plan says */
-const upTo = (metre: number, pieces: Piece[]): Piece[] => { const left = metre - pieces.reduce((a, q) => a + q.len, 0); if (left < 0) throw new Error(`pieces too long for metre ${metre}`); return [...pieces, go(left, pieces[pieces.length - 1].to)]; };
-/** a wide open crossroads, 48 m long, middle 24 m after its start */
-const plaza = (half: number, to = 0): Piece => piece('highway', 48, 0, to, half);
 const WARM = [1, 0.8, 0.58], SODIUM = [1, 0.53, 0.19], COOL = [0.84, 1, 0.94];
 
 // down to the bay in a curve, so the bridge shows itself from the side before you are on it, and away from it the same way
@@ -50,9 +61,7 @@ export const PLANS: PartPlan[] = [
   { name: 'yellow tunnel', look: 'tunnel', pieces: [go(60), go(130, 4), turn(300, -34, 3), go(90, 3), turn(260, 44, 3), go(120, 3), turn(380, -36, 3), turn(280, 30, 3), go(130, H), go(60)], lamp: SODIUM, tunnel: [118, 0], seed: 5 },
   { name: 'rainbow bridge', look: 'bridge', pieces: [...DOWN, ...OVER, ...AWAY], deck: [metres(DOWN), metres(DOWN) + metres(OVER)], lamp: COOL, signs: [70], seed: 9 },
   // down a ramp, through the city at street level, and up again
-  { name: 'shibuya', look: 'street', place: 'shibuya', lamp: [1, 0.9, 0.76], seed: 58,
-    street: { glow: [0.3, 0.25, 0.36], walk: 4.2, crossings: [{ at: 272, kind: 'zebra', side: 5 }, { at: 510, kind: 'scramble', side: 11 }, { at: 646, kind: 'zebra', side: 0 }, { at: 782, kind: 'zebra', side: 6 }] },
-    pieces: [...upTo(486, [go(60), go(150, 0), go(90, 0), turn(340, 18, 0)]), plaza(13), go(38, 0), turn(300, -26, 0), go(150, 0), turn(420, 10, 0), go(50, 0), go(150, H), go(60)] },
+  SHIBUYA.make(new Rng(7), 0),
   // short pieces of city highway that lead from one to the next
   { name: 'long bends', joiner: true, look: 'highway', pieces: [go(34), turn(230, 24), turn(190, -32), go(34)], lamp: WARM, screens: 0.5, seed: 41 },
   { name: 'old town', joiner: true, look: 'highway', pieces: [go(34), turn(170, -40), turn(210, 26), go(40)], lamp: SODIUM, screens: 0.15, seed: 77 },
@@ -69,8 +78,10 @@ export class Part extends Route {
     const sum = plan.pieces.reduce((a, q) => a + q.len, 0), whole = Math.ceil(sum / GAP) * GAP;
     super([...plan.pieces, go(whole - sum)], true);
     this.plan = plan;
+    this.brisk = () => plan.brisk ?? 1;
+    this.pace = () => plan.pace ?? 1e9;
     this.mouth = plan.tunnel ? [plan.tunnel[0], this.length - 118] : null;
-    if (plan.look === 'street') { let a = 0, b = this.length; while (this.height(a) > 0.01) a++; while (this.height(b) > 0.01) b--; this.street = [a + 2, b - 2]; }
+    if (plan.look === 'street') { let a = 0, b = this.length; const y = (plan.street?.level ?? 0) + 0.01; while (this.height(a) > y) a++; while (this.height(b) > y) b--; this.street = [a + 2, b - 2]; }
   }
 }
 
@@ -87,7 +98,9 @@ export class Endless extends Road {
   constructor(seed = 3, first?: string) {
     super(1, true);
     this.rnd = new Rng(seed);
-    this.lib = PLANS.map((p) => new Part(p));
+    // "shibuya#7" tries the layout of seed 7
+    const [name, again] = (first ?? '').split('#'); if (first) first = name;
+    this.lib = PLANS.map((p) => new Part(again && p.name === name && name === SHIBUYA.name ? SHIBUYA.make(new Rng(Number(again)), 0) : p));
     this.put(this.lib.find((p) => p.plan.name === first) ?? this.lib[0], 0, 0, 0, 0);
     this.ensure(0);
   }
@@ -120,6 +133,8 @@ export class Endless extends Road {
   override height(s: number): number { const p = this.on(s); return p.part.height(s - p.s0); }
   override slope(s: number): number { const p = this.on(s); return p.part.slope(s - p.s0); }
   override bank(s: number): number { const p = this.on(s); return p.part.bank(s - p.s0); }
+  override brisk(s: number): number { return this.on(s).part.plan.brisk ?? 1; }
+  override pace(s: number): number { return this.on(s).part.plan.pace ?? 1e9; }
   /** metres of the tunnel closest to a place, or nowhere */
   tunnel(s: number): [number, number] { return this.nearest(s, 'mouth'); }
   /** the same for streets at ground level */

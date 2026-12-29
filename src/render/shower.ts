@@ -33,6 +33,8 @@ export class Shower {
     const hole = this.endless?.tunnel(s); if (!hole) return 1;
     return 1 - Math.max(0, Math.min(1, (s - hole[0] + 4) / 8)) * Math.max(0, Math.min(1, (hole[1] - s + 4) / 8));
   }
+  /** a covered stretch of street keeps the drops off, but its road stays as wet as it is drawn */
+  private roofed(s: number): boolean { const p = this.endless?.on(s), roof = p?.part.plan.street?.roof; return !!roof?.some((r) => s > p!.s0 + r[0] && s < p!.s0 + r[1]); }
   private depth(s: number, d: number): number { const open = this.open(s); return this.puddles.depth(s, d, open < 1 ? Math.min(this.weather.wet, 0.82) * (1 - open) + this.weather.wet * open : this.weather.wet); }
 
   /** camera: still in the flat world the cars live in. ox, oz: what is taken off all places there */
@@ -41,7 +43,7 @@ export class Shower {
     const c = camera.position, lamp = this.endless?.on(at).part.plan.lamp;
     if (lamp) { // the lamps' own colour, a little toward white
       this.rain.tone.value.setRGB(0.2 + lamp[0] * 0.22, 0.21 + lamp[1] * 0.22, 0.24 + lamp[2] * 0.22); this.splash.tone.value.setRGB(0.1 + lamp[0] * 0.34, 0.1 + lamp[1] * 0.34, 0.12 + lamp[2] * 0.34); }
-    this.rain.update(this.weather.rain * this.open(at - 6), c, ox, oz, dt);
+    this.rain.update(this.roofed(at - 6) ? 0 : this.weather.rain * this.open(at - 6), c, ox, oz, dt);
     if (dt > 0) { if (!tumbling) this.mine(dt, car); this.others(dt, traffic, at); }
     this.splash.update(dt, c, ox, oz);
   }

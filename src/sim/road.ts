@@ -50,6 +50,10 @@ export class Road {
   height(_s: number): number { return 0; }
   slope(_s: number): number { return 0; }
   bank(_s: number): number { return 0; }
+  /** how much harder than usual the others corner here */
+  brisk(_s: number): number { return 1; }
+  /** nobody else goes faster than this here, in m/s */
+  pace(_s: number): number { return 1e9; }
 
   constructor(seed = 7, straightOnly = false) {
     this.rng = new Rng(seed);

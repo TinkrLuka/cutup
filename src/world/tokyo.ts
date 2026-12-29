@@ -9,8 +9,10 @@ import { Route } from '../sim/route.ts';
 import { Endless, type Part, type Placed } from '../sim/endless.ts';
 import { panels, tubes, tunnel } from './tunnel.ts';
 import { bridge, rainbow, tiles, water } from './bridge.ts';
-import { street, streetFloor, streetMaterials, type StreetStuff } from './street.ts';
-import { shibuya } from './shibuya.ts';
+import { streetMaterials } from './street.ts';
+import { plainStreet, streetFloor, taken, town, type StreetStuff, type Town } from './streetShape.ts';
+import { shibuyaMaterials } from './shibuya.ts';
+import { shibuyaShape, shibuyaTown, type ShibuyaStuff } from './shibuyaShape.ts';
 import type { Pose } from '../sim/car.ts';
 import { buildCity, skyline, type City } from './city.ts';
 import { DOT, HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
@@ -28,9 +30,6 @@ const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
 const lampOf = (k: number): number[] => { const v = Math.floor(k / 5) * 0.618 + 0.31, g = v - Math.floor(v); return g > 0.74 ? [0.84, 1, 0.94] : g < 0.34 ? [1, 0.53, 0.19] : [1, 0.8, 0.58]; };
 const dotOf = (n: number): number => { const g = (n % 8) * 0.618; return (g - Math.floor(g)) * 0.4 + 0.75; };
 
-/** streets with their own houses; any other place gets the plain ones */
-const PLACES: Record<string, (part: Part, stuff: StreetStuff, c: Shape, m: Shape, l: Shape) => THREE.Mesh[]> = { shibuya };
-
 /** The Tokyo night map: everything you see except the cars. */
 export class Tokyo {
   readonly group = new THREE.Group();
@@ -44,7 +43,7 @@ export class Tokyo {
   /** the road you drive on, and while building: the piece being built and the group it goes into */
   private road: Road; private shape: Shape;
   private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: null as [number, number] | null };
-  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material }; private streets: StreetStuff | null = null;
+  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material }; private looks: Partial<Record<StreetStuff | ShibuyaStuff, THREE.Material>> = {}; private town: Town | null = null;
   private groups = new Map<Part, THREE.Group>(); private sky: THREE.Group | null = null; private ground!: THREE.Mesh;
   private sheet: SignSheet = signs();
   private wetRoad: THREE.Mesh[] = []; private plainRoad: THREE.Mesh[] = [];
@@ -98,8 +97,10 @@ export class Tokyo {
       const g = new THREE.Group(), { plan, mouth, length: n } = part; g.name = plan.name; g.matrixAutoUpdate = false; g.visible = false; this.groups.set(part, g); this.group.add(g);
       this.route = part; this.into = g;
       this.span = { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.deck ?? null };
-      if (part.street) this.streets ??= streetMaterials(this.mirror, this.sheet);
-      this.city = buildCity(part, this.sheet, { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, ...(part.street ? { street: { from: part.street[0], to: part.street[1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } } : {}) });
+      if (part.street && !this.looks['street-floor']) Object.assign(this.looks, streetMaterials(this.mirror, this.sheet));
+      if (plan.place === 'shibuya' && !this.looks['shibuya-sign']) Object.assign(this.looks, shibuyaMaterials());
+      this.town = part.street ? plan.place === 'shibuya' ? shibuyaTown(part) : town(part) : null;
+      this.city = buildCity(part, this.sheet, { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, ...(this.town ? { taken: taken(part, this.town), street: { from: part.street![0], to: part.street![1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } } : {}) });
       this.fill();
     }
     this.into = this.group;
@@ -126,7 +127,7 @@ export class Tokyo {
   private roads(): void {
     const { route } = this, s = new Shape(route), end = route.length;
     if (this.ground0) streetFloor(route as Part, s); else s.sweep(0, end, 1.5, (at) => { const w = route.edge(at); return [[-w, 0], [-w / 3, 0], [w / 3, 0], [w, 0]]; });
-    const wetOne = this.keep(s.mesh(this.ground0 ? this.streets!.floor : this.stuff.asphalt), -3); this.wetRoad.push(wetOne); this.mirrorLess.push(wetOne);
+    const wetOne = this.keep(s.mesh(this.ground0 ? this.looks['street-floor']! : this.stuff.asphalt), -3); this.wetRoad.push(wetOne); this.mirrorLess.push(wetOne);
     const plain = this.keep(new THREE.Mesh(wetOne.geometry, this.stuff.plain)); plain.matrixAutoUpdate = false; plain.visible = false; this.plainRoad.push(plain);
   }
 
@@ -197,7 +198,7 @@ export class Tokyo {
       m.box(s, w(s) - 0.02, 0.42, 0.45, 0.16, 0.42, [0.33, 0.34, 0.33, 0.2]);
       const h = route.height(s); if (h > 5 && !this.span.water && clear(s) && !this.crossing(s, h)) { c.box(s, 0, -h, 2.2, 3.4, h - 3.6); c.box(s, 0, -3.9, 2.4, 9.5, 1.1); }
     }
-    if (low) for (const one of (PLACES[(route as Part).plan.place ?? ''] ?? street)(route as Part, this.streets!, c, m, l)) this.keep(one, one.renderOrder);
+    if (low) (((route as Part).plan.place === 'shibuya' ? shibuyaShape : plainStreet) as typeof shibuyaShape)(route as Part, this.town!, c, m, l, (shape, stuff, order) => { const one = this.keep(shape.mesh(this.looks[stuff]!), order); if (stuff === 'shibuya-train') one.frustumCulled = false; });
     if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t.mesh(this.stuff.panels), -4); this.keep(rows.mesh(this.stuff.tubes), -5); }
     if (this.span.water) {
       const [a, b] = this.span.water, sea = new Shape(route), lit = new Shape(route), road = new Shape(route); bridge(route, a, b, c, l, lit, road); this.keep(road.mesh(this.stuff.tiles), 2); this.keep(lit.mesh(this.stuff.rainbow), -5);

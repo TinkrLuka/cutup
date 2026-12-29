@@ -273,7 +273,7 @@ export class Traffic {
         if (j !== i && this.live[j] && ds > 0 && ds < 110 && (this.lane[j] === lane || this.goal[j] === lane)) pace = Math.min(pace, this.speed[j] + ds * 0.06);
       }
       this.speed[i] = pace;
-      if (this.road) this.speed[i] = Math.min(pace, this.bend(i)); // nor too fast for the bend it appears in
+      if (this.road) this.speed[i] = Math.min(pace, this.legal(i)); // nor too fast for the bend it appears in
       this.signal[i] = 0;
       this.braking[i] = 0;
       this.hurt[i] = this.moveT[i] = 0;
@@ -755,13 +755,16 @@ export class Traffic {
   /** Nobody corners harder than about 0.35 g: the fastest speed for the bend ahead. */
   private bend(i: number, grip = 3.4): number {
     const v = this.speed[i];
-    let most = 1e9;
+    let most = 1e9; grip *= this.road!.brisk(this.s[i]);
     for (let n = 0; n < 4; n++) {
       const far = n * (4 + v * 0.8), k = Math.abs(this.road!.at(this.s[i] + far, this.pt).k);
       if (k > 0.002) most = Math.min(most, Math.sqrt(grip / k + 2 * 2.2 * far));
     }
     return most;
   }
+
+  /** The fastest an ordinary driver goes here: the bend ahead, and the pace of the town, a little different for each. */
+  private legal(i: number): number { return Math.min(this.bend(i), this.road!.pace(this.s[i]) + (i % 7) * 0.5); }
 
   /** What this driver sees: the car ahead, and whether the road is about to fill up. */
   private look(i: number, car: Car): void {
@@ -817,7 +820,7 @@ export class Traffic {
     let cruise = this.cruise[i] * K.paceAll;
     if (this.riled[i] > 0) cruise = Math.max(cruise, Math.min(K.chaseMax, car.u + K.chaseFaster));
     if (this.cool[i] > 0) cruise = Math.max(cruise, v * 0.9); // lets off instead of stopping dead
-    if ((this.tick + i) % 8 === 0) this.bendMax[i] = this.bend(i);
+    if ((this.tick + i) % 8 === 0) this.bendMax[i] = this.legal(i);
     if (cruise > this.bendMax[i]) cruise = this.bendMax[i];
     const toWreck = this.wreckS - this.s[i];
     if (toWreck > -8 && toWreck < 80) cruise *= K.lookWreck; // everyone slows down to look
