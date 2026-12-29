@@ -37,6 +37,13 @@ function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
       const wood: N = smoothstep(0.3, 0.7, lane.oneMinus()).mul(smoothstep(0.35, 0.6, q)), turf: N = sward(at.yx, 3.1, smoothstep(0.35, 0.7, far.z).mul(0.45).add(0.2)).mul(0.6).mul(wide.z.mul(0.6).add(0.55));
       base.assign(mix(base, turf, wood)); slab.assign(slab.mul(wood.oneMinus())); dry.assign(max(dry, wood)); matte.assign(wood);
     });
+    // flat broken stones, fitted together, in the lanes of the warriors
+    If(night.quarter.z.greaterThan(1).and(at.yx.add(vec2(0, 6000)).sub(night.quarter.xy).length().lessThan(night.quarter.z)).and(lane.greaterThan(0.01)).and(q.lessThan(-0.2)), () => {
+      const g: N = at.yx.add(vec2(near.x, near.y).sub(0.5).mul(0.02)).div(vec2(0.44, 0.37)).toVar(), c0: N = floor(g), f0: N = fract(g), one: N = float(9).toVar(), two: N = float(9).toVar(), own: N = float(0).toVar();
+      for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const c: N = c0.add(vec2(i, j)), h: N = hash(c), p: N = vec2(i, j).add(vec2(h, fract(h.mul(57.31))).mul(0.8).add(0.1)).sub(f0), d: N = p.length(); two.assign(d.lessThan(one).select(one, min(two, d))); own.assign(d.lessThan(one).select(h, own)); one.assign(min(one, d)); }
+      const joint: N = smoothstep(0.085, 0.03, two.sub(one)).mul(smoothstep(0.12, 0.03, w)), flag: N = mix(mix(vec3(0.17, 0.165, 0.17), vec3(0.25, 0.225, 0.2), fract(own.mul(7.7))), vec3(0.2, 0.19, 0.185), smoothstep(0.1, 0.3, w)).mul(near.w.mul(0.35).add(0.75)).mul(wide.y.mul(0.4).add(0.72)).mul(fract(own.mul(23.1)).mul(0.3).add(0.85)), rim: N = smoothstep(-0.2, -0.26, q);
+      base.assign(mix(base, mix(flag, vec3(0.04, 0.038, 0.034), joint), rim)); slab.assign(mix(slab, float(0.7), rim)); paint.assign(paint.mul(rim.oneMinus()));
+    });
     // gardens and yards of the quiet quarters: gravel, trodden earth, weeds
     If(abs(kind.sub(3)).lessThan(0.5).and(q.greaterThan(1.1)), () => {
       const yard: N = smoothstep(1.15, 1.35, q.sub(mix(float(2.5), float(0), lane))).mul(smoothstep(-0.6, -0.4, spot)).toVar(), grass1: N = sward(at.yx, 2.7).mul(0.55), pebble: N = hash(floor(at.yx.div(0.035))).mul(smoothstep(0.03, 0.008, w)).mul(0.5).add(0.7), gravel: N = vec3(0.155, 0.142, 0.122).mul(pebble).mul(near.w.mul(0.5).add(0.7));
@@ -44,7 +51,7 @@ function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     });
     // deep winter: the road is ploughed and salted, black and wet, with slush along its edges; the pavements are white with a trodden path
     If(night.snow.greaterThan(0.5), () => {
-      const lump: N = wide.y.mul(0.5).add(near.z.mul(0.2)).add(wide.w.mul(0.3)), road: N = smoothstep(0.52, 0.72, lump.add(smoothstep(-1.7, -0.1, q).mul(0.42)).sub(0.02)).mul(pave.oneMinus()).mul(0.8), trod: N = smoothstep(1.0, 0.35, abs(q.sub(2.6))), walked: N = smoothstep(0.62, 0.5, lump.add(trod.mul(-0.2)).add(0.16)).mul(pave);
+      const still: N = step(night.paving, 3.5); const lump: N = wide.y.mul(0.5).add(near.z.mul(0.2)).add(wide.w.mul(0.3)), road: N = smoothstep(0.52, 0.72, lump.add(smoothstep(-1.7, -0.1, q).mul(0.42)).sub(0.02).add(still.mul(0.1))).mul(pave.oneMinus()).mul(0.8), trod: N = smoothstep(1.0, 0.35, abs(q.sub(2.6))).mul(still.oneMinus()), walked: N = still.oneMinus().mul(smoothstep(0.62, 0.5, lump.add(trod.mul(-0.2)).add(0.16))).mul(pave);
       const deep: N = max(road, pave.mul(walked.mul(0.85).oneMinus())).toVar(), prints: N = map4(grime.asphalt, at.yx.div(3.1)).z, white: N = mix(vec3(0.46, 0.48, 0.52), vec3(0.2, 0.2, 0.205), max(road.mul(0.75), pave.mul(trod).mul(0.35))).mul(prints.mul(0.35).add(0.78)).mul(far.z.mul(0.2).add(0.88));
       base.assign(mix(base, white, deep)); matte.assign(max(matte, deep)); dry.assign(max(dry, deep)); paint.assign(paint.mul(deep.oneMinus()));
     });
@@ -94,7 +101,7 @@ function kerbLook(): THREE.MeshBasicNodeMaterial {
 function snowLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   m.colorNode = Fn(() => {
-    const at: N = roadPlace().toVar(), n0: N = roadNormal(), steep: N = smoothstep(0.85, 0.5, n0.z), lying = (t: THREE.Texture, r: number): N => mix(map4(t, at.xy.div(r)), map4(t, vec2(at.x.add(at.y), at.z.mul(1.2)).div(r)), steep), a: N = lying(grime.wear, 2.3).toVar(), b: N = lying(grime.asphalt, 1.1).toVar(), clod: N = lying(grime.wear, 0.62).toVar(), dist: N = positionWorld.sub(cameraPosition).length(), close: N = smoothstep(45, 6, dist);
+    const at: N = roadPlace().toVar(), n0: N = roadNormal(), steep: N = smoothstep(0.85, 0.5, n0.z), lying = (t: THREE.Texture, r: number): N => mix(map4(t, at.xy.div(r)), map4(t, vec2(at.x.add(at.y), at.z.mul(1.2)).div(r)), steep), a: N = lying(grime.wear, 2.3).toVar(), b: N = lying(grime.asphalt, 1.1).toVar(), clod: N = map4(grime.wear, mix(at.xy, vec2(at.x.add(at.y), at.z.mul(1.2)), steep).add(vec2(a.w, a.y).mul(0.06)).div(0.83)).toVar(), dist: N = positionWorld.sub(cameraPosition).length(), close: N = smoothstep(26, 5, dist);
     const n: N = normalize(n0.add(vec3(b.y.sub(0.5), b.x.sub(0.5), 0).mul(close.mul(1.1))).add(vec3(a.y.sub(0.5), a.w.sub(0.5), 0).mul(0.3)).add(vec3(clod.y.sub(0.5), clod.z.sub(0.5), 0).mul(close.mul(0.7))));
     const dirt: N = smoothstep(0.42, 0.02, at.z.add(a.z.sub(0.5).mul(0.3))).mul(0.8).add(smoothstep(0.5, 0.9, a.y.mul(0.4).add(b.z.mul(0.6))).mul(0.25)).min(0.9), c: N = mix(vec3(0.5, 0.525, 0.57), vec3(0.13, 0.123, 0.117), dirt).mul(b.z.mul(0.3).mul(close).add(0.82)).mul(smoothstep(0.62, 0.3, clod.y).mul(-0.16).mul(close).add(1));
     const cars: N = carLight(at, n).toVar(), around: N = lampLight(at, vec3(0, 0, 1)), light: N = lampLight(at, n).mul(0.75).add(around.mul(0.35)).add(cars.xyz.mul(0.7)).add(vec3(0.02, 0.022, 0.03)); // light wanders about inside snow: its shadows are soft

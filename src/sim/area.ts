@@ -13,6 +13,7 @@ export interface AreaMap {
   /** what kind of place: neon, fine, canal, bay (city), wood (Kyoto), post (post town), castle, suburb, retro (a small town's shopping street among family houses) */ style?: string; /** width of each water line that is open water between walls; the others lie under the streets */ canal?: number[]; /** where the signs are thickest */ busyAt?: Spot; /** metres east where the canal is brightest */ heart?: number;
   /** car parks: ground you can drive all over. islands: what stands in them. bays: middle, way the nose points in degrees, 1 for lorries */ lots?: Spot[][]; islands?: Spot[][]; bays?: number[][];
   /** roads on stilts above everything: east, north, height of the road */ ramps?: { p: [number, number, number][]; lanes: number }[];
+  /** a quarter of old warriors' houses behind earth walls: middle and reach */ quarter?: [number, number, number];
   /** deep winter: heaps of snow along the kerbs, bare trees, falling flakes */ snow?: number; /** rails in the road */ trams?: Spot[][];
   /** great landmarks: kind, place, heading in degrees, height or radius, width */ marks?: [string, number, number, number, number, number][];
 }
