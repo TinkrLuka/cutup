@@ -117,6 +117,18 @@ const SCENES = {
     }
     await sheet('bumper-side', 4, 560);
   },
+  // a van shoved into the side wall in a bend, rear corner first
+  async van() {
+    const from = await page.evaluate(() => { const r = window.cutup.road, p = { x: 0, z: 0, psi: 0, k: 0 }; const [a, b] = r.parts?.highway ?? [600, 3000]; let best = 0, at = 0; for (let s = a + 60; s < b - 200; s += 5) { const k = Math.abs(r.at(s, p).k); if (k > best && r.edge(s, 1) > 5) { best = k; at = s; } } console.log('bend', at, best); return at; });
+    for (const [side, dv, turn] of [[1, 35, -28], [1, 60, -28], [-1, 45, 35], [1, 45, -60]]) {
+      await stage(from - 10, side * 2.6, 40 + dv, [[3, side * 3.9, 40, 2, side * turn * (side > 0 ? 1 : -1)]], side * 6);
+      let most = -9; const worst = () => page.evaluate(() => { const c = window.cutup, m = c.trafficMesh, t = c.traffic, k = m.copies.find((x) => x.owner === 0); if (!k) return null; k.root.updateMatrixWorld(true); const v = c.camera.position.clone(), o = { s: 0, d: 0 }; let far = -9; for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0.3, 1]) { v.set(x * k.size.x / 2, y, z * k.size.z / 2); k.root.localToWorld(v); c.road.project(v.x + c.origin().ox, v.z + c.origin().oz, t.s[0], o); far = Math.max(far, Math.abs(o.d) - c.road.edge(o.s, Math.sign(o.d))); } return far; });
+      for (let i = 0; i < 16; i++) { await run(5); most = Math.max(most, (await worst()) ?? -9); if (i === 3) await snap(); }
+      await run(200); console.log(`van side ${side} +${dv}: on the way ${(most * 100).toFixed(0)} cm past the wall, at rest ${((await worst()) * 100).toFixed(0)} cm`);
+      await look(0, [-6.5, -side * 5, 1.9], [-0.4, 0, 0.8], 36); await look(0, [-5.5, -side * 1, 1.6], [0, 0, 0.8], 34); await say('van');
+    }
+    await sheet('van', 3, 800);
+  },
   // point 5: typical crashes from the driver's seat behind the car
   async films() {
     await stage(S, 0.3, 55, [[3, 0, 40, 1]]); await film(4, 7, 8); await say('rear small'); await sheet('film-rear-small', 4, 560);

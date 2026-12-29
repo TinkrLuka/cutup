@@ -24,6 +24,7 @@ import { Settings } from './settings.ts';
 import { CONCRETE } from './damage/marks.ts';
 import { hills } from './render/hills.ts';
 import { setCrackedGlass } from './damage/damage.ts';
+import { RAIN_WORDS, Shower } from './render/shower.ts';
 import { Effects, crackedGlassMaterial } from './render/effects.ts';
 import { STEP, type Pose } from './sim/car.ts';
 import { K, K_START } from './sim/knobs.ts';
@@ -104,10 +105,12 @@ async function boot(): Promise<void> {
   if (tokyo) { quality.capAt(1.75); quality.most = 34; // two frames may be on their way at once; really missed frames decide
   }
   const skids = new Skids();
+  let shower: Shower | null = null;
   if (roadMesh) scene.add(roadMesh.group);
   flat.add(model.root, trafficMesh.group, skids.mesh, effects.group);
   if (model.glass) flat.add(model.glass.group);
   await tokyo?.ready();
+  if (tokyo) { shower = new Shower(road); flat.add(shower.rain.mesh, shower.splash.mesh); tokyo.mirrorLess.push(shower.rain.mesh, shower.splash.mesh); }
   const rig = new Rig();
 
   const resize = (): void => {
@@ -171,6 +174,7 @@ async function boot(): Promise<void> {
     hud.setLive('car', SPECS[preset].name);
     hud.setLive('traffic', traffic.enabled ? `On, ${Math.round(settings.density * 100)}%` : 'Off');
     hud.setLive('sound', sound.muted ? 'Off' : 'On');
+    hud.setLive('rain', shower ? RAIN_WORDS[shower.weather.mode] : 'Off');
     hud.setLive('map', route ? 'Tokyo night' : 'Highway');
     input.touch?.label('car', SPECS[preset].name); input.touch?.label('sound', sound.muted ? 'Sound off' : 'Sound on');
   };
@@ -183,6 +187,7 @@ async function boot(): Promise<void> {
       case 'Escape': garage.show('pause'); break;
       case 'KeyG': garage.show('garage'); break;
       case 'KeyM': sound.muted = !sound.muted; hud.toast(sound.muted ? 'Sound off' : 'Sound on'); break;
+      case 'KeyV': if (shower) hud.toast(`Rain: ${RAIN_WORDS[shower.next()].toLowerCase()}`); break;
       case 'KeyH': hud.toggleHelp(); break;
       case 'KeyN': localStorage.setItem('cutup.map', route ? 'highway' : 'tokyo'); location.search = ''; break;
       case 'BracketLeft': changeDensity(-0.1); break;
@@ -373,7 +378,7 @@ async function boot(): Promise<void> {
     wetAt += dt * Math.min(70, car.speed * 1.4);
     for (; wetAt > 1; wetAt--) {
       const i = Math.random() < 0.5 ? 2 : 3, v = 0.55 + Math.random() * 0.25;
-      effects.puff(car.wheelX[i] - ox, 0.12, car.wheelZ[i] - oz, car.vx * v + (Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.3, car.vz * v + (Math.random() - 0.5) * 1.5, 0.5, 0.35 + car.speed * 0.006, Math.min(0.09, car.speed * 0.0016), 0.5);
+      effects.puff(car.wheelX[i] - ox, 0.12, car.wheelZ[i] - oz, car.vx * v + (Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.3, car.vz * v + (Math.random() - 0.5) * 1.5, 0.5, 0.35 + car.speed * 0.006, Math.min(0.09, car.speed * 0.0016) * (1 + (shower?.weather.rain ?? 0) * 0.8), 0.5);
     }
   };
   const smoke = (dt: number): void => {
@@ -433,10 +438,11 @@ async function boot(): Promise<void> {
 
   // the car does not reflect itself, nor anything that uses its own reflections
   const flame = new Flame(new THREE.Vector3(0.6, 0.27, 2.12), 1); if (tokyo) model.root.add(flame.mesh);
-  const notInPaint: THREE.Object3D[] = [model.root, trafficMesh.group, effects.group, skids.mesh, ...(model.glass ? [model.glass.group] : [])];
+  const notInPaint: THREE.Object3D[] = [model.root, trafficMesh.group, effects.group, skids.mesh, ...(shower ? [shower.rain.mesh, shower.splash.mesh] : []), ...(model.glass ? [model.glass.group] : [])];
   const here = { x: 0, z: 0, psi: 0, k: 0 };
   const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
   let simDt = 1 / 60;
+  let warming = false; // rain and splashes are drawn while loading, so nothing is prepared mid-drive
   const draw = (dt: number): void => {
     const t = owed / STEP;
     const a = car.prev, b = car.pose;
@@ -492,6 +498,8 @@ async function boot(): Promise<void> {
     if (garage.open === 'garage') garage.view(camera, x, z, here.psi, road.edge(view.s, 1), dt), room.position.set(x, 0.001, z);
     camera.updateMatrixWorld();
     effects.update(simDt, camera, ox, oz);
+    shower?.update(simDt, camera, car, traffic, view.s, ox, oz, tumbling);
+    if (warming && shower) shower.rain.mesh.visible = shower.splash.mesh.visible = true;
     if (model.glass) { model.glass.carry.set(car.vx, tumbling ? crash.vy[0] : 0, car.vz); model.glass.update(simDt); }
 
     if (tokyo) {
@@ -622,6 +630,7 @@ async function boot(): Promise<void> {
   scene.add(sample);
   const samples = trafficMesh.copies;
   let look = 0;
+  warming = true;
   for (const mode of ['chase', 'hood', 'chase'] as const) {
     rig.mode = mode;
     rig.snap();
@@ -639,6 +648,7 @@ async function boot(): Promise<void> {
   }
   model.apart?.(false);
   tokyo?.warm(false);
+  warming = false;
   // One full pretend crash behind the loading moment: cracked glass, loose parts, bent metal,
   // and the physics engine itself all get their slow first run here instead of on the road.
   const trial = [model.damage, samples[0].damage, samples[samples.length - 1].damage];
@@ -719,7 +729,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { tokyo, nightCount: night.count, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, bank, earner, garage, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { tokyo, shower, nightCount: night.count, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, bank, earner, garage, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 
