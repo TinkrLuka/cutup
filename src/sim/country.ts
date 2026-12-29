@@ -97,8 +97,8 @@ export class Country extends Endless {
   snowAt(s: number): number { if (this.inTown) return this.town?.map.snow ? 1 : 0; const p = this.on(s), { snow, tunnel } = p.part.plan; return snow ? snow[tunnel && s - p.s0 > (tunnel[0] + tunnel[1]) / 2 ? 1 : 0] : 0; }
   /** The weather on the way: deep winter before the tunnel, behind it, or on both sides. at: number of the stop; between: on the road that leads to it */
   private winter(t: Trip, at: number, between = false): Partial<PartPlan> {
-    const via = t.back ? [...t.link.via].reverse() : t.link.via, here = AREAS[t.back ? t.link.b : t.link.a].snow ? 1 : 0, there = AREAS[t.to].snow ? 1 : 0; if (!here && !there) return {};
-    const turn = via.findIndex((q) => q.theme.includes('tunnel')); return { snow: [at <= turn ? here : there, at < turn || (between && at === turn) ? here : there] };
+    const via = t.back ? [...t.link.via].reverse() : t.link.via, here = AREAS[t.back ? t.link.b : t.link.a].snow ? 1 : 0, there = AREAS[t.to].snow ? 1 : 0; if (!here && !there) return { to: t.to };
+    const turn = via.findIndex((q) => q.theme.includes('tunnel')); return { to: t.to, snow: [at <= turn ? here : there, at < turn || (between && at === turn) ? here : there] };
   }
   /** Where the way out of a town leads. */
   private tripFrom(town: string, gate: number): Trip {

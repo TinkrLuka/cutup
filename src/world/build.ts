@@ -5,7 +5,7 @@ import { Rng } from '../sim/rng.ts';
 import { bridge } from './bridgeShape.ts';
 import { Boxes, buildCity, type City, type Plot } from './cityShape.ts';
 import { harbour } from './harbourShape.ts';
-import { DOT, LAMP, spot, type Sheet } from './measures.ts';
+import { DOT, LAMP, spot, WHERE, type Sheet } from './measures.ts';
 import { buildLoop, type Built } from './loopShape.ts';
 import { buildPass } from './passShape.ts';
 import { raw, split, type Raw } from './raw.ts';
@@ -181,12 +181,12 @@ class Builder {
     const pos: number[] = [], tex: number[] = [], idx: number[] = [];
     if (!this.span.signs.length) return;
     this.span.signs.forEach((s, n) => {
-      const i = n % 2;
+      const i = n % 2, to = WHERE.findIndex((q) => q[0] === (route as Part).plan?.to);
       const w = route.edge(s), grey = [0.3, 0.31, 0.3, 0.3];
       for (const k of [-1, 1]) m.pipe([s, k * (w + 0.75), -1], [s, k * (w + 0.75), 7.9], 0.17, 0.15, 12, grey);
       for (const h of [6.2, 7.7]) for (const o of [0, 0.7]) m.pipe([s + o, -w - 0.9, h], [s + o, w + 0.9, h], 0.07, undefined, 8, grey);
       for (let d = -w; d < w; d += 1.5) { m.pipe([s, d, 6.2], [s, d + 0.75, 7.7], 0.035, undefined, 6, grey); m.pipe([s, d + 0.75, 7.7], [s, d + 1.5, 6.2], 0.035, undefined, 6, grey); m.pipe([s, d, 6.2], [s + 0.7, d, 6.2], 0.03, undefined, 6, grey); }
-      const [u, v, a, b] = spot(this.sheet.green[i]), wide = 5.6, high = 2.8, d0 = i ? -3 : 1.4, h0 = 5.55;
+      const [u, v, a, b] = spot(this.sheet.green[i || to < 0 ? WHERE.length : to]), wide = 5.6, high = 2.8, d0 = i ? -3 : 1.4, h0 = 5.55;
       const q = [[-wide / 2, 0], [wide / 2, 0], [wide / 2, high], [-wide / 2, high]].map(([x, y]) => m.world(s - 0.28, d0 + x, h0 + y));
       const o = pos.length / 3; q.forEach((p) => pos.push(...p)); tex.push(u, v + b, u + a, v + b, u + a, v, u, v); idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
       m.box(s - 0.21, d0, h0 - 0.03, 0.08, wide + 0.06, high + 0.06, [0.2, 0.2, 0.2, 0.2]);
