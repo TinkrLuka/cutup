@@ -56,6 +56,8 @@ export class Tokyo {
   private before = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());
   private wasView = new THREE.Matrix4(); private nowView = new THREE.Matrix4(); private fresh = true;
   cubeFaces = 1;
+  /** what the camera sees is first drawn in here */
+  main: THREE.RenderTarget | null = null;
   /** tests: skip blur, glow and film response */
   plain = false;
 
@@ -379,6 +381,7 @@ export class Tokyo {
   private pipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.RenderPipeline {
     if (this.post) return this.post;
     const post = new THREE.RenderPipeline(renderer), view: N = pass(scene, camera, { samples: SMOOTH }), picture: N = view.getTextureNode(), depth: N = view.getTextureNode('depth');
+    this.main = view.renderTarget; this.main!.storeMultisampledColorBuffer = false; // only the merged picture is read, so the four samples of each dot never leave the chip
     const halo: N = bloom(picture.min(vec4(30)), 0.3, 0.7, 1.2);
     const film: N = Fn(() => {
       const at: N = screenUV, z: N = depth.sample(at).r, clip: N = vec4(at.x.mul(2).sub(1), float(1).sub(at.y).mul(2).sub(1), z, 1);

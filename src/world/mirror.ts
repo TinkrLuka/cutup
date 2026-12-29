@@ -11,7 +11,7 @@ const BRIGHTEST = 70;
 
 /** The scene seen in the wet road: drawn upside down from below the road, at half size, with softer and softer copies. */
 export class Mirror {
-  readonly target = new THREE.RenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
+  readonly target = new THREE.RenderTarget(8, 8, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4, storeMultisampledColorBuffer: false, storeMultisampledDepthBuffer: false });
   private cam = new THREE.PerspectiveCamera();
   private plane = new THREE.Plane(); private clip = new THREE.Vector4(); private q = new THREE.Vector4();
   private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private size = new THREE.Vector2();
