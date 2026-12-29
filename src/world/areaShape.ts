@@ -87,7 +87,7 @@ const inside = (p: Spot[], x: number, y: number): boolean => { let on = false; f
 /** how far the ground of a temple reaches around its buildings, metres */
 const GROUNDS: Record<string, number> = { thunder: 13, treasure: 44, hall: 48, pagoda: 20 };
 export function buildTown(map: AreaMap, field: Field): TownMade {
-  const net = netOf(map), rim = rimOf(field, 0.04), rnd = new Rng(map.houses.length * 31 + 7), f = (x: number, y: number): number => depth(field, x, y);
+  const net = netOf(map), rim = rimOf(field, 0.03, true), rnd = new Rng(map.houses.length * 31 + 7), f = (x: number, y: number): number => depth(field, x, y);
   const floor = new Pile('area-floor', -3), paint = new Pile('area-paint', -2), metal = new Pile('metal', -4), stone = new Pile('area-kerb', -4), glow = new Pile('glow', -4), shop = new Pile('area-shop', -4), sign = new Pile('shibuya-sign', -3), screen = new Pile('shibuya-screen', -3), signal = new Pile('area-signal', -3), concrete = new Pile('concrete', -4), glass = new Pile('area-glass', -4), snow = new Pile('area-snow', -4), ads = new Pile('area-ads', -3), walls = new Walls(), home = new Pile('area-home', -4), front1 = new Pile('area-wall', -4), retro = map.style === 'retro', style = retro ? 'suburb' : map.style ?? 'neon', quiet = style === 'wood' || style === 'post' || style === 'suburb';
   const lamps: TownLamp[] = [], halo: number[][] = [], sources: TownLamp[] = [];
   const homes: Homes = { front1, home, metal, glow, sources, halo, rnd, sign, pots: [] };
@@ -215,7 +215,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   for (const l of map.trams ?? []) { let run = 0; const side = l.map((_p, i): Spot => { const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], w = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / w, -(b[0] - a[0]) / w]; }); for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue; const steps = Math.max(1, Math.ceil(L / 6)), at = (t: number, k: number): V => [a[0] + (b[0] - a[0]) * t + (side[i - 1][0] * (1 - t) + side[i][0] * t) * k, a[1] + (b[1] - a[1]) * t + (side[i - 1][1] * (1 - t) + side[i][1] * t) * k, 0.006]; for (let s = 0; s < steps; s++) { const u = s / steps, v = (s + 1) / steps, q = at((u + v) / 2, 0); if (f(q[0], q[1]) < 0.2 || gone(q[0], q[1], 0)) continue; paint.at(a[0], a[1]).quad(at(u, -1.25), at(u, 1.25), at(v, 1.25), at(v, -1.25), [0, 0, 1], [-1.25, run + u * L, 1.25, run + v * L], [TRAM]); } run += L; } }
   // edge line, half a metre from the kerb
   const seen: number[][] = []; contour(field, 0.5, (a, b, c, d) => { seen.push([a, b, c, d]); });
-  { const f2: Field = { ...field, v: field.v.map((v) => v - 0.5) }; for (const loop of rimOf(f2, 0.03)) for (let i = 1; i < loop.length; i++) { const p = loop[i - 1], q = loop[i], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2; if (!gone(x, y, 0) && !crossing(x, y, -1) && !(quiet && lane(x, y)) && !(precinct.length && holy(x, y)) && !parking(x, y)) paint.strip(p, q, 0.13, 0.008, [PAINT]); } }
+  { const f2: Field = { ...field, v: field.v.map((v) => v - 0.5) }; for (const loop of rimOf(f2, 0.02, true)) for (let i = 1; i < loop.length; i++) { const p = loop[i - 1], q = loop[i], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2; if (!gone(x, y, 0) && !crossing(x, y, -1) && !(quiet && lane(x, y)) && !(precinct.length && holy(x, y)) && !parking(x, y)) paint.strip(p, q, 0.13, 0.008, [PAINT]); } }
   void seen;
 
   // ---- paint: lane lines, stop lines, crossings, arrows
