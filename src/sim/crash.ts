@@ -634,22 +634,27 @@ export class CrashWorld {
     const s = (this.along[i] = o.s);
     if (Math.abs(o.d) + Math.hypot(h.halfWid, h.halfLen, h.height) < road.edge(s, Math.sign(o.d))) return;
     const q = i * 4, x = this.q[q], y = this.q[q + 1], z = this.q[q + 2], w = this.q[q + 3];
-    let most = 0.02, nx = 0, nz = 0;
+    let most = 0.02, nx = 0, nz = 0, px = 0, pz = 0;
     for (let n = 0; n < 8; n++) {
       const a = (n & 1 ? 1 : -1) * h.halfWid, b = n & 2 ? h.height : 0.22, c = (n & 4 ? 1 : -1) * h.halfLen;
-      road.project(this.x[i] + (1 - 2 * (y * y + z * z)) * a + 2 * (x * y - w * z) * b + 2 * (x * z + w * y) * c, this.z[i] + 2 * (x * z - w * y) * a + 2 * (y * z + w * x) * b + (1 - 2 * (x * x + y * y)) * c, s, o);
+      const wx = this.x[i] + (1 - 2 * (y * y + z * z)) * a + 2 * (x * y - w * z) * b + 2 * (x * z + w * y) * c, wz = this.z[i] + 2 * (x * z - w * y) * a + 2 * (y * z + w * x) * b + (1 - 2 * (x * x + y * y)) * c;
+      road.project(wx, wz, s, o);
       const side = Math.sign(o.d), over = Math.abs(o.d) - road.edge(o.s, side);
       if (over <= most) continue;
-      most = over;
+      most = over; px = wx; pz = wz;
       const psi = road.at(o.s, this.pt).psi;
       nx = Math.cos(psi) * side; nz = Math.sin(psi) * side;
     }
     if (most <= 0.02) return;
-    const body = this.bodies[i], p = body.translation(this.a) as V, back = most - 0.01;
+    const body = this.bodies[i], v = body.linvel(this.b) as V, out = v.x * nx + v.z * nz;
+    if (out > 1.5 && most < 0.35) return; // a blow the wall is still answering
+    if (out > 0) {
+      v.x -= nx * out; v.z -= nz * out; body.setLinvel(v, true);
+      if (out > 1.5) { this.calm[i] = 0; this.dent(i, this.x[i], this.z[i], this.yaw(i), px, 0.55, pz, -nx, -nz, out, 1, WALL_HIT, -this.vx[i], -this.vz[i]); }
+    }
+    const p = body.translation(this.a) as V, back = most - 0.01;
     p.x -= nx * back; p.z -= nz * back;
     body.setTranslation(p, true);
-    const v = body.linvel(this.b) as V, out = v.x * nx + v.z * nz;
-    if (out > 0) { v.x -= nx * out; v.z -= nz * out; body.setLinvel(v, true); }
     this.read(i);
   }
 
