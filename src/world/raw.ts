@@ -43,3 +43,14 @@ export function split(r: Raw, most = 32000): Raw[] {
   }
   return out;
 }
+
+/** Several meshes of the same material as one. */
+export function join(all: Raw[]): Raw {
+  const index: number[] = [], attrs: Record<string, [number[], number]> = {}; let from = 0;
+  for (const r of all) {
+    for (const i of r.index) index.push(i + from);
+    for (const k in r.attrs) { const to = (attrs[k] ??= [[], r.attrs[k].n])[0]; for (const v of r.attrs[k].a) to.push(v); }
+    from += r.attrs.position.a.length / 3;
+  }
+  return raw(all[0].stuff, all[0].order, index, attrs);
+}

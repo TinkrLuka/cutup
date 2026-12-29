@@ -3,12 +3,15 @@ import type { Part } from '../sim/endless.ts';
 import type { LoopPlan, PassPlan } from '../sim/winding.ts';
 import { Rng } from '../sim/rng.ts';
 import { bridge } from './bridgeShape.ts';
-import { buildCity, type City, type Plot } from './cityShape.ts';
+import { Boxes, buildCity, type City, type Plot } from './cityShape.ts';
 import { harbour } from './harbourShape.ts';
 import { DOT, LAMP, spot, type Sheet } from './measures.ts';
 import { buildLoop, type Built } from './loopShape.ts';
 import { buildPass } from './passShape.ts';
 import { raw, split, type Raw } from './raw.ts';
+import { osakaHouses, osakaShape, type OsakaHouse } from './osakaShape.ts';
+import { shibuyaShape, shibuyaTown } from './shibuyaShape.ts';
+import { plainStreet, streetFloor, streetShape, taken, town, type Town } from './streetShape.ts';
 import { Shape } from './shape.ts';
 import { tunnel } from './tunnelShape.ts';
 
@@ -29,6 +32,12 @@ export function buildPart(part: Part, sheet: Sheet): Raw[] {
   const { plan, mouth, length: n } = part;
   if (plan.look === 'loop') return ready(part, buildLoop(part, plan as LoopPlan, sheet));
   if (plan.look === 'pass') return ready(part, buildPass(part, plan as PassPlan, sheet));
+  if (part.street) {
+    const own = plan.shibuya ? shibuyaTown(part) : plan.osaka ? null : town(part);
+    return new Builder(part, sheet, { from: 0, to: n, screens: 0, share: 0, streets: false, signs: [], tone: plan.lamp, mouth: null, water: null }, {
+      seed: plan.seed, rows: [[0, n]], rings: 3, far: false, fenced: true, first: plan.osaka ? osakaHouses(part) : undefined, taken: own ? taken(part, own) : undefined,
+      street: { from: part.street[0], to: part.street[1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } }, part, own).out.flatMap((r) => split(r));
+  }
   return build(part, sheet, { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.deck ?? null, shore: plan.shore, seed: plan.seed },
     { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, mood: plan.mood, sides: plan.shore ? [-plan.shore] : undefined });
 }
@@ -52,16 +61,20 @@ class Builder {
   /** lamps far from the road: place, colour, size of the glow */
   private far: number[][] = [];
   private route: Route; private sheet: Sheet; private span: Span; private city: City;
-  constructor(route: Route, sheet: Sheet, span: Span, plot?: Plot) {
+  /** a part that comes down to street level, and the houses of its street */
+  private low: Part | null; private town: Town | null;
+  constructor(route: Route, sheet: Sheet, span: Span, plot?: Plot, low: Part | null = null, own: Town | null = null) {
+    this.low = low; this.town = own;
     this.route = route; this.sheet = sheet; this.span = span; this.city = buildCity(route, sheet, plot);
     this.out.push(...this.city.meshes);
-    this.out.push(surface(route)); this.walls(); this.lamps(); this.gantries();
+    if (low) { const f = new Shape(low); streetFloor(low, f); this.keep(f, 'street-floor', -3); } else this.out.push(surface(route));
+    this.walls(); this.lamps(); this.gantries();
   }
-  keep(s: Shape, stuff: string, order = 0): void { if (s.count) this.out.push(s.raw(stuff, order)); }
+  keep(s: Shape | Boxes, stuff: string, order = 0): void { if (s instanceof Shape ? s.count : s.pos.length) this.out.push(s.raw(stuff, order)); }
 
   private walls(): void {
-    const { route } = this, c = new Shape(route), m = new Shape(route), l = new Shape(route), { from, to, screens, share, streets, mouth } = this.span, open: [number, number][] = mouth ? [[from, mouth[0]], [mouth[1], to]] : [[from, to]];
-    const clear = (s: number): boolean => !mouth || s < mouth[0] - 1 || s > mouth[1] + 1;
+    const { route } = this, c = new Shape(route), m = new Shape(route), l = new Shape(route), { from, to, screens, share, streets, mouth } = this.span, { low } = this, hole: [number, number] | null = mouth ?? (low ? [low.street![0] - 10, low.street![1] + 10] : null), open: [number, number][] = hole ? [[from, hole[0]], [hole[1], to]] : [[from, to]];
+    const clear = (s: number): boolean => !hole || s < hole[0] - 1 || s > hole[1] + 1;
     const w = (s: number): number => route.edge(s);
     for (const [from, to] of open) {
     c.sweep(from, to, 1.5, (s) => [[w(s), 0], [w(s) + 0.015, 0.22], [w(s) + 0.09, TOP], [w(s) + 0.33, TOP], [w(s) + 0.36, -1.1]]);
@@ -102,6 +115,7 @@ class Builder {
       m.box(s, w(s) - 0.02, 0.42, 0.45, 0.16, 0.42, [0.33, 0.34, 0.33, 0.2]);
       const h = route.height(s); if (h > 5 && !this.span.water && clear(s) && !this.crossing(s, h)) { c.box(s, 0, -h, 2.2, 3.4, h - 3.6); c.box(s, 0, -3.9, 2.4, 9.5, 1.1); }
     }
+    if (low) this.streets(low, c, m, l);
     if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t, 'panels', -4); this.keep(rows, 'tubes', -5); }
     if (this.span.shore) harbour(route, this.span.shore, this.span.seed ?? 1, c, l, (s, stuff, order) => this.keep(s, stuff, order), this.out, this.far);
     if (this.span.water) {
@@ -112,6 +126,14 @@ class Builder {
       for (const s of [a, b]) c.box(s, 0, -route.height(s) - 0.5, 3, 840, 3.2);
     }
     this.keep(c, 'concrete', -4); this.keep(m, 'metal', -5); this.keep(l, 'glow', -5);
+  }
+
+  /** Everything along the stretch at ground level. */
+  private streets(low: Part, c: Shape, m: Shape, l: Shape): void {
+    const keep = (s: Shape | Boxes, stuff: string, order: number): void => { this.keep(s, stuff, order); };
+    if (low.plan.osaka) { streetShape(low, c, m, l); osakaShape(low, this.city.lots.filter((b): b is OsakaHouse => 'first' in b), c, m, l, keep); }
+    else (low.plan.shibuya ? shibuyaShape : plainStreet as typeof shibuyaShape)(low, this.town!, c, m, l, keep);
+    for (const r of this.out) if (r.stuff === 'shibuya-train') r.ball = [0, 0, 0, 1e5]; // moved by the graphics chip: never left out as out of view
   }
 
   /** Would a leg here come down on a lower turn of the same road? */
@@ -126,6 +148,7 @@ class Builder {
     for (let k = 0; (k + 1) * LAMP.gap < route.length + 0.5; k++) {
       const s = (k + 0.5) * LAMP.gap, w = route.edge(s), c = this.span.tone ?? lampOf(k), d = -w - 0.2, { mouth } = this.span;
       if (mouth && s > mouth[0] - 8 && s < mouth[1] + 8) continue;
+      const low = this.low?.street; if (low && s > low[0] - 14 && s < low[1] + 14) { at.push(...m.world(s, -LAMP.reach, LAMP.high - 0.03)); tint.push(...c); continue; } // the street sets up its own there
       const pole = [0.23, 0.235, 0.23, 0.45];
       m.pipe([s, d, 0.4], [s, d, 7.6], 0.095, 0.07, 9, pole);
       m.box(s, d, 0.35, 0.34, 0.34, 0.05, pole); m.box(s, d + 0.1, 1.5, 0.16, 0.05, 0.42, pole);

@@ -16,6 +16,8 @@ export class Mirror {
   private plane = new THREE.Plane(); private clip = new THREE.Vector4(); private q = new THREE.Vector4();
   private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private size = new THREE.Vector2();
   readonly high = uniform(400);
+  /** from a place in the world to its spot in that picture */
+  readonly view = uniform(new THREE.Matrix4());
   private wide = uniform(700);
   /** the same picture smeared sideways, then up and down as damp stone does, then as nearly dry stone does */
   private smears = [0, 1, 2].map(() => new THREE.RenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: false }));
@@ -60,6 +62,7 @@ export class Mirror {
     q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
     clip.multiplyScalar(1 / clip.dot(q));
     e[2] = clip.x; e[6] = clip.y; e[10] = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? clip.z : clip.z + 1; e[14] = clip.w;
+    this.view.value.multiplyMatrices(p, c.matrixWorldInverse);
     const was = hide.map((o) => o.visible);
     hide.forEach((o) => { o.visible = false; });
     const target = renderer.getRenderTarget();

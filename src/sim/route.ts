@@ -78,7 +78,7 @@ export class Route extends Road {
     this.rw = smooth(this.rw, 24);
     for (i = 0; i < n; i++) {
       this.rs[i] = (this.ry[Math.min(n - 1, i + 1)] - this.ry[Math.max(0, i - 1)]) / (2 * DS);
-      const s = i * DS, up = raised || (s > this.parts.gate[0] + 60 && s < this.parts.city[0] - 30);
+      const s = i * DS, up = raised ? this.ry[i] > 0.5 : (s > this.parts.gate[0] + 60 && s < this.parts.city[0] - 30);
       this.rb[i] = up ? -Math.max(-0.055, Math.min(0.055, this.rk[i] * 7)) : 0;
     }
     this.rb = smooth(this.rb, 30);

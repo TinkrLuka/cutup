@@ -279,7 +279,7 @@ export class Traffic {
         if (j !== i && this.live[j] && ds > 0 && ds < 110 && (this.lane[j] === lane || this.goal[j] === lane)) pace = Math.min(pace, this.speed[j] + ds * 0.06);
       }
       this.speed[i] = pace;
-      if (this.road) this.speed[i] = Math.min(pace, this.bend(i)); // nor too fast for the bend it appears in
+      if (this.road) this.speed[i] = Math.min(pace, this.legal(i)); // nor too fast for the bend it appears in
       this.signal[i] = 0;
       this.braking[i] = 0;
       this.hurt[i] = this.moveT[i] = 0;
@@ -805,6 +805,9 @@ export class Traffic {
     return most;
   }
 
+  /** The fastest an ordinary driver goes here: the bend ahead, and the pace of the town, a little different for each. */
+  private legal(i: number): number { return Math.min(this.bend(i), this.road!.pace(this.s[i]) + (i % 7) * 0.5); }
+
   /** What this driver sees: the car ahead, and whether the road is about to fill up. */
   private look(i: number, car: Car): void {
     // follow whoever is ahead in either lane this car is using
@@ -859,7 +862,7 @@ export class Traffic {
     let cruise = this.cruise[i] * K.paceAll;
     if (this.riled[i] > 0) cruise = Math.max(cruise, Math.min(K.chaseMax, car.u + K.chaseFaster));
     if (this.cool[i] > 0) cruise = Math.max(cruise, v * 0.9); // lets off instead of stopping dead
-    if ((this.tick + i) % 8 === 0) this.bendMax[i] = this.bend(i);
+    if ((this.tick + i) % 8 === 0) this.bendMax[i] = this.legal(i);
     if (cruise > this.bendMax[i]) cruise = this.bendMax[i];
     const toWreck = this.wreckS - this.s[i];
     if (toWreck > -8 && toWreck < 80) cruise *= K.lookWreck; // everyone slows down to look

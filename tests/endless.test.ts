@@ -7,10 +7,13 @@ import { paperSheet } from '../src/world/measures.ts';
 import { need, pick, type Room } from '../src/world/room.ts';
 import rooms from '../src/world/rooms.json' with { type: 'json' };
 
+/** metres: long enough for every kind of place to come up */
+const LONG = 40000;
+
 test('endless road: parts fit without a step, and the road never crosses itself', () => {
   for (const seed of [1, 2, 3, 4]) {
     const road = new Endless(seed), a = { x: 0, z: 0, psi: 0, k: 0 }, b = { ...a }, trail: [number, number, number, Part][] = [], names = new Set<string>(); let plain = 0;
-    for (let s = 0; s < 30000; s += 1) {
+    for (let s = 0; s < LONG; s += 1) {
       road.ensure(s + 2400);
       road.at(s, a); road.at(s + 1, b);
       assert.ok(Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - 1) < 0.03, `gap at ${s}`);
@@ -20,7 +23,7 @@ test('endless road: parts fit without a step, and the road never crosses itself'
       if (road.on(s).part.plan.joiner) plain++;
       if (s % 20 === 0) { const { part } = road.on(s), y = road.height(s); for (const [x, z, h, of] of trail.slice(0, -12)) assert.ok(Math.hypot(x - a.x, z - a.z) > (of === part ? 18 : 60) || (of === part && Math.abs(h - y) > 11.9), `meets itself at ${s}`); trail.push([a.x, a.z, y, part]); }
     }
-    assert.ok(plain / 30000 < 0.3, `too much plain highway: ${plain} m`);
+    assert.ok(plain / LONG < 0.3, `too much plain highway: ${plain} m`);
     assert.equal(names.size, THEMES.length, 'every kind of place comes up');
     for (const p of THEMES.map((t) => new Part(t.make(new Rng(seed), 0)))) { assert.ok(Math.abs(p.height(0) - DECK) < 0.01 && Math.abs(p.height(p.length) - DECK) < 0.01, p.plan.name); assert.equal(p.length % 34, 0); }
   }

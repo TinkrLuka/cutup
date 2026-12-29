@@ -14,6 +14,10 @@ import { advert, facade } from './city.ts';
 import { baked, lit, movers, paint } from './loop.ts';
 import { blossomMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
 import { lampFace, yard } from './harbour.ts';
+import { streetMaterials } from './street.ts';
+import { shibuyaMaterials } from './shibuya.ts';
+import { osakaMaterials } from './osaka.ts';
+import { Shore } from './shore.ts';
 import { skyline } from './cityShape.ts';
 import { build, buildPart, lampOf } from './build.ts';
 import { Pool, type Slot } from './pool.ts';
@@ -74,7 +78,7 @@ export class Tokyo {
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
       wall: facade(), advert: advert(this.sheet.texture), board: board(this.sheet.texture), halo: halo(), yard: yard(), lampFace: lampFace(),
-      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial() };
+      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror) };
     this.stuff.bush = this.stuff.tree;
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
@@ -90,10 +94,11 @@ export class Tokyo {
     const roof: N = vec2(x, z).div(y.max(0.05).add(0.12)), cloud: N = map4(grime.wear, roof.mul(0.11)).y.mul(0.65).add(map4(grime.wear, roof.mul(0.31).add(0.4)).z.mul(0.35));
     scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy).add(mix(vec3(0.036, 0.024, 0.019), vec3(0.012, 0.01, 0.011), smoothstep(0, 0.7, y)).mul(smoothstep(0.38, 0.8, cloud)).mul(smoothstep(-0.02, 0.1, y))).add(moon(normalWorldGeometry, y));
   }
+  private shore: Shore | null = null; private along = 0;
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove') this.mirrorLess.push(m); if (stuff !== 'asphalt') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'osaka-water') this.mirrorLess.push(m); if (stuff !== 'asphalt' && stuff !== 'street-floor') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }
@@ -106,7 +111,7 @@ export class Tokyo {
     for (const r of rooms as unknown as Room[]) this.pool.add(r);
     for (const p of road.chain) { this.stand(p); for (const s of this.standing.get(p.part)!.slots!) s.root.visible = true; }
     this.toShow.length = 0; this.pool.late = 0;
-    this.sky = new THREE.Group(); for (const r of skyline(road.chain[0].part, this.sheet).meshes) { const s = new Pool(this.sky as THREE.Group, (stuff, geo) => this.dress(stuff, geo)).pour(r); s.root.visible = true; } this.group.add(this.sky);
+    this.sky = new THREE.Group(); for (const r of skyline(road.chain[0].part, this.sheet).meshes) { const s = new Pool(this.sky as THREE.Group, (stuff, geo) => this.dress(stuff, geo)).pour(r); s.root.visible = true; } this.group.add(this.sky); this.shore = new Shore(this.sheet, this.ground); this.group.add(this.shore.group);
     road.onPlace = (p) => this.stand(p); road.onPlan = (part) => this.ask(part);
     if (road.coming) this.ask(road.coming);
   }
@@ -195,12 +200,13 @@ export class Tokyo {
 
   /** Lamps near the car light its body; cars near you light the road. */
   update(view: Pose, traffic: Traffic, brake: boolean, clock: number): void {
-    this.show(view.s);
+    this.show(view.s); this.along = view.s;
     const route = this.road, endless = route instanceof Endless ? route : null, me = route.at(view.s, { x: 0, z: 0, psi: 0, k: 0 }), cars = night.cars.array as THREE.Vector4[], sizes = night.sizes.array as THREE.Vector4[];
     night.time.value = clock; night.half.value = route.edge(view.s, 1); night.first.value = route instanceof Route ? route.parts.gate[0] + 40 : 0;
     const hole = endless?.tunnel(view.s), inside = !!hole && view.s > hole[0] && view.s < hole[1];
     if (endless) {
       night.tunnel.value.set(hole![0], hole![1]); const t = endless.tubeNear(view.s); if (t) night.tube.value.set(t[0], t[1], t[2]);
+      const low = endless.street(view.s), glow = low[1] > -1e5 && endless.on((low[0] + low[1]) / 2).part.plan.street?.glow; night.street.value.set(low[0], low[1]); if (glow) night.neon.value.fromArray(glow);
       moonlit.value += ((endless.on(view.s).part.plan.look === 'pass' ? 1 : 0) - moonlit.value) * 0.02;
       (night.tones.array as THREE.Vector4[]).forEach((t, i) => { const p = endless.chain[i]; if (p) t.set(p.part.plan.lamp[0], p.part.plan.lamp[1], p.part.plan.lamp[2], p.s0); else t.w = 1e9; });
     }
@@ -238,7 +244,7 @@ export class Tokyo {
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
-    if (this.sky) { this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; }
+    if (this.sky) { this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
