@@ -57,11 +57,12 @@ Years were not chosen for 2 to 16. Pick one exact version with good photos and w
 
 `src/car.js` makes saloons only. The N-Box needs a new body function for tall boxy cars. Write it so the Spacia and Wagon R can reuse it.
 
-## Running without a graphics chip (never tried)
-- `npm install` in this folder. `shoot.mjs` loads puppeteer from a neighbouring project on the original Mac: change it to load from here.
-- It names the Mac Chrome path and `--use-angle=metal`. On Linux take the browser path from an environment variable and try `--use-angle=swiftshader --enable-unsafe-swiftshader`.
-- The page start limit is 25 s, probably too short. Use smaller pictures first.
-- Python tools need numpy, scipy and pillow. Check the imports.
-- Lettering asks for Helvetica Neue and Hiragino Sans. Other fonts change widths and can cut off words. Install a Japanese font such as Noto Sans CJK, and do not commit rebuilt taxi pictures made with other fonts.
+## Running without a graphics chip (tried, works)
+Tested on a 4-core Linux cloud computer with the finished taxi. Both model files came out byte for byte the same as the Mac ones, every check passed, and all sides and street scenes looked the same. Only the lettering differs a little.
+- `apt-get update`, then `apt-get install -y fonts-noto-cjk`; `pip install numpy scipy pillow`; `npm install` in this folder.
+- `shoot.mjs` picks the right settings by itself: Mac Chrome on a Mac, software drawing on Linux. `CHROME=path` picks another browser, `START=seconds` changes how long the page may take to open.
+- `build.sh` needs zsh. Without it run `CAR=name node shoot.mjs glb info joins && node check.mjs name`.
+- Lettering asks for Helvetica Neue and Hiragino Sans. Other fonts change widths, so do not commit rebuilt taxi pictures made here.
+- Photos and sizes need commons.wikimedia.org, upload.wikimedia.org, en.wikipedia.org and ja.wikipedia.org. The cloud computer blocks them until the owner allows them.
 - `tools/show.py` expects photos that are not in the repo.
 - Speed measured there says nothing about a real graphics chip. Do not quote it.
