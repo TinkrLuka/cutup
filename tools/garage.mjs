@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 const mode = process.argv[2] ?? 'shop', map = process.argv[3] === 'tokyo' ? 'tokyo' : 'highway';
 mkdirSync('shots', { recursive: true });
 const port = 5600 + Math.floor(Math.random() * 90);
-const server = await preview({ preview: { port, strictPort: true, open: false }, logLevel: 'error' });
+const server = await preview({ ...(process.env.OUT ? { build: { outDir: process.env.OUT } } : {}), preview: { port, strictPort: true, open: false }, logLevel: 'error' });
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] });
 const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: 1 });
 const log = [];
