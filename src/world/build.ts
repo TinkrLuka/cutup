@@ -12,6 +12,7 @@ import { raw, split, type Raw } from './raw.ts';
 import { osakaHouses, osakaShape, type OsakaHouse } from './osakaShape.ts';
 import { shibuyaShape, shibuyaTown } from './shibuyaShape.ts';
 import { plainStreet, streetFloor, streetShape, taken, town, type Town } from './streetShape.ts';
+import { banks, dryOf } from './banks.ts';
 import { Shape } from './shape.ts';
 import { tunnel } from './tunnelShape.ts';
 
@@ -38,13 +39,14 @@ export function buildPart(part: Part, sheet: Sheet): Raw[] {
       seed: plan.seed, rows: [[0, n]], rings: 3, far: false, fenced: true, first: plan.osaka ? osakaHouses(part) : undefined, taken: own ? taken(part, own) : undefined,
       street: { from: part.street[0], to: part.street[1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } }, part, own).out.flatMap((r) => split(r));
   }
-  return build(part, sheet, { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.deck ?? null, shore: plan.shore, seed: plan.seed },
-    { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[plan.bare?.[0] ?? 0, n - (plan.bare?.[1] ?? 0)]], rings: 3, far: false, fenced: true, mood: plan.mood, sides: plan.shore ? [-plan.shore] : undefined, town: plan.town });
+  return [...heaped(part).flatMap((r) => split(r)), ...build(part, sheet, { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.deck ?? null, shore: plan.shore, seed: plan.seed },
+    { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[plan.bare?.[0] ?? 0, n - (plan.bare?.[1] ?? 0)]], rings: 3, far: false, fenced: true, mood: plan.mood, sides: plan.shore ? [-plan.shore] : undefined, town: plan.town })];
 }
 export const build = (route: Route, sheet: Sheet, span: Span, plot?: Plot): Raw[] => new Builder(route, sheet, span, plot).out.flatMap((r) => split(r));
 
 /** a place that comes finished from its own file: only the road itself is added */
-const ready = (route: Route, b: Built): Raw[] => [surface(route), ...b.meshes, glows(b.halo.at, b.halo.tint, b.halo.big)].flatMap((r) => split(r));
+const ready = (route: Part, b: Built): Raw[] => [surface(route), ...heaped(route), ...b.meshes, glows(b.halo.at, b.halo.tint, b.halo.big)].flatMap((r) => split(r));
+const heaped = (part: Part): Raw[] => { const dry = dryOf(part); return dry ? [banks(part, dry).raw('area-snow', -4)] : []; };
 function surface(route: Route): Raw {
   const s = new Shape(route);
   s.sweep(0, route.length, 1.5, (at) => { const w = route.edge(at); return [[-w, 0], [-w / 3, 0], [w / 3, 0], [w, 0]]; });

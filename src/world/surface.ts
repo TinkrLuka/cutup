@@ -64,9 +64,14 @@ export function asphalt(mirror: Mirror, street?: { /** a town: no lanes, joints 
     const white: N = mix(vec3(0.34, 0.33, 0.3), vec3(0.62, 0.61, 0.57), wide.z.mul(0.6).add(stone.mul(0.4)));
     let base: N = mix(tar, white, paint);
     base = mix(base, vec3(0.1, 0.095, 0.09).mul(wide.w.mul(0.6).add(0.5)), steel).mul(float(1).sub(gap.mul(0.95)));
-    const slab: N = float(0).toVar(), dry: N = float(0).toVar(), matte: N = float(0).toVar();
+    const slab: N = float(0).toVar(), dry: N = float(0).toVar(), matte: N = float(0).toVar(), frost: N = float(0).toVar();
     if (street) { base = base.toVar(); street.ground({ at, near, wide, far, base, paint, slab, dry, matte }); }
 
+    if (!street?.free) If(night.snow.greaterThan(0.5).and(inTunnel(s).lessThan(0.99)), () => { // winter: ploughed, slush between the wheel tracks and thick along the sides
+      const lump: N = wide.y.mul(0.5).add(near.z.mul(0.2)).add(wide.w.mul(0.3)), side: N = smoothstep(edge.sub(1.6), edge.add(0.5), abs(d)), lies: N = smoothstep(0.52, 0.74, lump.add(side.mul(0.42)).sub(track.mul(0.12)).sub(0.04)).mul(inTunnel(s).oneMinus()).mul(0.85);
+      frost.assign(lies); matte.assign(max(matte, lies)); dry.assign(max(dry, lies));
+    });
+    base = mix(base, mix(vec3(0.42, 0.44, 0.48), vec3(0.17, 0.17, 0.175), smoothstep(edge, edge.sub(2), abs(d)).mul(0.7)).mul(near.z.mul(0.3).add(0.8)), frost);
     const soak: N = mix(mix(wet, min(wet, 0.82), inTunnel(s)), float(0.35), dry); // rain does not reach into tunnels
     // water: everywhere a little, standing where the road sinks. Stones stick out of thin water.
     const low: N = far.z.mul(0.6).add(wide.y.mul(0.26)).add(track.mul(0.1)).add(gutter.mul(slab.oneMinus()).mul(0.2)).sub(slab.mul(0.05)).add(slow.z.mul(0.12)).add(patch.mul(newer).mul(-0.1));

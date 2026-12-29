@@ -5,6 +5,8 @@ import { SPECS, DEFAULT_TUNE } from '../src/sim/params.ts';
 import { Sim } from '../src/sim/sim.ts';
 import { useLanes } from '../src/sim/road.ts';
 import { onLane } from '../src/sim/area.ts';
+import { AREAS } from '../src/areas/index.ts';
+import { LINKS } from '../src/sim/japan.ts';
 import type { Controls } from '../src/sim/car.ts';
 
 useLanes(3, 3.4, 1.1);
@@ -49,4 +51,8 @@ test('town traffic: follows its lanes, stops at red, does not drive into each ot
   }
   console.log(`# ${most} cars, mean ${(sum / n).toFixed(1)} m/s, ${(100 * moved / n).toFixed()}% moving, overlaps ${hits} of ${n}, off the road ${off}, crashes ${sim.crash.count}`);
   assert.ok(most > 30 && moved / n > 0.3 && hits / n < 0.01 && off / n < 0.01);
+});
+
+test('winter begins and ends inside a tunnel, never under the open sky', () => {
+  for (const l of LINKS) if (!AREAS[l.a].snow !== !AREAS[l.b].snow) assert.ok(l.via.some((v) => v.theme.includes('tunnel')), `${l.a} to ${l.b}`);
 });

@@ -18,7 +18,8 @@ export function landMaterial(): THREE.MeshBasicNodeMaterial {
     const q: N = mix(p.xz, vec2(p.x.add(p.z), p.y.mul(1.3)), steep), a: N = map4(grime.wear, p.xz.div(13)).toVar(), b: N = map4(grime.concrete, q.div(5.5)).toVar(), d: N = map4(grime.asphalt, q.div(2.6)).toVar(), near: N = smoothstep(0.5, 0.06, fwidth(q.x).max(fwidth(q.y)));
     const litter: N = mix(surface(SURFACE.grass, p.xz, 3.1), surface(SURFACE.grass, p.xz.mul(0.71).add(3.7), 3.1), smoothstep(0.4, 0.6, a.w)).mul(mix(vec3(0.5, 0.4, 0.26), vec3(0.44, 0.5, 0.29), smoothstep(0.38, 0.66, a.y))).mul(a.z.mul(0.6).add(0.6));
     const rock: N = mix(surface(SURFACE.stone, q, 7).mul(0.75), mix(vec3(0.15, 0.145, 0.13), vec3(0.24, 0.23, 0.21), b.x), 0.4).mul(b.y.mul(-0.55).add(1)).mul(mix(float(0.85), d.z.mul(0.7).add(0.5), near)), c: N = mix(litter, mix(rock, litter, smoothstep(0.6, 0.85, a.z).mul(0.6)), steep);
-    return hazed(misty(c.mul((attribute('glow', 'vec3') as N)).mul(1.5), (attribute('uv', 'vec2') as N).y));
+    const lies: N = smoothstep(0.5, 0.78, abs(n.y).add(a.y.sub(0.5).mul(0.35))).mul(night.snow), white: N = mix(vec3(0.5, 0.525, 0.57), vec3(0.36, 0.38, 0.42), a.z.mul(0.5)).mul(d.z.mul(0.2).mul(near).add(0.86));
+    return hazed(misty(mix(c, white, lies).mul((attribute('glow', 'vec3') as N).add(vec3(0.018, 0.022, 0.032).mul(lies))).mul(1.5), (attribute('uv', 'vec2') as N).y));
   })() as N;
   return m;
 }

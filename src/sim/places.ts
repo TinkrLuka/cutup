@@ -52,6 +52,8 @@ export interface PartPlan {
   shore?: number;
   /** road signs across the road, and the share of sound walls */
   signs?: number[]; screens?: number; mood?: Mood; seed: number;
+  /** deep winter before and after its middle, 1 or 0. It changes only inside a tunnel, where nobody sees the sky */
+  snow?: [number, number];
   /** Mount Fuji stands on the horizon: 1 ahead, -1 behind */
   fuji?: number;
   /** metres without houses at its beginning and at its end */
