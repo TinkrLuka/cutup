@@ -18,7 +18,7 @@ type V = [number, number, number];
 const KERB = 0.16, TILE = 200;
 const WHITE = [0.5, 0.5, 0.48, 0.5], DARK = [0.05, 0.052, 0.056, 0.45], POLE = [0.2, 0.21, 0.2, 0.4];
 /** kinds of ground, as the material reads them from data.x */
-export const ROAD = 0, PAINT = 2, YELLOW = 3, STONE = 4;
+export const ROAD = 0, PAINT = 2, YELLOW = 3, STONE = 4, LID = 4, REPAIR = 5, WORDS = 6;
 
 /** Collects pieces for one material, sorted into squares of the town so that what is out of sight can be left out. */
 export class Pile {
@@ -150,12 +150,12 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const lit = (x: number, y: number): boolean => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 < 0.7;
   const hedges: number[][] = [];
   for (const loop of rim) {
-    let since = 9, lampAt = 12, poleAt = 17;
+    let since = 9, lampAt = 12, poleAt = 17, run = 0;
     for (let i = 1; i < loop.length; i++) {
-      const a = loop[i - 1], b = loop[i], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 0.02) continue; const ux = dx / l, uy = dy / l, ox = uy, oy = -ux; // out, away from the road
+      const a = loop[i - 1], b = loop[i], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 0.02) continue; const ux = dx / l, uy = dy / l, ox = uy, oy = -ux, r0 = run; run += l; // out, away from the road
       if (gone((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.5)) continue;
       const P = (p: Spot, o: number, h: number): V => [p[0] + ox * o, p[1] + oy * o, h]; stone.at(a[0], a[1]); const bare = precinct.length > 0 && holy(a[0], a[1]), small = bare || (quiet && lane(a[0] + ox, a[1] + oy));
-      if (!small) { stone.quad(P(b, 0, 0), P(a, 0, 0), P(a, 0.03, KERB), P(b, 0.03, KERB), [-ox * 0.97, -oy * 0.97, 0.2], [0, 0, l, KERB], [STONE]); stone.quad(P(b, 0.03, KERB), P(a, 0.03, KERB), P(a, 0.24, KERB), P(b, 0.24, KERB), [0, 0, 1], [0, 0, l, 0.2], [STONE]); stone.quad(P(a, 0.24, 0), P(b, 0.24, 0), P(b, 0.24, KERB), P(a, 0.24, KERB), [ox, oy, 0], [0, 0, l, KERB], [STONE]); }
+      if (!small) { stone.quad(P(b, 0, 0), P(a, 0, 0), P(a, 0.03, KERB), P(b, 0.03, KERB), [-ox * 0.97, -oy * 0.97, 0.2], [run, 0, r0, KERB], [STONE]); stone.quad(P(b, 0.03, KERB), P(a, 0.03, KERB), P(a, 0.24, KERB), P(b, 0.24, KERB), [0, 0, 1], [run, KERB, r0, KERB + 0.21], [STONE]); stone.quad(P(a, 0.24, 0), P(b, 0.24, 0), P(b, 0.24, KERB), P(a, 0.24, KERB), [ox, oy, 0], [r0, 0, run, KERB], [STONE]); }
       else if (style === 'suburb' && l > 0.3) { // garden walls along the lane, with gaps for doors and cars
         const k = Math.floor((a[0] + 900) / 8) * 31 + Math.floor((a[1] + 900) / 8) * 17, own = (k * 0.6180339) % 1, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, A = Math.atan2(ux, uy), W = (o: number, z: number, wide: number, high: number): void => home.box(mx + ox * o, my + oy * o, z, A, wide, l + 0.05, high, [BLOCKS, own, l, 1.4]);
         if (own < 0.6 && f(a[0] + ox * 1.1, a[1] + oy * 1.1) < -0.85 && f(b[0] + ox * 1.1, b[1] + oy * 1.1) < -0.85) {
@@ -194,7 +194,8 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
 
   // ---- paint: lane lines, stop lines, crossings, arrows
   const along = (l: Lane, off: number, from: number, to: number, dash: number, gap: number, w: number, kind: number): void => {
-    const p = { x: 0, y: 0, psi: 0 }; for (let s = from; s < to; s += dash + gap) { const e = Math.min(to, s + dash); let last: Spot | null = null; for (let u = s; ; u = Math.min(e, u + 4)) { onLane(l, u, p); const q: Spot = [p.x + Math.cos(p.psi) * off, p.y - Math.sin(p.psi) * off]; if (last && !(precinct.length && holy(q[0], q[1])) && !crossing(q[0], q[1], 0.9) && !(map.scramble && Math.hypot(q[0] - map.scramble[0], q[1] - map.scramble[1]) < map.scramble[2])) paint.strip(last, q, w, 0.008, [kind]); last = q; if (u >= e) break; } }
+    const p = { x: 0, y: 0, psi: 0 }; for (let s = from; s < to; s += dash + gap) { const e = Math.min(to, s + dash); let last: Spot | null = null; for (let u = s; ; u = Math.min(e, u + 2.5)) { const m = Math.min(4, u, l.long - u), q: Spot = [0, 0]; for (const k of [-1, -0.5, 0, 0.5, 1]) { onLane(l, u + k * m, p); q[0] += (p.x + Math.cos(p.psi) * off) / 5; q[1] += (p.y - Math.sin(p.psi) * off) / 5; } // drawn as a soft bend, not from corner to corner
+      if (last && !(precinct.length && holy(q[0], q[1])) && !crossing(q[0], q[1], 0.9) && !(map.scramble && Math.hypot(q[0] - map.scramble[0], q[1] - map.scramble[1]) < map.scramble[2])) paint.strip(last, q, w, 0.008, [kind]); last = q; if (u >= e) break; } }
   };
   net.lanes.forEach((l, i) => {
     if (l.turn || l.long < 5) return; if (quiet) { const p = onLane(l, l.long / 2, { x: 0, y: 0, psi: 0 }); if (lane(p.x, p.y)) return; } const wide = l.right >= 0 ? gapTo(l, net.lanes[l.right]) : l.left >= 0 ? gapTo(net.lanes[l.left], l) : 3.2, s = l.leaves >= 0 || l.enters >= 0;
@@ -205,6 +206,24 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     }
     if (l.light >= 0) { const p = onLane(l, l.stop - 0.5, { x: 0, y: 0, psi: 0 }), c = Math.cos(p.psi), n = Math.sin(p.psi), h = wide / 2 - 0.05; paint.strip([p.x - c * h, p.y + n * h], [p.x + c * h, p.y - n * h], 0.42, 0.009, [PAINT]);
       const ways = new Set(l.next.map((k) => net.lanes[k].way)); if (l.stop > 24 && !s) arrow(paint, onLane(l, l.stop - 12, { x: 0, y: 0, psi: 0 }), ways); }
+  });
+  // lids, repairs and writing. One thing after the other along each lane, so that nothing lies on something else
+  const stones = style === 'wood' || style === 'post' && quiet;
+  net.lanes.forEach((l, i) => {
+    if (l.turn || l.long < 16) return; let q = i * 0.7548; const luck = (): number => { q = (Math.sin(q * 91.7 + 3.1) * 4751.3) % 1; if (q < 0) q += 1; return q; }, p = { x: 0, y: 0, psi: 0 };
+    const spot = (s: number, off: number): Spot => { onLane(l, s, p); return [p.x + Math.cos(p.psi) * off, p.y - Math.sin(p.psi) * off]; }, free = (s: number, off: number, r: number): boolean => { const [x, y] = spot(s, off); return !gone(x, y, 0) && !crossing(x, y, r) && f(x, y) > r + 0.25 && !(precinct.length && holy(x, y)) && !(stones && lane(x, y)); };
+    const lay = (s: number, off: number, wide: number, long: number, uv: [number, number, number, number], data: number[]): void => { onLane(l, s, p); const c = Math.cos(p.psi), n = Math.sin(p.psi), at = (u: number, v: number): V => [p.x + c * (off + u) + n * v, p.y - n * (off + u) + c * v, 0.0075]; paint.at(p.x, p.y).quad(at(-wide / 2, -long / 2), at(wide / 2, -long / 2), at(wide / 2, long / 2), at(-wide / 2, long / 2), [0, 0, 1], uv, data); };
+    const node = net.lanes.filter((m) => !m.turn && m.node === l.node && m !== l), major = node.some((m) => m.big), end = onLane(l, l.long - 1, { x: 0, y: 0, psi: 0 }), halt = l.light < 0 && l.leaves < 0 && !l.big && l.next.length > 1 && (major || Math.abs(Math.cos(end.psi)) < 0.7) && l.long > 22;
+    let last = l.long - (l.light >= 0 ? 22 : 4);
+    if (halt && free(l.long - 0.9, 0, 0.4)) { const h = Math.min(1.35, Math.max(0.8, f(...spot(l.long - 0.9, 0)) - 0.4)), a = spot(l.long - 0.9, -h), b = spot(l.long - 0.9, h); paint.strip(a, b, 0.4, 0.008, [PAINT]); if (free(l.long - 5.2, 0, 0.8)) { lay(l.long - 5.2, 0, 1.5, 5, [0, 1, 1, 0], [WORDS, 0]); last = l.long - 9; } }
+    const limit = quiet && !l.big ? 1 : l.big ? 3 : 2, say = l.long > 70 && luck() < 0.6 ? 12 + luck() * (l.long * 0.4) : -1;
+    if (say > 0 && free(say, 0, 0.9)) lay(say, 0, 1.35, 4.6, [0, 1, 1, 0], [WORDS, limit]);
+    for (let s = 3 + luck() * 12; s < last;) {
+      const what = luck(), room = Math.min(2.3, 2 * (f(...spot(s, 0)) - 0.6)); let long = 1;
+      if (what < 0.5) { const off = (luck() - 0.5) * 1.3; if (Math.abs(s - say) > 4 && free(s, off, 0.45)) lay(s, off, 0.68, 0.68, [-1, -1, 1, 1], [LID]); }
+      else { long = 2.2 + luck() * (what > 0.85 ? 13 : 5); const w = what > 0.85 ? 0.75 : 1 + luck() * Math.max(0, room - 1), off = (luck() - 0.5) * Math.max(0, room - w), m = s + long / 2, bend = Math.abs(Math.sin(onLane(l, Math.min(l.long, s + long), p).psi - onLane(l, s, p).psi)); if (room > 1 && s + long < last && bend < 0.03 && Math.abs(m - say) > long / 2 + 3.5 && free(s, off, w / 2) && free(m, off, w / 2) && free(s + long, off, w / 2)) lay(m, off, w, long, [0, 0, w, long], [REPAIR, w, long, luck()]); }
+      s += long + 5 + luck() * (l.big ? 24 : 15);
+    }
   });
   // bars lie along the way of the cars, so across the way of the people
   for (const w of map.walks) {
