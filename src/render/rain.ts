@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cross, float, mod, positionGeometry, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cross, float, mod, mx_noise_float, positionGeometry, positionLocal, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { hash } from '../world/night.ts';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -56,20 +56,16 @@ export class Splash {
     const fly: N = float(1).sub(age.mul(-1.9).exp()).div(1.9); // air slows water quickly
     m.positionNode = Fn(() => {
       const spot: N = vec3(a.x.sub(this.origin.x), a.y, a.z.sub(this.origin.y)).add(v.xyz.mul(fly)).sub(vec3(0, age.mul(age).mul(4.2), 0)), way: N = v.xyz.sub(vec3(0, age.mul(8.4), 0)).add(vec3(0.001, 0, 0)).normalize();
-      const eye: N = spot.sub(this.eye), wide: N = cross(way, eye).normalize(), size: N = v.w.abs().mul(u.mul(1.5).add(0.45)).mul(age.greaterThan(life).select(0, 1));
+      const eye: N = spot.sub(this.eye), wide: N = cross(way, eye).normalize(), size: N = v.w.abs().mul(u.mul(2.6).add(0.5)).mul(age.greaterThan(life).select(0, 1));
       return vec3(spot.x, spot.y.max(0.02), spot.z).add(wide.mul(corner.x.mul(size))).add(way.mul(corner.y.mul(size).mul(1.9)));
     })() as N;
     const p: N = positionGeometry.xy, r: N = vec3(p.x.mul(2), p.y.mul(2).sub(1), 0).length();
-    // a burst of drops, long along the flight, that spreads and thins out, with fine mist between them
-    let drops: N = float(0);
-    for (const [nx, ny, big] of [[10, 3, 0.26], [19, 5, 0.3]]) {
-      const q: N = vec2(p.x.add(0.5).mul(nx), p.y.mul(ny)).add(vec2(a.w.mul(7.3).fract(), v.w.mul(19.7).fract()).mul(9)), cell: N = q.floor(), own: N = hash(cell.add(a.w.mul(3.1).fract().mul(50).floor()));
-      const off: N = q.fract().sub(vec2(own.mul(0.4).add(0.3), own.mul(7.7).fract().mul(0.4).add(0.3))), size: N = own.mul(3.3).fract().mul(0.7).add(0.3).mul(big);
-      drops = drops.add(smoothstep(size, size.mul(0.2), off.length()).mul(smoothstep(u.mul(0.9), u.mul(0.9).add(0.1), own.mul(11.1).fract())));
-    }
-    const threads: N = hash(vec2(p.x.add(0.5).mul(34).floor(), a.w.mul(5.7).fract().mul(40).floor())).mul(0.7).add(0.3).mul(smoothstep(0, 0.5, p.y));
-    const round: N = smoothstep(1, 0.3, r);
-    m.colorNode = vec4(this.tone, round.mul(drops.mul(0.6).add(threads.mul(float(1).sub(u).pow(1.5)).mul(0.5))).mul(smoothstep(1, 0.6, u)).min(1));
+    // torn sheets of fine mist, drawn out along the flight, that open up and thin out. Many thin ones lie over each other
+    const own: N = a.w.mul(7.31).fract().mul(40).add(v.w.mul(19.7)), thick: N = mx_noise_float(vec3(p.x.mul(4.2).add(own), p.y.mul(1.9).sub(u.mul(1.2)), own)).add(mx_noise_float(vec3(p.x.mul(13).sub(own), p.y.mul(4.5), own.add(u.mul(2)))).mul(0.55));
+    const torn: N = smoothstep(0, 0.95, float(1).sub(r).add(thick.mul(0.6))).mul(smoothstep(1, 0.55, r)).mul(smoothstep(0.02, 0.3, positionLocal.y)); // no hard line where it meets the road
+    // here and there a drop that catches the light, too small to be told apart
+    const q: N = vec2(p.x.add(0.5).mul(31), p.y.mul(13)).add(own), odd: N = hash(q.floor().add(own.floor())), glint: N = smoothstep(0.32, 0.05, q.fract().sub(0.5).length()).mul(smoothstep(0.9, 0.97, odd));
+    m.colorNode = vec4(this.tone, torn.mul(float(1).sub(u).pow(1.4)).mul(smoothstep(0, 0.08, u)).mul(glint.mul(0.5).add(0.15)));
     this.mesh = new THREE.Mesh(quads(MANY, [['start', this.from, 4], ['speed', this.speed, 4]]), m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.visible = false;
   }
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number): void {
