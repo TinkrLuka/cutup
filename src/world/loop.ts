@@ -5,7 +5,7 @@ import type { Route } from '../sim/route.ts';
 import type { LoopPlan } from '../sim/winding.ts';
 import { Rng } from '../sim/rng.ts';
 import { planCity, type CityPlan, type Lot } from './city.ts';
-import { DOT, LAMP, TUBE, carLight, cover, grime, hazed, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
+import { DOT, LAMP, TUBE, carLight, cover, grime, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
 import { Shape, type Raw } from './shape.ts';
 import type { SignSheet } from './signs.ts';
 import { BOARD, cut, windingSigns } from './windingSigns.ts';
@@ -15,12 +15,12 @@ import { BOARD, cut, windingSigns } from './windingSigns.ts';
 
 type V = [number, number, number];
 /** which material a mesh wants; the first five are shared with the rest of the city */
-export type Use = 'concrete' | 'metal' | 'glow' | 'panels' | 'tubes' | 'baked' | 'lit' | 'paint' | 'movers';
-export interface Built { meshes: { use: Use; order: number; raw: Raw }[]; /** soft glow around lamps */ halo: { at: number[]; tint: number[]; big: number[] }; city: CityPlan; ms: number }
+export type Use = 'concrete' | 'metal' | 'glow' | 'panels' | 'tubes' | 'baked' | 'lit' | 'paint' | 'movers' | 'land' | 'tree' | 'blossom';
+export interface Built { meshes: { use: Use; order: number; raw: Raw }[]; /** many copies of one shape: x y z size, turn and light for each */ crowds?: { use: Use; raw: Raw; spots: Float32Array; light: Float32Array }[]; /** soft glow around lamps */ halo: { at: number[]; tint: number[]; big: number[] }; city: CityPlan | null; ms: number }
 
 const TOP = 0.98, STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4], POLE = [0.23, 0.235, 0.23, 0.45];
 /** kinds of baked surface */
-export const CONC = [0], PAINTED = [1], BLACK = [2], DECK = [3];
+export const CONC = [0], PAINTED = [1], BLACK = [2], DECK = [3], STONE = [4], LACQUER = [5];
 /** kinds of lit surface: arrow board, line of light, picture from the sheet. Then colour, shift, strength */
 const ARROW = 0, LINE = 1, PICTURE = 2;
 const AMBER = 0, RED = 1, WHITE = 2, CYAN = 3, PINK = 4;
@@ -33,6 +33,8 @@ export class Bake {
   add(p: number[], tone: number[], power: number): void { const k = `${Math.floor(p[0] / this.size)},${Math.floor(p[2] / this.size)}`; const c = this.cells.get(k); const l = [...p, ...tone, power]; if (c) c.push(l); else this.cells.set(k, [l]); }
   /** warm glow from below, by height */
   ground = [0.2, 0.05, 0.02];
+  /** moonlight: which way it comes from, and its colour */
+  moon: { from: V; tone: V } | null = null;
   at(x: number, y: number, z: number, nx: number, ny: number, nz: number): V {
     const g = (this.ground[0] * Math.exp(-this.ground[1] * Math.max(0, y)) + this.ground[2]) * (0.75 - ny * 0.4), sum: V = [g + 0.007, g * 0.73 + 0.008, g * 0.48 + 0.013], cx = Math.floor(x / this.size), cz = Math.floor(z / this.size);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const l of this.cells.get(`${cx + i},${cz + j}`) ?? []) {
@@ -40,6 +42,7 @@ export class Bake {
       const r = Math.sqrt(r2) || 1, e = Math.max(0, (dx * nx + dy * ny + dz * nz) / r * 0.8 + 0.2) * l[6] / (r2 + 2) * (1 - r2 / 576);
       sum[0] += l[3] * e; sum[1] += l[4] * e; sum[2] += l[5] * e;
     }
+    if (this.moon) { const { from, tone } = this.moon, e = Math.max(0, nx * from[0] + ny * from[1] + nz * from[2]) + 0.25 + ny * 0.1; for (let i = 0; i < 3; i++) sum[i] += tone[i] * e; }
     return sum;
   }
 }
@@ -318,7 +321,7 @@ export function buildLoop(route: Route, plan: LoopPlan, sheet: Pick<SignSheet, '
 
 // ---- materials, made once and shared -------------------------------------------------------------------------
 
-/** Surfaces whose light was worked out beforehand. data: light r g b, kind (0 concrete, 1 painted steel, 2 black, 3 a road with lines). */
+/** Surfaces whose light was worked out beforehand. data: light r g b, kind (0 concrete, 1 painted steel, 2 black, 3 a road with lines, 4 a wall of rough stones, 5 red lacquer). */
 export function baked(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   m.colorNode = Fn(() => {
@@ -329,7 +332,10 @@ export function baked(): THREE.MeshBasicNodeMaterial {
     const steel: N = vec3(0.16, 0.225, 0.235).mul(b.y.mul(0.5).add(0.7)).mul(smoothstep(0.75, 0.95, b.w.mul(0.5).add(b.z.mul(0.55))).mul(-0.5).add(1));
     const wide: N = max(fwidth(at.y), 0.001), dash: N = step(fract(at.x.div(15)), 0.4), lines: N = max(cover(abs(at.y), 0.08, wide), cover(abs(abs(at.y).sub(3.9)), 0.08, wide).mul(mix(dash, 1, 1)));
     const road: N = mix(vec3(0.07, 0.07, 0.072).mul(b.y.mul(0.6).add(0.6)), vec3(0.5, 0.49, 0.45), lines.mul(0.8));
-    const c: N = mix(mix(mix(conc, steel, step(0.5, kind)), vec3(0.04, 0.042, 0.046), step(1.5, kind)), road, step(2.5, kind));
+    // rough stones in crooked rows, moss in the joints
+    const row: N = floor(p.y.div(0.52)), sx: N = p.x.div(0.78).add(hash1(row.add(0.7)).mul(3)), cell: N = floor(sx), own: N = hash1(cell.add(row.mul(17.3))), bent: N = b.xy.sub(0.5).mul(0.16), fx: N = abs(fract(sx.add(bent.x)).sub(0.5)), fy: N = abs(fract(p.y.div(0.52).add(bent.y)).sub(0.5)), seen: N = smoothstep(0.35, 0.1, max(fwidth(p.x), fwidth(p.y)));
+    const gap: N = max(smoothstep(0.42, 0.5, fx), smoothstep(0.39, 0.5, fy)).mul(seen), stone: N = mix(vec3(0.21, 0.205, 0.19).mul(mix(float(0.75), own.mul(0.8).add(0.4), seen)).mul(a.x.mul(0.6).add(0.6)), vec3(0.035, 0.045, 0.022), gap.mul(0.85).add(smoothstep(0.62, 0.9, b.y).mul(0.5)).min(1));
+    const c0: N = mix(mix(mix(conc, steel, step(0.5, kind)), vec3(0.04, 0.042, 0.046), step(1.5, kind)), road, step(2.5, kind)), c: N = mix(mix(c0, stone, step(3.5, kind)), vec3(0.5, 0.05, 0.025).mul(b.y.mul(0.4).add(0.7)), step(4.5, kind));
     return hazed(c.mul(k.xyz));
   })() as N;
   return m;

@@ -1,7 +1,7 @@
 import { Road, type RoadPoint } from './road.ts';
 import { Rng } from './rng.ts';
 import { Route, bend, piece, type Piece } from './route.ts';
-import { loopPlan } from './winding.ts';
+import { loopPlan, passPlan } from './winding.ts';
 
 // The endless Tokyo road: finished parts that snap together. Every part starts and ends the same way (straight,
 // level, 12 m up, same width), so any part fits any other. A part is only moved, never rebuilt, while you drive.
@@ -9,7 +9,7 @@ import { loopPlan } from './winding.ts';
 export const DECK = 12;
 /** part lengths are whole numbers of lamp gaps, so the row of lamps runs through every joint */
 const GAP = 34, H = DECK;
-export type Look = 'highway' | 'tunnel' | 'bridge' | 'loop';
+export type Look = 'highway' | 'tunnel' | 'bridge' | 'loop' | 'pass';
 export interface PartPlan {
   name: string; look: Look; /** plain road that only leads from one place to the next */ joiner?: boolean; pieces: Piece[];
   /** colour of the street lamps */
@@ -68,7 +68,7 @@ export class Endless extends Road {
   constructor(seed = 3, first?: string) {
     super(1, true);
     this.rnd = new Rng(seed);
-    this.lib = [...PLANS, loopPlan(seed)].map((p) => new Part(p));
+    this.lib = [...PLANS, loopPlan(seed), passPlan(seed)].map((p) => new Part(p));
     this.put(this.lib.find((p) => p.plan.name === first) ?? this.lib[0], 0, 0, 0, 0);
     this.ensure(0);
   }

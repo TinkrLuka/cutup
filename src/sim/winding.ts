@@ -93,3 +93,64 @@ function tryLoop(r: Rng): LoopPlan {
     spiral, cover, open: [-1, 0, 1][Math.floor(r.next() * 3)], line: Math.floor(r.next() * 3),
   };
 }
+
+export interface PassPlan extends PartPlan {
+  look: 'pass';
+  /** which side the mountain rises on: -1 left, 1 right */
+  hill: number;
+  /** metres of the open stretch over the city, of the cherry trees, of the bridge over the gorge */
+  lookout: Span; cherry: Span; gorge: Span; shrine: number;
+}
+
+/** A mountain road: up from the highway through the forest, hairpins, an old tunnel, a view of the city, and down again. */
+export function passPlan(seed: number, most = 600): PassPlan {
+  for (let go = 0; ; go++) {
+    const plan = tryPass(new Rng(seed * 6007 + go * 91283 + 5)), long = plan.pieces.reduce((a, q) => a + q.len, 0);
+    if (go >= most || (long < 3150 && sound(new Route(plan.pieces, true), 99, 44) && roomy(plan.pieces, long))) return plan;
+  }
+}
+/** the mountain needs room to come down to the city before the next part begins */
+function roomy(pieces: Piece[], long: number): boolean {
+  const road = new Route(pieces, true), p = { x: 0, z: 0, psi: 0, k: 0 }, end = { ...road.at(long, p) }, sn = Math.sin(end.psi), cs = Math.cos(end.psi);
+  if (Math.abs(road.height(long) - DECK) > 0.05) return false;
+  for (let s = 150; s < long - 150; s += 10) { road.at(s, p); if (-p.z < 95 || (p.x - end.x) * sn - (p.z - end.z) * cs > -95) return false; }
+  return true;
+}
+
+function tryPass(r: Rng): PassPlan {
+  const pieces: Piece[] = [], STEEP = 0.078; let at = 0, h = DECK, psi = 0, side = r.next() < 0.5 ? -1 : 1;
+  const add = (len: number, turn: number, to: number): Span => { const now = h + Math.max(-len * STEEP, Math.min(len * STEEP, to - h)); pieces.push(piece('highway', len, turn, now, HALF)); at += len; h = now; psi += turn; return [at - len, at]; };
+  const go = (len: number, to = h): Span => add(len, 0, to);
+  const aim = (radius: number, way: number, to: number): Span => add(Math.max(40, bend(radius, way - psi)), way - psi, to); // a small turn on a short piece would be a jerk
+  const swing = (radius: number, angle: number, to: number): Span => { side = -side; return aim(radius, side * r.range(angle * 0.6, angle), to); };
+  const top = r.range(58, 72), hill = r.next() < 0.5 ? -1 : 1, first = r.next() < 0.5;
+  let lookout: Span = [0, 0], cherry: Span = [0, 0], gorge: Span = [0, 0], hole: Span = [0, 0], shrine = 0;
+  const hairpins = (to: number): void => {
+    side = -side; aim(r.range(48, 60), side * r.range(80, 88), to);
+    const n = 3 + Math.floor(r.next() * 1.5);
+    for (let i = 0; i < n; i++) { go(r.range(26, 64), to); side = -side; aim(r.range(29, 34), side * r.range(82, 89), to); }
+    go(r.range(20, 40), to); aim(r.range(46, 58), side * -r.range(4, 24), to);
+  };
+  const sweeps = (n: number, to: number, some: string[]): void => {
+    for (let i = 0; i < n; i++) {
+      const [a, b] = swing(r.range(74, 125), 50, to), what = some[i];
+      if (what === 'gorge') { const m = go(r.range(56, 74), to); gorge = [m[0] - 12, m[1] + 12]; }
+      if (what === 'cherry') { const m = go(r.range(20, 50), to); cherry = [Math.max(a + 10, m[1] - 210), m[1]]; }
+      if (what === 'shrine') shrine = (a + b) / 2;
+    }
+  };
+  const mix = (a: string[]): string[] => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const crest = (): void => {
+    const tunnel = (): void => { go(24, top); const m = aim(r.range(150, 220), side * r.range(8, 26) * -1, h), more = go(Math.max(20, 96 - (m[1] - m[0])), h); side = -side; hole = [m[0] + 4, Math.min(more[1] - 4, m[0] + 132)]; go(24, h); };
+    const view = (): void => { const m = aim(r.range(200, 300), psi * 0.3 + hill * r.range(4, 12), h), more = go(r.range(30, 60), h); lookout = [m[0], Math.max(more[1], m[0] + 110)]; if (lookout[1] > at) go(lookout[1] - at, h); };
+    if (r.next() < 0.5) { tunnel(); view(); } else { view(); tunnel(); }
+  };
+  go(44);
+  if (first) { sweeps(2, top, mix(['shrine', ''])); hairpins(top); crest(); sweeps(3, DECK, mix(['gorge', 'cherry', ''])); }
+  else { sweeps(3, top, mix(['shrine', 'cherry', ''])); for (let i = 0; i < 4 && h < top - 14; i++) swing(r.range(80, 120), 46, top); crest(); sweeps(1, h - 6, ['gorge']); hairpins(DECK); }
+  for (let i = 0; i < 6 && Math.abs(h - DECK) > 0.2; i++) swing(r.range(80, 120), 46, DECK);
+  aim(r.range(100, 140), r.range(-16, 16), DECK); go(50);
+  shrine = Math.max(shrine, 176); cherry[0] = Math.max(cherry[0], 158, gorge[1] < cherry[1] ? gorge[1] + 6 : 0); cherry[1] = Math.max(cherry[1], cherry[0] + 96);
+  const on = (v: number): number => Math.round(v / 3.4) * 3.4;
+  return { name: 'pass', look: 'pass', brisk: 1.45, pieces, seed: Math.floor(r.next() * 1e6) + 1, lamp: [[0.62, 0.36, 0.15], [0.6, 0.45, 0.28], [0.42, 0.5, 0.52]][Math.floor(r.next() * 3)], holes: [[on(hole[0]), on(hole[1])]], tube: [1, 0.55, 0.18], hill, lookout, cherry, gorge, shrine };
+}

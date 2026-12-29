@@ -11,6 +11,8 @@ export const BOARD = {
   warn: { x: 1024, y: 0, w: 512, h: 256 } as Sign,
   limit: { x: 1536, y: 0, w: 256, h: 256 } as Sign,
   led: [{ x: 0, y: 256, w: 1024, h: 192 }, { x: 1024, y: 256, w: 1024, h: 192 }] as Sign[],
+  /** fronts of the drinks machines */
+  drinks: [{ x: 160, y: 448, w: 256, h: 304 }, { x: 416, y: 448, w: 256, h: 304 }] as Sign[],
   /** painted on the road, white on black */
   paint: { x: 0, y: 448, w: 160, h: 576 } as Sign,
 };
@@ -38,6 +40,12 @@ export function windingSigns(): THREE.Texture {
   [['この先 急カーブ', '#ffa526'], ['速度落とせ', '#ff5a30']].forEach(([t, ink], i) => on(BOARD.led[i], (w, h) => {
     g.fillStyle = '#060504'; g.fillRect(0, 0, w, h); g.fillStyle = ink; fit(t, w / 2, h * 0.52, w * 0.9, 132, 700);
     g.fillStyle = 'rgba(6,5,4,.55)'; for (let x = 0; x < w; x += 8) g.fillRect(x, 0, 2, h); for (let y = 0; y < h; y += 8) g.fillRect(0, y, w, 2); // rows of single lamps
+  }));
+  BOARD.drinks.forEach((s, i) => on(s, (w, h) => {
+    g.fillStyle = i ? '#f6e9d0' : '#e4f1f6'; g.fillRect(0, 0, w, h); g.fillStyle = i ? '#b3181e' : '#0b5f9e'; g.fillRect(0, 0, w, 46); g.fillStyle = '#fff'; fit(i ? 'あったか茶屋' : 'みずいろ飲料', w / 2, 25, w * 0.86, 30, 800);
+    const cans = ['#c8202a', '#1c7a3d', '#e8b21a', '#2a3f9a', '#5a2f1a', '#f2f2f2', '#de6a1f', '#4aa5c4'];
+    for (let r = 0; r < 3; r++) for (let q = 0; q < 7; q++) { const x = 14 + q * 33, y = 58 + r * 66; g.fillStyle = cans[(q * 3 + r * 5 + i) % 8]; g.beginPath(); g.roundRect(x, y, 24, 44, 5); g.fill(); g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(x + 3, y + 14, 18, 9); g.fillStyle = r === 2 ? '#d8262c' : '#1d6fc0'; g.fillRect(x + 2, y + 49, 20, 7); }
+    g.fillStyle = '#20242a'; g.fillRect(14, 260, w - 28, 34);
   }));
   on(BOARD.paint, (w, h) => { g.fillStyle = '#fff'; [...'急カーブ'].forEach((l, i) => { g.save(); g.translate(w / 2, (i + 0.5) * h / 4); if (l === 'ー') g.rotate(Math.PI / 2); g.font = `800 132px ${FONT}`; g.fillText(l, 0, 6); g.restore(); }); });
   sheet = new THREE.CanvasTexture(c); sheet.colorSpace = THREE.SRGBColorSpace; sheet.flipY = false; sheet.anisotropy = 8; sheet.generateMipmaps = true; sheet.minFilter = THREE.LinearMipmapLinearFilter;
