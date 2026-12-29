@@ -434,11 +434,19 @@ export class Traffic {
     const to = side * Math.min(park(), this.room(i, side) - 0.15);
     const left = Math.abs(to - this.d[i]);
     if (left < 0.05) this.wreck[i] = 2;
-    const want = this.wreck[i] === 2 ? 0 : K.limpSpeed;
-    this.speed[i] += Math.max(-3 * dt, Math.min(2.5 * dt, want - this.speed[i]));
+    let want = this.wreck[i] === 2 ? 0 : K.limpSpeed, brakes = 3;
+    // it still brakes for whoever is right in front, and does not lean on someone alongside
+    let beside = false;
+    for (let j = 0; j < MAX_TRAFFIC; j++) {
+      if (j === i || !this.live[j]) continue;
+      const g = this.s[j] - this.s[i] - this.halfLen[i] - this.halfLen[j], off = (this.d[j] - this.d[i]) * side, wide = this.halfWid[i] + this.halfWid[j];
+      if (off > -wide && off < wide + 0.15 && g > -1.5 && g < 1.5 + this.speed[i] * 0.9 && this.s[j] > this.s[i]) { want = Math.min(want, Math.max(0, this.speed[j] - 0.5)); brakes = 7; }
+      if (off > 0 && off < wide + 0.15 && g < 0.3 && this.s[i] - this.s[j] - this.halfLen[i] - this.halfLen[j] < 0.3) beside = true;
+    }
+    this.speed[i] += Math.max(-brakes * dt, Math.min(2.5 * dt, want - this.speed[i]));
     const across = this.wreck[i] === 2 ? 0 : Math.min(1.9, left * 1.2 + 0.1) * Math.min(1, this.speed[i] / 4);
     this.s[i] += this.speed[i] * dt;
-    this.d[i] += side * Math.min(left, across * dt);
+    if (!beside) this.d[i] += side * Math.min(left, across * dt);
     const face = this.wreck[i] === 2 ? 0 : side * Math.atan2(across, Math.max(this.speed[i], 3));
     this.yaw[i] += (face - this.yaw[i]) * Math.min(1, dt * 2.5);
     this.nearestLane(i);
