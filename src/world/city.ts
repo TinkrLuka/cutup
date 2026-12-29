@@ -11,7 +11,7 @@ import { spot, type Sign, type SignSheet } from './signs.ts';
 
 interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
 
-class Boxes {
+export class Boxes {
   pos: number[] = []; nor: number[] = []; uv: number[] = []; info: number[] = []; tint: number[] = []; place: number[] = []; lean: number[] = []; index: number[] = [];
   wall(p: number[][], n: number[], uv: number[][], info: number[], tint: number[], place: number[][], psi = 0): void {
     const o = this.pos.length / 3;
@@ -30,7 +30,8 @@ class Boxes {
 export interface City { group: THREE.Group; lots: Lot[] }
 
 export interface Plot { seed: number; rows: [number, number][]; rings: number; far: boolean;
-  /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean }
+  /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean;
+  /** a street at ground level: its own houses stand there, so the rows behind start further out and leave the side streets open */ street?: { from: number; to: number; sides: [number, number][] } }
 
 export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
   const rng = new Rng(plot.seed), lots: Lot[] = [], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
@@ -76,6 +77,7 @@ export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41
     for (let s = from; s < to;) {
       const l = rng.range(9, 24), w = rng.range(11, 19), y = road.height(s), half = road.edge(s);
       const tall = rng.next(), h = Math.max(8, y + (tall < 0.3 ? rng.range(-7, 2) : tall < 0.8 ? rng.range(5, 19) : rng.range(20, 44)));
+      if (plot.street && s + l > plot.street.from - 4 && s < plot.street.to + 4) { s += l; continue; }
       const gap = rng.range(2.4, 6) + (rng.next() < 0.14 ? 9 : 0);
       add(s + l / 2, side * (half + gap + w / 2), w, l, h, h > 46 ? 1 : rng.next() < 0.45 ? 0 : rng.next() < 0.55 ? 2 : 1, rng.range(-0.05, 0.05));
       s += l + (rng.next() < 0.22 ? rng.range(4, 12) : rng.range(0.3, 1.4));
@@ -83,7 +85,8 @@ export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41
   }
   // second and third rows
   for (const [from, to] of plot.rows) for (let ring = 0; ring < plot.rings; ring++) for (const side of [-1, 1]) for (let s = from; s < to; s += rng.range(17, 30)) {
-    const w = rng.range(14, 26), l = rng.range(14, 28), half = road.edge(s);
+    const w = rng.range(14, 26), l = rng.range(14, 28), half = road.edge(s) + (plot.street && s > plot.street.from - 16 && s < plot.street.to + 16 ? 13 : 0);
+    if (plot.street?.sides.some(([a, b]) => s + l * 0.65 > a && s - l * 0.65 < b)) continue;
     add(s, side * (half + 32 + ring * 34 + rng.range(-6, 9)), w, l, rng.next() < 0.25 ? rng.range(38, 74) : rng.range(12, 38), rng.next() < 0.5 ? 1 : 0, rng.range(-0.3, 0.3));
   }
   // the city further out, taller in two districts
@@ -187,6 +190,8 @@ function dress(road: Route, lots: Lot[], sheet: SignSheet): City {
   return { group, lots };
 }
 
+/** the wall shader, for houses built elsewhere */
+export const wallLook = (sheet: SignSheet): THREE.Material => (looks ??= { wall: facade(), ad: advert(sheet.texture) }).wall;
 let looks: { wall: THREE.Material; ad: THREE.Material } | null = null;
 
 function advert(t: THREE.Texture): THREE.MeshBasicNodeMaterial {

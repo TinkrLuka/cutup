@@ -34,6 +34,10 @@ export const night = {
   side: uniform(-1).setGroup(renderGroup) as N,
   /** endless road: metres of the nearest tunnel, and the lamp colour from each joint on (w = metre) */
   tunnel: uniform(new THREE.Vector2(-1e6, -1e6)).setGroup(renderGroup) as N,
+  /** the same for the nearest street at ground level */
+  street: uniform(new THREE.Vector2(-1e6, -1e6)).setGroup(renderGroup) as N,
+  /** light of the shop signs along that street */
+  neon: uniform(new THREE.Vector3(0.3, 0.25, 0.36)).setGroup(renderGroup) as N,
   tones: uniformArray(Array.from({ length: 5 }, () => new THREE.Vector4(1, 0.8, 0.58, 1e9))).setGroup(renderGroup) as N,
   byPart: uniform(0).setGroup(renderGroup) as N,
 };
@@ -59,6 +63,18 @@ export const lampColor = (k: N): N => {
 };
 /** 1 inside the tunnel, soft at its mouths */
 export const inTunnel = (s: N): N => smoothstep(-5, 5, s.sub(night.tunnel.x)).mul(smoothstep(-5, 5, night.tunnel.y.sub(s)));
+/** 1 on a street at ground level, soft at its ramps */
+export const inStreet = (s: N): N => smoothstep(-12, 12, s.sub(night.street.x)).mul(smoothstep(-12, 12, night.street.y.sub(s)));
+/** Shop signs on both sides of a street, as two long soft lights that slowly change colour along the way. */
+const neonLight = (at: N, n: N): N => {
+  let sum: N = vec3(0);
+  for (const k of [-1, 1]) {
+    const v: N = vec2(float(k * 10.5).sub(at.y), float(5).sub(at.z)), r2: N = dot(v, v), e: N = clamp(dot(n.yz, v.div(r2.sqrt().max(0.3))).mul(0.6).add(0.4), 0, 1).div(r2.mul(0.02).add(1));
+    const turn: N = at.x.div(k < 0 ? 83 : 61).add(k), hue: N = cos(vec3(turn, turn.add(2.1), turn.add(4.2))).mul(0.55).add(1);
+    sum = sum.add(hue.mul(e));
+  }
+  return sum.mul(night.neon);
+};
 export const TUBE = { high: 5.0, out: 5.65, gap: 3.4, long: 2.1, color: [1, 0.5, 0.12] };
 /** the eye adds up about three pictures: things in a row that pass faster than that melt together instead of hopping */
 const HELD = 3;
@@ -97,7 +113,7 @@ export const lampLight = (at: N, n: N, shadow?: (toLamp: N) => N): N => Fn(() =>
     sum.addAssign(lampColor(k).mul(shadow ? e.mul(shadow(v)) : e));
   }
   const t: N = inTunnel(at.x);
-  return mix(sum.mul(night.lamps).mul(1.9), tubeLight(at, n), t);
+  return mix(sum.mul(night.lamps).mul(1.9), tubeLight(at, n), t).add(neonLight(at, n).mul(inStreet(at.x)));
 })();
 
 const inCar = (at: N, c: N): N => { // place seen from the car: across, ahead
@@ -156,7 +172,7 @@ export const dotLight = (at: N, n: N): N => {
   const w: N = at.y.sub(night.half), along: N = fract(at.x.sub(night.first).div(DOT)).sub(0.5).mul(DOT), up: N = at.z.sub(0.85);
   const v: N = vec3(along, w.negate().add(0.1), up.negate()), r2: N = dot(v, v).add(0.012);
   const near: N = clamp(dot(n, v).div(r2.sqrt()).mul(0.7).add(0.3), 0, 1).div(r2).mul(0.05).mul(smoothstep(0.05, -0.12, up));
-  return vec3(0.6, 0.8, 1).mul(near).mul(dotPower(mod(floor(at.x.sub(night.first).div(DOT)), 8))).mul(night.dots).mul(float(1).sub(inTunnel(at.x)));
+  return vec3(0.6, 0.8, 1).mul(near).mul(dotPower(mod(floor(at.x.sub(night.first).div(DOT)), 8))).mul(night.dots).mul(float(1).sub(inTunnel(at.x))).mul(float(1).sub(inStreet(at.x)));
 };
 export const HAZE = vec3(0.021, 0.0195, 0.025) as N;
 export const hazed = (col: N): N => {
