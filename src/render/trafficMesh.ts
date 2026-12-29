@@ -103,6 +103,8 @@ export class TrafficMesh {
   private trucks: THREE.InstancedMesh;
   private tails: THREE.InstancedMesh;
   private blinks: THREE.InstancedMesh;
+  /** flashing high beams of angry drivers, two at most */
+  private beams: THREE.InstancedMesh;
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private q = new THREE.Quaternion();
   private turn = 0;
@@ -146,6 +148,9 @@ export class TrafficMesh {
     this.blinks = new THREE.InstancedMesh(
       lamps([[0.13, 0.11, 0.03, 0.45, 0.4, 0.5], [0.13, 0.09, 0.03, 0.45, 0.42, -0.5], [0.03, 0.06, 0.05, 0.51, 0.52, -0.2]]),
       new THREE.MeshBasicMaterial({ color: 0xffa21a, side: THREE.DoubleSide }), MAX_TRAFFIC);
+    const beam = new THREE.MeshBasicMaterial(); beam.color.setRGB(9, 8.6, 7.4);
+    this.beams = new THREE.InstancedMesh(lamps([[0.26, 0.11, 0.02, -0.33, 0.46, -0.5], [0.26, 0.11, 0.02, 0.33, 0.46, -0.5]]), beam, 2);
+    this.beams.count = 0; this.beams.frustumCulled = false; this.group.add(this.beams);
     const colour = new THREE.Color().setScalar(0.4);
     for (const m of [this.cars, this.trucks, this.tails, this.blinks]) {
       m.frustumCulled = false;
@@ -247,6 +252,7 @@ export class TrafficMesh {
     const kc = this.trucks.instanceColor!.array as Float32Array;
     const tc = this.tails.instanceColor!.array as Float32Array;
     const lit = time % 0.72 < 0.4;
+    this.beams.count = 0;
     for (const f of this.fleet) f.mesh.count = 0;
     for (let k = 0; k < this.copies.length; k++) {
       const c = this.copies[k];
@@ -304,13 +310,14 @@ export class TrafficMesh {
       const sig = tr.lamp(i);
       const hazard = (body && tr.hurt[i] > 0.1) || (tr.wreck[i] > 0 && !dead);
       if (lit && (sig !== 0 || hazard) && !(copy && Math.max(copy.damage.rear, copy.damage.front) > 0.3)) this.put(ba, i, m, w * 1.01 * (sig || 1), lampH, l * 1.008); else this.hide(ba, i);
+      if (tr.flash[i] && this.beams.count < 2) this.put(this.beams.instanceMatrix.array as Float32Array, this.beams.count++, m, w * 1.01, lampH, l * 1.012);
       const c = truck ? kc : cc;
       c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = tr.shade[i];
       const b = tr.braking[i] ? 1 : 0.28;
       tc[i * 3] = b; tc[i * 3 + 1] = b * 0.06; tc[i * 3 + 2] = b * 0.04;
     }
     for (const x of [this.cars, this.trucks, this.tails]) { x.instanceMatrix.needsUpdate = true; x.instanceColor!.needsUpdate = true; }
-    this.blinks.instanceMatrix.needsUpdate = true;
+    this.blinks.instanceMatrix.needsUpdate = this.beams.instanceMatrix.needsUpdate = true;
     for (const f of this.fleet) { f.mesh.instanceMatrix.needsUpdate = true; for (const d of f.ride.data) d.needsUpdate = true; f.mesh.visible = f.mesh.count > 0; }
   }
 }
