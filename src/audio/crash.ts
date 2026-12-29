@@ -1,33 +1,31 @@
 import { Filter, type Random, tune } from './engine.ts';
 import { Grit } from './grit.ts';
+import { CRASH, Shaped } from './real.ts';
 
-// Metal, plastic and glass. A crash is a deep thud, then hundreds of small dry blows as panels fold, thick at first and
-// thinning out, then bits settling. When each blow falls, and what it hits, is new every time.
+// Metal, plastic and glass. A hard crash follows a real one, measured band by band (real.ts), with new noise and small
+// differences each time. Knocks, glass and scraping are built from short dry blows.
 
 /** 0 = a side window bursts into cubes, 1 = a windscreen cracks but holds, 2 = a lamp or mirror */
 export type Pane = 0 | 1 | 2;
 
 /** One part of the noise of two cars folding: its colour, how long it lasts, how unevenly it comes, when it starts. */
 interface Layer { hz: number; wide: number; gain: number; secs: number; rough: number; late: number }
-/** kind 0: outside, close by. 1: from the driver's seat, the body takes the edge off. 2: a long one, bumper first, then the car behind it. */
-const SMASH: Layer[][] = [
-  [{ hz: 62, wide: 0.9, gain: 2, secs: 0.07, rough: 0.1, late: 0 }, { hz: 190, wide: 1, gain: 1.35, secs: 0.075, rough: 0.35, late: 0.001 }, { hz: 560, wide: 1.1, gain: 0.95, secs: 0.095, rough: 0.65, late: 0.002 }, { hz: 1600, wide: 1.2, gain: 0.62, secs: 0.07, rough: 0.8, late: 0 }, { hz: 4200, wide: 1.3, gain: 0.3, secs: 0.045, rough: 0.8, late: 0 }, { hz: 900, wide: 1.4, gain: 0.13, secs: 0.3, rough: 0.9, late: 0.06 }],
-  [{ hz: 48, wide: 0.8, gain: 2.9, secs: 0.1, rough: 0.1, late: 0 }, { hz: 130, wide: 0.9, gain: 1.9, secs: 0.1, rough: 0.3, late: 0.001 }, { hz: 380, wide: 1.1, gain: 1, secs: 0.12, rough: 0.6, late: 0.003 }, { hz: 1000, wide: 1.2, gain: 0.42, secs: 0.09, rough: 0.8, late: 0.002 }, { hz: 2600, wide: 1.3, gain: 0.1, secs: 0.05, rough: 0.8, late: 0 }, { hz: 600, wide: 1.3, gain: 0.12, secs: 0.35, rough: 0.9, late: 0.08 }],
-  [{ hz: 900, wide: 1.2, gain: 0.7, secs: 0.03, rough: 0.5, late: 0 }, { hz: 58, wide: 0.9, gain: 2.1, secs: 0.1, rough: 0.15, late: 0.045 }, { hz: 210, wide: 1, gain: 1.35, secs: 0.13, rough: 0.5, late: 0.045 }, { hz: 640, wide: 1.1, gain: 0.95, secs: 0.17, rough: 0.8, late: 0.04 }, { hz: 1900, wide: 1.2, gain: 0.5, secs: 0.15, rough: 0.95, late: 0.03 }, { hz: 4300, wide: 1.3, gain: 0.2, secs: 0.09, rough: 0.95, late: 0.03 }],
-];
+/** The crash Luka picked: heard from the driver's seat, deep, the body takes the edge off. */
+const SMASH: Layer[] = [{ hz: 48, wide: 0.8, gain: 2.9, secs: 0.1, rough: 0.1, late: 0 }, { hz: 130, wide: 0.9, gain: 1.9, secs: 0.1, rough: 0.3, late: 0.001 }, { hz: 380, wide: 1.1, gain: 1, secs: 0.12, rough: 0.6, late: 0.003 }, { hz: 1000, wide: 1.2, gain: 0.42, secs: 0.09, rough: 0.8, late: 0.002 }, { hz: 2600, wide: 1.3, gain: 0.1, secs: 0.05, rough: 0.8, late: 0 }, { hz: 600, wide: 1.3, gain: 0.12, secs: 0.35, rough: 0.9, late: 0.08 }];
 
 /** The body of a hard crash: one torn roar in layers, not a row of separate clicks. */
 class Smash {
-  private rnd: Random; private sr: number; private f = Array.from({ length: 6 }, () => new Filter()); private env = new Float32Array(6); private at = new Float32Array(6); private fast = new Float32Array(6); private fastTo = new Float32Array(6); private hold = new Float32Array(6); private now: Layer[] = SMASH[0]; private stretch = 1; private live = 0;
+  private rnd: Random; private sr: number; private f = Array.from({ length: 6 }, () => new Filter()); private env = new Float32Array(6); private at = new Float32Array(6); private fast = new Float32Array(6); private fastTo = new Float32Array(6); private hold = new Float32Array(6); private stretch = 1; private live = 0;
   constructor(sr: number, rnd: Random) { this.sr = sr; this.rnd = rnd; }
-  start(a: number, kind: number): void {
-    this.now = SMASH[kind] ?? SMASH[0]; this.stretch = (0.6 + 0.5 * a) * (0.85 + 0.3 * this.rnd.unit()); this.live = 2.4;
-    for (let k = 0; k < 6; k++) { this.at[k] = this.now[k].late * (0.8 + 0.4 * this.rnd.unit()); this.env[k] = Math.max(this.env[k], a * a * (0.85 + 0.3 * this.rnd.unit())); }
+  /** `share`: how much of each layer, the deep ones and the rest */
+  start(a: number, deep = 1, rest = 1): void {
+    this.stretch = (0.6 + 0.5 * a) * (0.85 + 0.3 * this.rnd.unit()); this.live = 2.4;
+    for (let k = 0; k < 6; k++) { this.at[k] = SMASH[k].late * (0.8 + 0.4 * this.rnd.unit()); this.env[k] = Math.max(this.env[k], (k < 2 ? deep : rest) * a * a * (0.85 + 0.3 * this.rnd.unit())); }
   }
   sample(): number {
     if (this.live <= 0) return 0; const { sr, rnd } = this, dt = 1 / sr; this.live -= dt; let s = 0;
     for (let k = 0; k < 6; k++) {
-      if (this.at[k] > 0) { this.at[k] -= dt; continue; } if (this.env[k] < 0.0005) continue; const c = this.now[k];
+      if (this.at[k] > 0) { this.at[k] -= dt; continue; } if (this.env[k] < 0.0005) continue; const c = SMASH[k];
       // folding is uneven at every scale: long heaves with quick tearing on top
       this.hold[k] -= dt; if (this.hold[k] <= 0) { this.hold[k] = 0.0015 + 0.02 * rnd.unit() ** 3; this.fastTo[k] = 1 - c.rough + c.rough * 1.9 * rnd.unit() ** 1.6; } this.fast[k] += (this.fastTo[k] - this.fast[k]) * 0.02;
       const f = tune(c.hz, sr); this.f[k].run(rnd.next() * this.env[k] * this.fast[k], f, c.wide); s += this.f[k].band * c.gain * Math.min(7, Math.sqrt(c.wide / f)) * 0.62; this.env[k] *= 1 - dt / (c.secs * this.stretch);
@@ -37,12 +35,13 @@ class Smash {
 }
 
 export class Wreck {
-  private smash: Smash; kind = 0;
+  /** 0 = the picked crash with a real one inside it, 1 = the picked one alone (to compare) */
+  kind = 0;
+  private real: Shaped[]; private smash: Smash; private turn = 0;
   private sr: number; private rnd: Random; private grit: Grit; private bits: Grit;
-  private left = 0; private long = 1; private hard = 0; private settle = 0;
   private cubes = 0; private cubesLong = 0.2; private burst = 0; private burstF = new Filter(); private flurry = 1; private crackle = 0;
   private rub = 0; private rough = 0; private roughTo = 0; private hold = 0; private skin = new Filter(); private bite = new Filter(); private shriek = new Filter(); private grind = new Filter(); private biteHz = 1700; private shriekHz = 3300; private biteTo = 1700; private shriekTo = 3300;
-  constructor(sr: number, rnd: Random) { this.sr = sr; this.rnd = rnd; this.grit = new Grit(sr, rnd); this.bits = new Grit(sr, rnd); this.smash = new Smash(sr, rnd); }
+  constructor(sr: number, rnd: Random) { this.sr = sr; this.rnd = rnd; this.grit = new Grit(sr, rnd); this.bits = new Grit(sr, rnd); this.smash = new Smash(sr, rnd); this.real = [new Shaped(CRASH, sr, rnd), new Shaped(CRASH, sr, rnd)]; }
 
   hit(amount: number): void {
     const a = Math.min(1.2, amount), { rnd, grit } = this, u = rnd.unit();
@@ -53,8 +52,11 @@ export class Wreck {
       for (let k = 0, t = 0.05; k < 7; k++) { t += 0.008 + 0.022 * rnd.unit(); grit.add(t, 900 + 1500 * rnd.unit(), 0.9, 0.003, 0.11 * b * (1 - k / 8)); }
       return;
     }
-    this.smash.start(a, this.kind);
-    this.hard = Math.max(a, this.hard * Math.max(0, this.left / this.long)); this.long = this.left = (this.kind === 2 ? 0.34 : 0.2) * (0.7 + 0.6 * u) * (0.5 + 0.5 * a); this.settle = Math.max(this.settle, a);
+    // a softer hit is quieter, shorter and duller. Two can overlap; a third takes over the one that is further along
+    if (this.kind === 1) { this.smash.start(a); return; }
+    this.smash.start(a, 0.62, 0.3);
+    const free = this.real.findIndex((s) => !s.busy), k = free >= 0 ? free : this.turn; this.turn = 1 - k;
+    this.real[k].start(0.95 * a * Math.sqrt(a), 1 + 0.9 * Math.max(0, 1 - a), 1.3 + 1.1 * Math.max(0, 1 - a));
   }
 
   shatter(amount: number, pane: Pane = 0): void {
@@ -70,15 +72,6 @@ export class Wreck {
   /** `scrape`: how hard something drags */
   sample(scrape: number): number {
     const { sr, rnd, grit, bits } = this, dt = 1 / sr; let out = 0;
-    if (this.left > 0) {
-      const rest = this.left / this.long; this.left -= dt; const thick = this.hard * (0.25 + 0.75 * rest);
-      if (rnd.unit() < (20 + 70 * thick) * dt) { // bigger pieces fold with a deeper voice
-        const v = rnd.unit(), size = rnd.unit() ** 2; grit.add(0, 260 * Math.pow(11, v) * (1.25 - 0.35 * size), 0.55 + 0.7 * rnd.unit(), 0.0025 + 0.013 * size, thick * (0.16 + 0.6 * size), 0, 0.35);
-      }
-    }
-    if (this.settle > 0.03) { // what came loose drops and rattles
-      if (this.left <= 0) { if (rnd.unit() < 44 * this.settle * dt) grit.add(0, 500 + 2600 * rnd.unit(), 0.8, 0.002 + 0.006 * rnd.unit(), this.settle * (0.05 + 0.22 * rnd.unit() ** 3), 0, 0.2); this.settle *= 1 - dt / 0.55; }
-    }
     if (scrape > 0.003 || this.rub > 0.002) { // steel over a rough road: grabs and slips, never two moments alike
       this.hold -= dt; if (this.hold <= 0) { this.hold = 0.006 + 0.05 * rnd.unit() ** 2; this.roughTo = 0.25 + 0.75 * rnd.unit(); if (rnd.unit() < 0.3) { this.biteTo = 1100 + 1300 * rnd.unit(); this.shriekTo = 2600 + 1700 * rnd.unit(); } if (scrape > 0.05 && rnd.unit() < 0.35) grit.add(0, 350 + 900 * rnd.unit(), 0.7, 0.005, scrape * 0.22 * rnd.unit(), 0, 0.4); }
       this.rough += (this.roughTo - this.rough) * 0.006; this.rub += (scrape - this.rub) * 0.0015; this.biteHz += (this.biteTo - this.biteHz) * 0.0004; this.shriekHz += (this.shriekTo - this.shriekHz) * 0.0004;
@@ -92,7 +85,7 @@ export class Wreck {
       this.cubes *= 1 - dt / this.cubesLong;
     }
     if (this.crackle > 0.02) { if (rnd.unit() < 190 * this.crackle * dt) bits.add(0, 1500 + 3000 * rnd.unit(), 0.8, 0.0006 + 0.0016 * rnd.unit(), this.crackle * (0.06 + 0.34 * rnd.unit() ** 3)); this.crackle *= 1 - dt / 0.16; }
-    out += this.smash.sample(); grit.sample(); bits.sample(); out += grit.l + bits.l;
+    out += this.smash.sample() + this.real[0].sample() + this.real[1].sample(); grit.sample(); bits.sample(); out += grit.l + bits.l;
     return (out * 1.05) / (1 + Math.abs(out) * 0.5); // heavy blows pile up without a hard edge
   }
 }

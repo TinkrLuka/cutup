@@ -77,26 +77,24 @@ class Starter {
 /**
  * Nitrous: a valve clacks open, the gas rushes out, the engine digs in, and the line sighs when it shuts. The rush is the
  * same kind of air as the turbo blow-off, held open.
- * kind 0: rush and engine, like sitting in the car. 1: a jet that climbs. 2: a short burst of gas, then almost only engine.
  */
 export class Nitro {
   private sr: number; private rnd: Random; private on = 0; private was = 0; private since = 0; private open = 0; private sigh = 0; private flow = 1; private flowTo = 1; private wait = 0;
-  private gas = new Filter(); private air = new Filter(); private jet = new Filter(); private jet2 = new Filter(); private low = new Filter(); private out = new Filter(); private grit: Grit; kind = 0;
+  private gas = new Filter(); private air = new Filter(); private low = new Filter(); private out = new Filter(); private grit: Grit;
   constructor(sr: number, rnd: Random) { this.sr = sr; this.rnd = rnd; this.grit = new Grit(sr, rnd); }
   /** `pulse`: pressure of the exhaust bursts right now, so the roar beats with the engine */
   sample(want: number, pulse: number): number {
-    const { sr, rnd, grit, kind } = this, dt = 1 / sr;
+    const { sr, rnd, grit } = this, dt = 1 / sr;
     if (want > 0.05 && this.was <= 0.05) { this.open = 1; this.since = 0; grit.add(0, 1700, 0.6, 0.0025, 0.2); grit.add(0.001, 420, 0.7, 0.01, 0.26, 0, 0.7); }
     if (want <= 0.05 && this.was > 0.05) { this.sigh = Math.max(0.35, this.on); this.since = 0; grit.add(0, 1400, 0.6, 0.0025, 0.14); grit.add(0.001, 380, 0.7, 0.009, 0.18, 0, 0.7); }
     this.was = want; this.on += (want - this.on) * (want > this.on ? dt / 0.045 : dt / 0.06); grit.sample(); let s = grit.l;
     if (this.on < 0.002 && this.sigh < 0.003) return s;
     this.since += dt; this.wait -= dt; if (this.wait <= 0) { this.wait = 0.02 + 0.07 * rnd.unit(); this.flowTo = 0.75 + 0.5 * rnd.unit(); } this.flow += (this.flowTo - this.flow) * 0.0015;
-    const w = rnd.next(), w2 = rnd.next(), up = 1 - Math.exp(-this.since / 1.1), beat = 0.4 + 0.9 * Math.min(1.3, pulse);
-    this.open *= 1 - dt / (kind === 2 ? 0.2 : 0.3); const rush = kind === 1 ? 0.22 + 0.6 * this.open : kind === 2 ? 0.03 + this.open : 0.34 + 0.75 * this.open;
+    const w = rnd.next(), w2 = rnd.next(), beat = 0.4 + 0.9 * Math.min(1.3, pulse);
+    this.open *= 1 - dt / 0.3; const rush = 0.34 + 0.75 * this.open;
     // the rush: bright only for a moment, and rounded off above 3 kHz so it never bites
     this.gas.run(w, tune(1150 + 1500 * this.open, sr), 0.8); this.air.run(this.gas.band + 0.35 * this.gas.low, tune(3000, sr), 1.3); s += this.air.low * rush * 0.24 * this.on * this.flow;
-    this.low.run(w2 * beat, tune(170, sr), 0.7); s += this.low.band * (kind === 2 ? 0.7 : 0.95) * this.on * this.flow;
-    if (kind === 1) { const hz = 380 + 620 * up; this.jet.run(w2, tune(hz, sr), 0.22); this.jet2.run(w, tune(hz * 1.9, sr), 0.3); s += (this.jet.band * 0.13 + this.jet2.band * 0.05) * this.on * this.flow; }
+    this.low.run(w2 * beat, tune(170, sr), 0.7); s += this.low.band * 0.95 * this.on * this.flow;
     if (this.sigh > 0.003) { const chop = 0.72 + 0.28 * Math.sin(TAU * (24 - 20 * this.since) * this.since); this.out.run(w, tune(700 + 2100 * this.sigh, sr), 0.6); s += (this.out.band + 0.35 * this.out.low) * this.sigh * chop * 0.13; this.sigh *= 1 - dt / 0.15; }
     return s;
   }

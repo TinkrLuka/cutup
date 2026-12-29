@@ -59,16 +59,14 @@ export class Synth {
     this.moves = new Moves(sampleRate, this.rnd); this.nitro = new Nitro(sampleRate, this.rnd); this.wear = new Wear(sampleRate, this.rnd); this.pops = new Pops(sampleRate, this.rnd);
   }
 
-  /** which version of the pops, nitro and crash to use, 0 to 2 */
-  popKind = 0;
-  set nitroKind(k: number) { this.nitro.kind = k; }
+  /** 1 = the crash without the real one inside, to compare */
   set crashKind(k: number) { this.wreck.kind = k; }
 
   set voice(v: Voice) { this.engine.voice = { ...PLAIN, ...v }; }
 
   event(e: SoundEvent): void {
     if (!(e.amount > 0)) return;
-    if (e.type === 'pop') { this.engine.bang(0.4 * Math.min(1, e.amount)); this.pops.fire(e.amount * this.engine.voice.pops, e.tone === 1, this.popKind); }
+    if (e.type === 'pop') { this.engine.bang(0.4 * Math.min(1, e.amount)); this.pops.fire(e.amount * this.engine.voice.pops, e.tone === 1); }
     else if (e.type === 'blow') this.engine.blow(Math.min(1, e.amount));
     else if (e.type === 'hit') { this.wreckPan += (e.pan - this.wreckPan) * Math.min(1, e.amount * 1.5); this.wreck.hit(e.amount); }
     else if (e.type === 'glass') { this.wreckPan += (e.pan - this.wreckPan) * 0.4; this.wreck.shatter(e.amount, e.tone === 1 ? 1 : e.tone === 2 ? 2 : 0); }
