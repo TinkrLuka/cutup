@@ -13,7 +13,7 @@ export class Sound {
   private params: AudioParam[] = [];
   private msg: SoundEvent = { type: 'pop', amount: 0, pan: 0, tone: 0, length: 0 };
   private feed = new Feed(); private values = new Float32Array(PARAMS.length); private voice: Voice = { ...PLAIN };
-  private shot = (type: SoundEvent['type'], amount: number, pan = 0): void => this.play(type, amount, pan);
+  private shot = (type: SoundEvent['type'], amount: number, pan = 0, tone = 0): void => this.play(type, amount, pan, tone);
 
   /** Slow part, done while loading: about a tenth of a second that would otherwise freeze the first key press. */
   async prepare(): Promise<void> {
