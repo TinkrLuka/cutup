@@ -7,8 +7,9 @@ import { Rng } from '../src/sim/rng.ts';
 
 const note = (t: { diagnostic(m: string): void }, m: string): void => t.diagnostic(m);
 const bounds = {
-  grip: { t60: [2.8, 3.8], top: [185, 215], b60: 36, lateral: 1.15 },
-  drift: { t60: [3.6, 5], top: [165, 195], b60: 40, lateral: 1.0 },
+  // the real car: 5.0 to 5.5 s, 155 to 157 mph
+  grip: { t60: [5, 5.7], top: [152, 160], b60: 42, lateral: 1.15 },
+  drift: { t60: [5, 6], top: [152, 160], b60: 44, lateral: 1.0 },
 } as const;
 
 for (const id of presets) {
