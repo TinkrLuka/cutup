@@ -7,10 +7,11 @@ import { sheet } from './temple.ts';
 
 type V = [number, number, number];
 type Side = 0 | 1 | 2 | 3; // south, east, north, west
-const WHITE = [KEEP, 0.5, 99, 3.6], DARK = [0.03, 0.028, 0.03, 0.9], BAR = [0.62, 0.6, 0.54, -1.9], GREY = [0.2, 0.205, 0.215, -1.3];
+const WHITE = [KEEP, 0.5, 99, 3.6], DARK = [0.03, 0.028, 0.03, 0.9], BAR = [0.62, 0.6, 0.54, -1.9], GREY = [0.2, 0.205, 0.215, -1.3], LACQUER = [0.05, 0.05, 0.056, -1.1];
 
 export class Keep {
   private g: Ground; private P: (u: number, v: number, z: number) => V; private a: number;
+  get heading(): number { return this.a; }
   constructor(g: Ground, x: number, y: number, a: number) { this.g = g; this.a = a; this.P = placer({ x, y, a }); }
 
   /** a place on one side: how far to the right seen from outside, how far out from the middle, how high */
@@ -20,10 +21,17 @@ export class Keep {
   walls(w: number, l: number, z: number, h: number): void {
     for (const s of [0, 1, 2, 3] as Side[]) { const half = s % 2 ? l : w, out = s % 2 ? w : l, a = this.on(s, -half, out, z), b = this.on(s, half, out, z), c = this.on(s, half, out, z + h), d = this.on(s, -half, out, z + h); this.g.home.at(a[0], a[1]).quad(a, b, c, d, this.face(s), [0, 0, 2 * half, h], [KEEP, 0.3, 2 * half, Math.max(3.55, Math.min(h, 3.8))]); }
   }
+  /** black lacquered boards in front of the lower part of the walls, each row over the one below, thin laths across them */
+  boards(w: number, l: number, z: number, h: number): void {
+    const { metal } = this.g, rows = Math.max(3, Math.round(h / 0.42)), side = h / rows;
+    for (const s of [0, 1, 2, 3] as Side[]) { const half = (s % 2 ? l : w) + 0.1, out = s % 2 ? w : l, n = this.face(s), a = this.a + (s % 2 ? Math.PI / 2 : 0); metal.at(...(this.on(s, 0, out, z).slice(0, 2) as [number, number]));
+      for (let i = 0; i < rows; i++) { const y0 = z + i * side, y1 = y0 + side; metal.quad(this.on(s, -half, out + 0.13, y0), this.on(s, half, out + 0.13, y0), this.on(s, half, out + 0.07, y1), this.on(s, -half, out + 0.07, y1), [n[0], n[1], 0.12], [0, 0, 1, 1], i % 2 ? LACQUER : [0.04, 0.04, 0.046, -1.1]); }
+      const m = Math.max(2, Math.round(half * 2 / 0.95)); for (let i = 0; i <= m; i++) { const p = this.on(s, (i / m * 2 - 1) * half, out + 0.12, z); metal.box(p[0], p[1], z, a, 0.07, 0.09, h, [0.03, 0.03, 0.035, -0.9]); } const t = this.on(s, 0, out + 0.12, z + h); metal.box(t[0], t[1], z + h, a, 2 * half + 0.1, 0.16, 0.12, LACQUER, true); }
+  }
   /** an opening with upright white bars */
-  window(s: Side, across: number, out: number, z: number, w: number, h: number, bars = 2): void {
+  window(s: Side, across: number, out: number, z: number, w: number, h: number, bars = 2, black = false): void {
     const a = this.a + (s % 2 ? Math.PI / 2 : 0), q = this.on(s, across, out + 0.02, z); this.g.metal.box(q[0], q[1], z, a, w, 0.06, h, DARK);
-    for (let i = 0; i < bars; i++) { const p = this.on(s, across - w / 2 + (i + 1) * w / (bars + 1), out + 0.07, z); this.g.metal.box(p[0], p[1], z, a, Math.min(0.17, w / bars / 1.9), 0.09, h, BAR); }
+    for (let i = 0; i < bars; i++) { const p = this.on(s, across - w / 2 + (i + 1) * w / (bars + 1), out + 0.07, z); this.g.metal.box(p[0], p[1], z, a, Math.min(0.17, w / bars / 1.9), 0.09, h, black ? LACQUER : BAR); }
   }
   pairs(s: Side, list: number[], out: number, z: number): void { for (const c of list) for (const k of [-0.62, 0.62]) this.window(s, c + k, out, z, 0.86, 1.5); }
 
