@@ -18,7 +18,9 @@ import { asphalt, concrete, glow, metal } from './surface.ts';
 import { Rng } from '../sim/rng.ts';
 import { signs, spot, type SignSheet } from './signs.ts';
 
-const SMOOTH = Number(new URLSearchParams(location.search).get('aa') ?? 0);
+const ask = (k: string, d: number): number => Number(new URLSearchParams(location.search).get(k) ?? d);
+/** samples for every edge, and the speed blur (off: a crisp picture) */
+const SMOOTH = ask('aa', 4), BLUR = ask('blur', 0);
 const TOP = 0.98; // concrete part of the side wall
 const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
 const lampOf = (k: number): number[] => { const v = Math.floor(k / 5) * 0.618 + 0.31, g = v - Math.floor(v); return g > 0.74 ? [0.84, 1, 0.94] : g < 0.34 ? [1, 0.53, 0.19] : [1, 0.8, 0.58]; };
@@ -50,7 +52,7 @@ export class Tokyo {
   /** left out of the picture in the wet road */
   readonly mirrorLess: THREE.Object3D[] = [];
   /** share of a frame the shutter is open; 0 switches the speed blur off */
-  readonly shutter = uniform(0.5);
+  readonly shutter = uniform(BLUR);
   private before = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());
   private wasView = new THREE.Matrix4(); private nowView = new THREE.Matrix4(); private fresh = true;
   cubeFaces = 1;
@@ -386,7 +388,7 @@ export class Tokyo {
       const move: N = at.sub(old).mul(this.shutter).mul(float(1).sub(mine)).clamp(-0.035, 0.035).toVar();
       const jitter: N = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       let sum: N = picture.sample(at).rgb, all: N = float(1);
-      for (const i of [-3, -2, -1, 1, 2, 3]) {
+      if (BLUR > 0) for (const i of [-3, -2, -1, 1, 2, 3]) {
         const q: N = at.add(move.mul(float(i).add(jitter).div(6))), cc: N = carAt(vec4(q.x.mul(2).sub(1), float(1).sub(q.y).mul(2).sub(1), depth.sample(q).r, 1)).toVar();
         const ok: N = float(1).sub(step(abs(cc.x), 1.15).mul(step(abs(cc.z), 2.45)).mul(step(0.05, cc.y)).mul(step(cc.y, 1.7))); // do not smear the car onto the road
         sum = sum.add(picture.sample(q).rgb.min(40).mul(ok)); all = all.add(ok);
