@@ -197,6 +197,17 @@ if (way < 0) board(lit, s - 0.72, 0, 8, 4.4, 1.05, [2, 0, 0, 0.75], cut(BOARD.pl
   /** light on a tree: colour near its foot, and how the lamp side leans */
   const plant = (list: number[][], lights: number[][], x: number, y: number, z: number, size: number, high: number): void => { list.push([x, y, z, size, rng.range(0, 6.28), high]); const q = bake.at(x, y + 3, z, 0, 0.2, 0); lights.push([q[0], q[1], q[2], speck(x, z)]); };
   { const [a, b] = plan.cherry; for (const e of [-1, 1]) for (let s = a + (e > 0 ? 3 : 8); s < b; s += rng.range(8.5, 11.5)) { if (lifted(s) || inHole(s, 12)) continue; const d = e * (w(s) + rng.range(2.9, 3.8)), [x, z] = spotAt(s, d); if (path.some((p) => Math.abs(p.s - s) > 40 && Math.hypot(p.x - x, p.z - z) < 11)) continue; const y = route.height(s) + wall(s, e) - 0.5; plant(blooms, bloomLight, x, y, z, rng.range(0.86, 1.15), 1); keep.push([x, z, 6.4]); } }
+  // the verge: tall grass pushing through the rail, a thicket behind it, broad-leaved trees at the edge of the wood. All in stretches, as the trees are
+  const reeds: number[][] = [], reedLight: number[][] = [], brush: number[][] = [], brushLight: number[][] = [], oaks: number[][] = [], oakLight: number[][] = [];
+  { const own = new Rng(plan.seed * 7 + 5), put = (list: number[][], lights: number[][], x: number, y: number, z: number, size: number, high: number, up: number, kind: number): void => { list.push([x, y, z, size, own.range(0, 6.28), high]); const q = bake.at(x, y + up, z, 0, 0.3, 0); const k = list === reeds ? 1 : 2.4, a0 = list === reeds ? 1 : 3.6; lights.push([q[0] * 1.7 * k + 0.07 * a0, q[1] * 1.7 * k + 0.085 * a0, q[2] * 1.7 * k + 0.1 * a0, kind]); };
+    const free2 = (s: number, x: number, z: number, room: number): boolean => !path.some((p) => Math.abs(p.s - s) > 30 && Math.hypot(p.x - x, p.z - z) < w(p.s) + room);
+    for (const e of [-1, 1]) for (let s = 2; s < n - 2; s += own.range(0.8, 1.5)) {
+      if (lifted(s) || inHole(s, 6)) continue; const high = wall(s, e), foot = w(s) + (high ? 1.5 : 0.62), view = within(s, plan.lookout, 4) && e * -hill > 0, blossoms = within(s, plan.cherry, 2), thick = 0.5 + 0.5 * Math.sin(s * 0.071 + e * 2) * Math.sin(s * 0.023 + 1.7);
+      for (const out of [own.range(0, 0.7), own.range(0.9, 2.4), own.range(2.4, 5.5)]) { if (own.next() > (view ? 0.35 : 0.62 + thick * 0.38) * (plan.snow ? 0.3 : 1)) continue; const [x, z] = spotAt(s, e * (foot + out)); if (!free2(s, x, z, 1)) continue; const g = land(x, z).y; if (g < 0.4) continue; put(reeds, reedLight, x, g - 0.06, z, own.range(0.75, 1.3) * (0.7 + thick * 0.5), own.range(0.7, 1.25), 0.5, own.next()); }
+      if (view) continue;
+      if (own.next() < 0.18 + thick * 0.3) { const [x, z] = spotAt(s, e * (foot + own.range(2, 5.4))); if (free2(s, x, z, 2.2)) { const g = land(x, z).y; if (g > 0.4) put(brush, brushLight, x, g - 0.1, z, own.range(0.75, 1.7), own.range(0.75, 1.15), 0.8, own.next()); } }
+      if (!blossoms && own.next() < 0.07 && !(e < 0 && Math.abs((s / LAMP.gap) % 1 - 0.5) * LAMP.gap < 7)) { const out = own.range(4.6, 8), [x, z] = spotAt(s, e * (foot + out)); if (free2(s, x, z, 6) && !oaks.some((q) => Math.hypot(q[0] - x, q[2] - z) < 6.5)) { const g = land(x, z).y; if (g > 0.4) { put(oaks, oakLight, x, g - 0.2, z, own.range(0.85, 1.35), own.range(0.95, 1.25), 3, own.next()); keep.push([x, z, 4.6]); } } }
+    } }
   const TREE = 6.6; for (let z = z0; z < z1; z += TREE) for (let x = x0; x < x1; x += TREE) {
     const px = x + rng.range(-2.7, 2.7), pz = z + rng.range(-2.7, 2.7), pick = rng.next(), size = rng.next(); if (fence(px, pz) < 26) continue;
     const i = Math.round((px - x0) / CELL), j = Math.round((pz - z0) / CELL), rough = grid[Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))]; const up = ((px - rough.near.x) * -az + (pz - rough.near.z) * ax) * hill > 0; if (rough.far > (up ? 215 : 105) || pick > (rough.far < 30 ? 0.92 : rough.far < 62 ? 0.5 : rough.far < 120 ? 0.26 : 0.17)) continue;
@@ -213,10 +224,12 @@ if (way < 0) board(lit, s - 0.72, 0, 8, 4.4, 1.05, [2, 0, 0, 0.75], cut(BOARD.pl
     const f = (a: number[][], n: number): { a: Float32Array; n: number } => ({ a: new Float32Array(a.flat()), n });
     return { stuff, order: -1, index: new Uint32Array(0), many: list.length, attrs: { spot: f(list.map((q) => q.slice(0, 4)), 4), turn: f(list.map((q) => q.slice(4, 6)), 2), light: f(lights, 4) }, ball: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 7] };
   };
+  /** the same in lots of about ninety metres, so that what you cannot see costs nothing */
+  const bunches = (stuff: string, list: number[][], lights: number[][]): Raw[] => { const lots = new Map<string, number[]>(); list.forEach((q, i) => { const k = `${Math.floor(q[0] / 90)},${Math.floor(q[2] / 90)}`; lots.set(k, [...(lots.get(k) ?? []), i]); }); return [...lots.values()].map((ids1) => crowd(stuff, ids1.map((i) => list[i]), ids1.map((i) => lights[i]))); };
   // the wood in stretches along the road, so what is behind you or far off to the side costs nothing
   const pickOf = (a: number[][], ids1: number[]): number[][] => ids1.map((i) => a[i]), BINS = 5, bins = Array.from({ length: BINS * 2 }, (): number[] => []);
   cedars.forEach((_, i) => { bins[Math.min(BINS - 1, Math.floor(along[i] / n * BINS)) + (away[i] < 26 ? 0 : BINS)].push(i); });
-  const crowds = [...bins.map((ids1, i) => crowd(i < BINS ? 'tree' : 'grove', pickOf(cedars, ids1), pickOf(glows, ids1))), crowd('bush', bushes, bushLight), crowd(plan.snow ? 'leaf' : 'blossom', blooms, bloomLight)].filter((q) => q.many);
+  const crowds = [...bins.map((ids1, i) => crowd(i < BINS ? 'tree' : 'grove', pickOf(cedars, ids1), pickOf(glows, ids1))), ...bunches('reed', reeds, reedLight), ...bunches('shrub', brush, brushLight), ...bunches('farleaf', oaks, oakLight), crowd('bush', bushes, bushLight), crowd(plan.snow ? 'leaf' : 'blossom', blooms, bloomLight)].filter((q) => q.many);
 
   // ---- the small town at the foot of the mountain, its lights seen from above
   const first: Lot[] = []; for (let i = 0; i < 1100 && first.length < 270; i++) {
@@ -314,6 +327,15 @@ function sugi(rows: number, each: number): Raw {
   return h.done('', 0);
 }
 /** A garden bush: only twigs, no trunk. A metre in radius. */
+/** A tuft of tall grass, one metre high: blades that rise together and bend over at their ends. uv: 1, height; glow x: tone of the blade. */
+function reed(): Raw {
+  const h = new Heap(), R = new Rng(9);
+  for (let q = 0; q < 24; q++) {
+    const a = R.range(0, 6.28), foot = R.range(0, 0.16), lean = R.range(0.12, 0.75), tall = R.range(0.55, 1.1), half = R.range(0.009, 0.02), c = Math.cos(a), s = Math.sin(a), tone = [R.next(), 0, 0]; let was: number[] | null = null;
+    for (const t of [0, 0.4, 0.75, 1]) { const o = foot + lean * t * t, y = tall * (t - 0.3 * t * t * lean), k = half * (1 - t * t * 0.96), nn = unit([c * 0.5 - s * 0.2, 0.75, s * 0.5 + c * 0.2]), at = (e: number): number => h.add([c * o - s * k * e, y, s * o + c * k * e], nn, tone, 1, t); const now = [at(-1), at(1)]; if (was) h.quad(was[0], was[1], now[1], now[0]); was = now; }
+  }
+  return h.done('', 0);
+}
 function shrub(): Raw {
   const h = new Heap(), R = new Rng(31);
   for (let q = 0; q < 46; q++) {
@@ -324,4 +346,4 @@ function shrub(): Raw {
 }
 
 /** the shapes that stand there many times */
-export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => sugi(19, 6), grove: () => cedar(9, 9), bush, blossom: cherry, leaf: () => broadleaf(), /** the same tree from far away */ farleaf: () => broadleaf(true), shrub };
+export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => sugi(19, 6), grove: () => cedar(9, 9), bush, blossom: cherry, leaf: () => broadleaf(), /** the same tree from far away */ farleaf: () => broadleaf(true), shrub, reed };

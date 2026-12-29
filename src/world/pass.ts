@@ -48,6 +48,12 @@ export function treeMaterial(whole = false): THREE.MeshBasicNodeMaterial {
     return mix(bark, needles, kind).mul(light.xyz.mul(up).mul(2.1).add(vec3(0.33, 0.42, 0.5).mul(moon))).mul(mix(float(1), deep.mul(whole ? 0.75 : 0.85).add(whole ? 0.32 : 0.2), kind));
   }, whole ? (kind, deep) => mix(float(1), far().a, kind.mul(smoothstep(0.35, 0.8, deep))) : (kind) => mix(float(1), bough().a, kind));
 }
+/** Tall grass: dark at the foot, dry and pale towards the tips. */
+export function reedMaterial(): THREE.MeshBasicNodeMaterial {
+  const tone: N = varying(attribute('glow', 'vec3').x);
+  return grown((_kind, deep, light, n) => { const own: N = fract(light.w.mul(13)), dry: N = smoothstep(0.35, 1, tone.mul(0.7).add(deep.mul(0.45)).add(own.mul(0.25)).add(night.snow.mul(0.5)));
+    return mix(vec3(0.07, 0.105, 0.03), vec3(0.3, 0.25, 0.125), dry).mul(deep.mul(0.85).add(0.2)).mul(light.xyz.mul(2.1).add(vec3(0.05, 0.055, 0.065)).add(vec3(0.05).mul(dot(n, vec3(...MOON)).max(0)))); }, null);
+}
 /** a bare twig with snow on it, drawn once */
 function bareTwig(): THREE.CanvasTexture {
   const c = document.createElement('canvas'), W = c.width = c.height = 512, g = c.getContext('2d')!; let seed = 5; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647; g.lineCap = 'round';
