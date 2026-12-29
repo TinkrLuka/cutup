@@ -11,9 +11,9 @@ await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }).catch((
 await page.addStyleTag({ content: 'body > *:not(canvas) { display: none !important }' });
 if (rest[0] === 'drive') { // drives itself along the lanes: x,y,heading seconds mph
   const [x, y, h] = rest[1].split(',').map(Number), secs = Number(rest[2] ?? 25), mph = Number(rest[3] ?? 38);
-  const r = await page.evaluate(async ([x, y, h, secs, mph]) => {
+  const r = await page.evaluate(async ([x, y, h, secs, mph, alone]) => {
     const c = window.cutup, { sim, car, road, traffic } = c, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)); c.quality.auto = false; c.quality.scale = 1.75; c.renderer.setPixelRatio(1.75);
-    const q = road.lane(y - 6000, x, h * Math.PI / 180); car.place(road, q.s, q.d, 5, q.yaw); traffic.setEnabled(true, car); c.rig.snap();
+    const q = road.lane(y - 6000, x, h * Math.PI / 180); car.place(road, q.s, q.d, 5, q.yaw); traffic.setEnabled(!alone, car); c.rig.snap();
     let lane = -1, u = 0; const spot = (l, s) => { let i = 1; while (i < l.at.length - 1 && l.at[i] < s) i++; const t = (s - l.at[i - 1]) / (l.at[i] - l.at[i - 1] || 1); return [l.x[i - 1] + (l.x[i] - l.x[i - 1]) * t, l.y[i - 1] + (l.y[i] - l.y[i - 1]) * t]; };
     const step = sim.step.bind(sim), me = { steer: 0, throttle: 0, brake: 0 }; let stuck = 0, swaps = 0, was = road.inTown, lanes = 0;
     sim.step = (i) => {
@@ -28,7 +28,7 @@ if (rest[0] === 'drive') { // drives itself along the lanes: x,y,heading seconds
     await new Promise((r) => setTimeout(r, 1200)); const a = [], cpu = []; let last = performance.now(), end = last + secs * 1000; c.probe.n = 0; c.probe.on = true;
     while (performance.now() < end) await new Promise(requestAnimationFrame); c.probe.on = false; for (let i = 0; i < c.probe.n; i++) { a.push(c.probe.dt[i]); cpu.push(c.probe.cpu[i]); } const s = [...a].sort((p, q) => p - q), k = [...cpu].sort((p, q) => p - q);
     return { frames: a.length, mean: a.reduce((p, q) => p + q, 0) / a.length, mid: s[a.length >> 1], worst: s.at(-1), p99: s[Math.floor(a.length * 0.99)], late: a.filter((v) => v > 20).length, cpuMid: k[a.length >> 1], cpu99: k[Math.floor(a.length * 0.99)], lanes, swaps, cars: traffic.live.reduce((p, q) => p + q, 0), poolLate: c.tokyo.townPool.late };
-  }, [x, y, h, secs, mph]); console.log(JSON.stringify(r)); await page.screenshot({ path: `shots/${out}-end.jpg`, type: 'jpeg', quality: 88 }); rest.length = 0;
+  }, [x, y, h, secs, mph, !!process.env.ALONE]); console.log(JSON.stringify(r)); await page.screenshot({ path: `shots/${out}-end.jpg`, type: 'jpeg', quality: 88 }); rest.length = 0;
 }
 let n = 0; for (const a of rest) {
   const [car, eye] = a.split('@'), [x, y, h, mph = 0, wait = 1.2] = car.split(',').map(Number), e = eye?.split(',').map(Number);

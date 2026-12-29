@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
 import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, MACHIYA, PAVE, PLASTER, STONEWALL, TIN } from './homesShape.ts';
 import { fronts, rooms, surface, SURFACE } from './photos.ts';
@@ -82,8 +82,10 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       c.assign(mix(vec3(0.28, 0.27, 0.255), vec3(0.4, 0.39, 0.37), conc.x).mul(conc.y.mul(-0.55).add(1)).mul(hash(vec2(floor(u), row)).mul(0.14).add(0.86)).mul(j.mul(-0.45).add(1)).mul(smoothstep(0.35, 0, p.y).mul(-0.4).add(1)));
     }).ElseIf(is(KEEP), () => { // white plaster under flood light, narrow barred windows
       const y: N = p.y.sub(floor(p.y.div(20)).mul(20)), g: N = float(3.1), x: N = mod(p.x, g).sub(g.mul(0.5)), tall: N = step(4, k.w), h: N = mix(float(0.55), float(1), step(3.5, k.w)), hole: N = cover(abs(x), 0.42, wx).mul(cover(abs(fract(p.y.div(4.4)).mul(4.4).sub(2.4)), 0.62, wy)).mul(step(3.9, k.w)).mul(step(1.4, p.x)).mul(step(p.x, k.z.sub(1.4))), bars: N = mix(cover(abs(mod(x, 0.17).sub(0.085)), 0.03, wx), float(0.35), smoothstep(0.03, 0.1, wx));
-      c.assign(mix(vec3(0.82, 0.82, 0.78).mul(conc.x.mul(0.18).add(0.84)).mul(conc.y.mul(-0.22).add(1)), vec3(0.05, 0.04, 0.035).add(bars.mul(0.4)), hole)); shine.assign(c.mul(vec3(1, 0.97, 0.86)).mul(0.62).mul(h)); void y; void tall;
+      c.assign(mix(vec3(0.82, 0.82, 0.78).mul(conc.x.mul(0.18).add(0.84)).mul(conc.y.mul(-0.22).add(1)), vec3(0.05, 0.04, 0.035).add(bars.mul(0.4)), hole)); const under: N = smoothstep(1.7, 0.1, k.w.sub(p.y)).mul(0.62).oneMinus(), side: N = n.x.mul(-0.32).add(n.y.mul(0.2)).add(0.72), spots: N = cos(p.x.mul(2.1)).mul(0.09).add(0.91); shine.assign(c.mul(vec3(1, 0.95, 0.82)).mul(0.88).mul(h).mul(under).mul(side).mul(spots).mul(smoothstep(0, 6, p.y).mul(-0.25).add(1.1))); void y; void tall;
     });
+    // a road may lead through the hills: they open up before you
+    If(is(HILL).and(positionWorld.sub(cameraPosition).length().lessThan(170)), () => { Discard(); });
     If(is(HILL), () => { const t: N = map4(grime.wear, at.yx.div(210)).toVar(); c.assign(vec3(0)); shine.assign(mix(vec3(0.0075, 0.0105, 0.0125), vec3(0.016, 0.021, 0.028), p.y.mul(0.8).add(t.y.mul(0.4)))); });
     const light: N = lightOn(at, n).toVar(), flat: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(3);
     // wet tiles and glass take up the glow of the sky over the city
@@ -106,7 +108,7 @@ function shopLook(): THREE.MeshBasicNodeMaterial {
     const bays: N = floor(wide.div(2.3)).max(1), bay: N = wide.div(bays), inBay: N = mod(p.x, bay), rim: N = max(cover(min(inBay, bay.sub(inBay)), 0.03, wx), max(cover(abs(p.y.sub(2.4)), 0.025, wy), max(step(p.y, 0.14), step(high.sub(0.06), p.y)))), door: N = cover(abs(abs(inBay.sub(bay.mul(0.5))).sub(0.03)), 0.012, wx).mul(step(abs(floor(p.x.div(bay)).sub(floor(bays.mul(0.5)))), 0.5)).mul(step(p.y, 2.4));
     const steel: N = mix(vec3(0.24, 0.24, 0.245), vec3(0.05, 0.045, 0.04), step(0.5, fract(seed.mul(13.1)))).mul(lightOn(at, n).add(0.08)), sheen: N = float(1).sub(into).pow(4).mul(0.5).add(0.03);
     const open: N = mix(pic.mul(1.2).mul(sheen.oneMinus()).add(vec3(0.13, 0.11, 0.12).mul(sheen)), steel, max(rim, door));
-    const old: N = map4(grime.wear, p.div(5).add(seed)).toVar(), slat: N = mix(sin(p.y.mul(Math.PI * 2 / 0.075)).mul(0.28).add(0.72), float(0.72), smoothstep(0.015, 0.04, wy)), grey: N = mix(vec3(0.34, 0.34, 0.33), vec3(0.3, 0.27, 0.21), step(0.5, fract(seed.mul(7.7)))).mul(slat).mul(old.y.mul(0.5).add(0.6)).mul(smoothstep(0.55, 0.9, old.w).mul(-0.4).add(1)).mul(lightOn(at, n));
+    const old: N = map4(grime.wear, p.div(5).add(seed)).toVar(), slat: N = mix(sin(p.y.mul(Math.PI * 2 / 0.075)).mul(0.28).add(0.72), float(0.72), smoothstep(0.015, 0.04, wy)), grey: N = mix(vec3(0.34, 0.34, 0.33), vec3(0.3, 0.27, 0.21), step(0.5, fract(seed.mul(7.7)))).mul(slat).mul(old.y.mul(0.22).add(0.78)).mul(smoothstep(0, 0.7, p.y).mul(0.3).add(0.7)).mul(cover(min(inBay, bay.sub(inBay)), 0.05, wx).mul(0.35).add(1)).mul(cover(abs(p.y.sub(0.06)), 0.05, wy).mul(-0.6).add(1)).mul(step(cover(abs(p.y.sub(0.95)), 0.025, wy).mul(cover(abs(inBay.sub(bay.mul(0.5))), 0.09, wx)), 0.5).mul(0.7).add(0.3)).mul(lightOn(at, n));
     return hazed(mix(open, grey, step(k.w, -0.5)));
   })() as N;
   return m;

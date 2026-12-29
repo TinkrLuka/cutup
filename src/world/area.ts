@@ -13,7 +13,7 @@ export const areaMaterials = (mirror: Mirror): Record<AreaStuff, THREE.Material>
 
 /** Asphalt up to the kerb, pavement behind it: slabs, the yellow strip for the blind, stains. */
 function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
-  return asphalt(mirror, { free: true, lines: () => float(0) as N, ground: ({ at, near, wide, far, base, paint, slab }: Ground) => {
+  return asphalt(mirror, { free: true, lines: () => float(0) as N, ground: ({ at, near, wide, far, base, paint, slab, dry }: Ground) => {
     const q: N = townDeep(at.yx).negate().toVar(), pave: N = step(0, q), w: N = max(fwidth(at.x), fwidth(at.y)).max(0.0008).toVar();
     const tile = 0.6, u: N = at.yx.div(tile), id: N = floor(u), e: N = abs(fract(u).sub(0.5)).mul(tile), seam: N = max(cover(float(tile / 2).sub(e.x), 0.005, w), cover(float(tile / 2).sub(e.y), 0.005, w)).mul(smoothstep(0.06, 0.015, w));
     const shade: N = mix(float(0.5), hash(id.add(0.5)), smoothstep(0.5, 0.12, w)), slabs: N = mix(vec3(0.17, 0.162, 0.15), vec3(0.115, 0.108, 0.1), smoothstep(0.35, 0.7, far.y)).mul(shade.mul(0.3).add(0.85)).mul(wide.y.mul(0.5).add(0.72)).mul(float(1).sub(seam.mul(0.6)));
@@ -27,7 +27,8 @@ function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
       const big: N = vec2(at.y.div(0.92), at.x.div(0.46)), odd: N = floor(big.y).mul(0.5), g: N = vec2(big.x.add(odd), big.y), gid: N = floor(g), e2: N = abs(fract(g).sub(0.5)).mul(vec2(0.92, 0.46)), gap: N = max(cover(float(0.46).sub(e2.x), 0.007, w), cover(float(0.23).sub(e2.y), 0.007, w)).mul(smoothstep(0.06, 0.015, w));
       const granite: N = mix(vec3(0.24, 0.235, 0.225), vec3(0.31, 0.3, 0.285), hash(gid.add(0.3))).mul(near.w.mul(0.3).add(0.8)).mul(wide.y.mul(0.4).add(0.75)).mul(gap.mul(-0.65).add(1)), rough: N = surface(SURFACE.stone, at.yx, 3.4).mul(0.8);
       const line: N = cover(abs(q.add(0.35)), 0.06, max(fwidth(q), 0.001)), tar: N = mix(base, surface(SURFACE.asphalt, at.yx, 3).mul(1.25).mul(wide.y.mul(0.5).add(0.7)), pave);
-      const own: N = mix(mix(granite, mix(granite, rough, smoothstep(-1.55, -1.45, q)), step(1.5, kind)), mix(tar, vec3(0.42), line.mul(0.75)), step(2.5, kind));
+      const own: N = mix(mix(granite, mix(granite, rough, smoothstep(-1.55, -1.45, q)), step(1.5, kind)), mix(tar, vec3(0.42), line.mul(0.75)), step(2.5, kind)).toVar();
+      const lawn: N = step(3.5, kind), turf: N = mix(surface(SURFACE.grass, at.yx, 3.1), surface(SURFACE.grass, at.yx.mul(0.73).add(7.3), 3.1), smoothstep(0.35, 0.65, wide.y)).mul(vec3(0.62, 0.8, 0.5)).mul(wide.z.mul(0.7).add(0.5)); own.assign(mix(own, turf, lawn)); dry.assign(max(dry, lawn.mul(lane)));
       base.assign(mix(base, own, lane)); slab.assign(mix(slab, step(kind, 2.5).mul(0.8), lane)); paint.assign(paint.mul(lane.oneMinus())); slab.assign(slab.max(pave.mul(lane.oneMinus()).mul(0.9)));
     }).Else(() => { slab.assign(pave.mul(0.9)); });
     paint.assign(paint.mul(pave.oneMinus()));

@@ -39,7 +39,7 @@ export function buildPart(part: Part, sheet: Sheet): Raw[] {
       street: { from: part.street[0], to: part.street[1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } }, part, own).out.flatMap((r) => split(r));
   }
   return build(part, sheet, { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.deck ?? null, shore: plan.shore, seed: plan.seed },
-    { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, mood: plan.mood, sides: plan.shore ? [-plan.shore] : undefined });
+    { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[plan.bare?.[0] ?? 0, n - (plan.bare?.[1] ?? 0)]], rings: 3, far: false, fenced: true, mood: plan.mood, sides: plan.shore ? [-plan.shore] : undefined });
 }
 export const build = (route: Route, sheet: Sheet, span: Span, plot?: Plot): Raw[] => new Builder(route, sheet, span, plot).out.flatMap((r) => split(r));
 

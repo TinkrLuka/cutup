@@ -25,6 +25,14 @@ export interface Exit { gate: number; chain: Placed[]; trip: Trip }
 /** Where a road is going and what still comes before it gets there. */
 export interface Trip { to: string; gate: number; /** the way it is driven */ link: Link; back: boolean; /** next stop on the way */ i: number; joiner: boolean }
 
+/** metres that two roads need between their middles, with a row of houses along each */
+const CLEAR = 96;
+/** The least distance between the middles of two roads, both going out from a town. */
+export function apart(a: Placed[], b: Placed[]): number {
+  const spots = (l: Placed[]): [number, number][] => l.flatMap((p) => { const q: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }, c = Math.cos(p.psi), n = Math.sin(p.psi), out: [number, number][] = []; for (let s = 0; s <= p.part.length; s += 24) { p.part.at(s, q); out.push([p.x + q.x * c - q.z * n, p.z + q.x * n + q.z * c]); } return out; });
+  let least = 1e9; const v = spots(b); for (const [x, z] of spots(a)) for (const [u, w] of v) least = Math.min(least, (x - u) ** 2 + (z - w) ** 2); return Math.sqrt(least);
+}
+
 /** worked out in the background, or here if nobody did */
 const fields = new Map<string, Field>();
 export const giveField = (name: string, f: Field): void => { fields.set(name, f); };
@@ -54,20 +62,36 @@ export class Country extends Endless {
   constructor(seed = 3, first = START) {
     super(seed, undefined, false);
     this.luck = new Rng(seed + 31);
-    this.settle(AREAS[first] ? first : START, 0, 0, 0); this.inTown = true; this.full = this.fate(PLACES[this.town!.name].busy);
+    this.settle(AREAS[first] ? first : START, 0, 0, 0); this.inTown = true; const at = PLACES[this.town!.name].spot; this.me.s = TOWN + at[1]; this.me.d = at[0]; this.showWays(); this.full = this.fate(PLACES[this.town!.name].busy);
   }
 
   /** Put a town into the world. */
   private settle(name: string, x: number, z: number, psi: number): Town {
     const map = AREAS[name], net = nets.get(name) ?? netOf(map); nets.set(name, net); const field = fieldFor(name), rim = rims.get(name) ?? rimOf(field); rims.set(name, rim);
     this.town = { name, map, field, net, rim, gates: gatesOf(map), x, z, psi };
-    this.exits = this.town.gates.map((_, gate) => this.wayOut(gate)); this.onTown(this.town);
-    for (const e of this.exits) { this.onPlan(e.chain[0].part); this.onPlace(e.chain[0]); }
+    // ways out come when you are on the streets: before that they could stand across the road you arrive on
+    this.exits = []; this.looked = { s: 1e9, d: 1e9 }; this.onTown(this.town);
     return this.town;
   }
   private wayOut(gate: number): Exit {
-    const t = this.town!, g = t.gates[gate], trip = this.tripFrom(t.name, gate), part = new Part(rampUp(this.luck)), w = this.toWorld(g.x, g.y);
-    return { gate, trip, chain: [{ part, s0: 0, x: w.x, z: w.z, psi: t.psi + g.out }] };
+    const t = this.town!, g = t.gates[gate], trip = this.tripFrom(t.name, gate), w = this.toWorld(g.x, g.y); let best: Exit | null = null, room = -1e9;
+    for (let k = 0; k < 6 && room < CLEAR; k++) { const e = { gate, trip, chain: [{ part: new Part(rampUp(this.luck)), s0: 0, x: w.x, z: w.z, psi: t.psi + g.out }] }, r = Math.min(this.outside(e.chain[0]) * 2, ...this.others(gate).map((o) => apart(e.chain, o))); if (r > room) { room = r; best = e; } }
+    return best!;
+  }
+  /** least metres between a ramp, after its first bend, and the edge of the town */
+  private outside(p: Placed): number { const b = this.town!.map.box, q: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }, c = Math.cos(p.psi), n = Math.sin(p.psi); let least = 1e9; for (let s = 130; s <= p.part.length; s += 24) { p.part.at(s, q); const w = this.toTown(p.x + q.x * c - q.z * n, p.z + q.x * n + q.z * c); least = Math.min(least, Math.max(w.x - b[2], b[0] - w.x, w.y - b[3], b[1] - w.y)); } return least; }
+  /** the other roads that stand at this town now */
+  private others(gate: number): Placed[][] { return [...this.exits.filter((e) => e.gate !== gate).map((e) => e.chain), ...(this.arrival.length ? [this.arrival] : [])]; }
+  /** Show the ways out that have room beside each other, the closest first. One that has none waits until you turn towards it. */
+  private showWays(): void {
+    const t = this.town!, x = this.me.d, y = this.me.s - TOWN, far = (g: number): number => Math.hypot(t.gates[g].x - x, t.gates[g].y - y);
+    const order = t.gates.map((_, g) => g).filter((g) => !(this.arrival.length && g === this.cameBy)).sort((a, b) => far(a) - (this.exits.some((e) => e.gate === a) ? 40 : 0) - far(b) + (this.exits.some((e) => e.gate === b) ? 40 : 0)), kept: Placed[][] = this.arrival.length ? [this.arrival] : [], keep: Exit[] = [];
+    for (const g of order) {
+      let e = this.exits.find((q) => q.gate === g); if (e && kept.some((o) => apart(e!.chain, o) < CLEAR)) { this.exits = this.exits.filter((q) => q !== e); e = undefined; }
+      if (!e) { const rest = this.exits; this.exits = keep; const n = this.wayOut(g); this.exits = rest; if (kept.some((o) => apart(n.chain, o) < CLEAR)) continue; this.exits.push(n); e = n; this.onPlan(n.chain[0].part); this.onPlace(n.chain[0]); }
+      keep.push(e); kept.push(e.chain);
+    }
+    this.exits = keep;
   }
   /** Where the way out of a town leads. */
   private tripFrom(town: string, gate: number): Trip {
@@ -122,15 +146,19 @@ export class Country extends Endless {
   private around(s: number): void {
     const t = this.town!, y = s - TOWN, x = this.me.d;
     if (this.arrival.length) {
-      const g = t.gates[this.cameBy]; if (Math.hypot(g.x - x, g.y - y) > 330) { this.arrival = []; const e = this.wayOut(this.cameBy); this.exits.push(e); this.onPlan(e.chain[0].part); this.onPlace(e.chain[0]); }
+      const g = t.gates[this.cameBy]; if (Math.hypot(g.x - x, g.y - y) > 330) this.arrival = [];
     }
+    if (Math.hypot(this.looked.d - x, this.looked.s - s) < 12) return; // now and then is enough
+    this.looked = { s, d: x }; this.showWays();
     for (const e of this.exits) {
       const g = t.gates[e.gate]; if (e.chain.length > 1 || Math.hypot(g.x - x, g.y - y) > 300) continue;
-      const first = e.chain[0], part = this.onward(e.trip)!; this.onPlan(part); first.part.at(first.part.length, this.end);
-      const c = Math.cos(first.psi), n = Math.sin(first.psi), p = { part, s0: first.part.length, x: first.x + this.end.x * c - this.end.z * n, z: first.z + this.end.x * n + this.end.z * c, psi: first.psi + this.end.psi }; e.chain.push(p); this.onPlace(p);
+      const first = e.chain[0], part = this.onward(e.trip)!; first.part.at(first.part.length, this.end);
+      const c = Math.cos(first.psi), n = Math.sin(first.psi), p = { part, s0: first.part.length, x: first.x + this.end.x * c - this.end.z * n, z: first.z + this.end.x * n + this.end.z * c, psi: first.psi + this.end.psi }; if (this.others(e.gate).some((o) => apart([p], o) < CLEAR)) { e.trip.i = 0; e.trip.joiner = false; continue; } e.chain.push(p); this.onPlan(part); this.onPlace(p);
     }
   }
   private cameBy = 0;
+  /** where you were when the ways out were chosen */
+  private looked: RoadPos = { s: 1e9, d: 1e9 };
   /** where you are, kept for choosing the ways out */
   readonly me: RoadPos = { s: 0, d: 0 };
 
@@ -161,7 +189,7 @@ export class Country extends Endless {
       const gate = t.gates.findIndex((g) => this.past(g, me.d, me.s - TOWN) > 26);
       let e = this.exits.find((q) => q.gate === gate);
       if (!e) { this.arrival = []; e = this.wayOut(gate); this.onPlan(e.chain[0].part); this.onPlace(e.chain[0]); } // back the way you came
-      this.exits = this.exits.filter((q) => q !== e); this.chain.splice(0, this.chain.length, ...e.chain); this.trip = e.trip; this.leftBy = gate; this.arrival = [];
+      this.exits = this.exits.filter((q) => q !== e && apart(q.chain, e!.chain) >= CLEAR); this.looked = { s: 1e9, d: 1e9 }; this.chain.splice(0, this.chain.length, ...e.chain); this.trip = e.trip; this.leftBy = gate; this.arrival = [];
       this.inTown = false; this.arriving = false; this.full = this.fate(e.trip.link.busy); this.coming = this.onward(this.trip) as Part; if (this.coming) this.onPlan(this.coming); this.onSoon(this.trip.to);
     }
     const o: RoadPos = { s: 0, d: 0 };

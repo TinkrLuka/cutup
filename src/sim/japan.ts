@@ -20,7 +20,7 @@ export const PLACES: Record<string, Place> = {
   magome: { title: 'Magome', part: 'Kiso valley', about: 'Post town from the age of the samurai', at: [137.568, 35.5265], spot: [-118, -51, 40], busy: [0.06, 0.2] },
   gion: { title: 'Kyoto', part: 'Kansai', about: 'Gion, wooden houses and lanterns', at: [135.775, 35.0037], spot: [5, -60, 180], busy: [0.25, 0.6] },
   dotonbori: { title: 'Osaka', part: 'Kansai', about: 'Dotonbori, along the canal', at: [135.5013, 34.6687], spot: [-80, 180, 180], busy: [0.6, 1.05] },
-  himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [0, -60, 8], busy: [0.25, 0.6] },
+  himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [-47, -70, 15], busy: [0.25, 0.6] },
   onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
 };
 

@@ -48,7 +48,7 @@ export const night = {
   /** clock of the traffic lights; where the field of the town begins, metres east and north */
   signal: uniform(0).setGroup(renderGroup) as N,
   townAt: uniform(new THREE.Vector2()).setGroup(renderGroup) as N,
-  /** what the narrow lanes of the town are paved with: 0 asphalt and pavement, 1 granite slabs, 2 slabs between field stones, 3 asphalt from wall to wall */
+  /** what the narrow lanes of the town are paved with: 0 asphalt and pavement, 1 granite slabs, 2 slabs between field stones, 3 asphalt from wall to wall, 4 none: there the same picture marks lawns */
   paving: uniform(0).setGroup(renderGroup) as N,
   byPart: uniform(0).setGroup(renderGroup) as N,
   /** colour of the lamps in the nearest tunnel */

@@ -6,8 +6,8 @@ import type { N } from './night.ts';
 // Photographed surfaces (CC0: ambientCG and Poly Haven, see README). Each set is a stack of pictures of one size.
 export const SIDE = 1024;
 /** wood, stone, grey tin, rusty tin, paving slabs, small setts, asphalt */
-export const SURFACE = { wood: 0, stone: 1, tin: 2, rust: 3, pavers: 4, setts: 5, asphalt: 6 };
-const SURFACES = ['wood', 'stone', 'tin-grey', 'tin', 'pavers', 'sidewalk', 'asphalt'];
+export const SURFACE = { wood: 0, stone: 1, tin: 2, rust: 3, pavers: 4, setts: 5, asphalt: 6, grass: 7 };
+const SURFACES = ['wood', 'stone', 'tin-grey', 'tin', 'pavers', 'sidewalk', 'asphalt', 'grass'];
 
 const stack = (n: number): THREE.DataArrayTexture => { const t = new THREE.DataArrayTexture(new Uint8Array(SIDE * SIDE * 4 * n), SIDE, SIDE, n); t.colorSpace = THREE.SRGBColorSpace; t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; return t; };
 export const surfaces = stack(SURFACES.length), fronts = stack(FRONTS.length);
@@ -18,11 +18,13 @@ export const leaves = new THREE.Texture(); leaves.colorSpace = THREE.SRGBColorSp
 export const rooms = new THREE.Texture(); rooms.colorSpace = THREE.SRGBColorSpace; rooms.flipY = false; rooms.generateMipmaps = true; rooms.minFilter = THREE.LinearMipmapLinearFilter; rooms.anisotropy = 8;
 /** photographed adverts of made-up shops: sixteen wide ones above, sixteen tall ones below */
 export const ads = new THREE.Texture(); ads.colorSpace = THREE.SRGBColorSpace; ads.flipY = false; ads.generateMipmaps = true; ads.minFilter = THREE.LinearMipmapLinearFilter; ads.anisotropy = 16;
+/** a picture that does not arrive must not stop the game: its surface stays dark */
+const into = (t: THREE.Texture, name: string): Promise<void> => new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}town/${name}.webp`).then((l) => { t.image = l.image; t.needsUpdate = true; }, () => { console.warn(`picture ${name} is missing`); });
 let loading: Promise<unknown> | null = null;
 export const loadPhotos = (): Promise<unknown> => loading ??= Promise.all([
-  new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}town/rooms.webp`).then((l) => { rooms.image = l.image; rooms.needsUpdate = true; }),
-  new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}town/leaves.webp`).then((l) => { leaves.image = l.image; leaves.needsUpdate = true; }),
-  new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}town/ads.webp`).then((l) => { ads.image = l.image; ads.needsUpdate = true; }),
+  into(rooms, 'rooms'),
+  into(leaves, 'leaves'),
+  into(ads, 'ads'),
   Promise.all(SURFACES.map(async (n, i) => (surfaces.image.data as Uint8Array).set(await fetched(n), i * SIDE * SIDE * 4))).then(() => { surfaces.needsUpdate = true; }),
   // the fourth channel of a front says where glass is
   Promise.all(FRONTS.map(async (_, i) => { const [p, m] = await Promise.all([fetched(`facade-${i}`), fetched(`mask-${i}`)]); for (let k = 0; k < p.length; k += 4) p[k + 3] = m[k]; (fronts.image.data as Uint8Array).set(p, i * SIDE * SIDE * 4); })).then(() => { fronts.needsUpdate = true; }),
