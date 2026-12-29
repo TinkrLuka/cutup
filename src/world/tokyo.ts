@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { caught, streetSize } from '../render/rx7Coat.ts';
+import { caught, caughtSoft, streetSize } from '../render/rx7Coat.ts';
 import { Fn, abs, renderOutput, float, screenCoordinate, step, uniform, instancedBufferAttribute, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -264,9 +264,10 @@ export class Tokyo {
     if (this.turn || jumped) for (let i = 0; i < (jumped ? 6 : this.cubeFaces); i++) {
       if (this.face === 5) this.filled = true;
       this.face = (this.face + 1) % 6;
-      const look = faces.children[this.face].getWorldDirection(this.way), ax = Math.abs(look.x), ay = Math.abs(look.y), az = Math.abs(look.z), flip = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? -1 : 1;
-      (caught.array as THREE.Vector3[])[ax > ay && ax > az ? (look.x * flip > 0 ? 0 : 1) : ay > az ? (look.y > 0 ? 2 : 3) : look.z > 0 ? 4 : 5].copy(faces.position);
-      this.cube.texture.mipmapsAutoUpdate = this.face === 5; // the soft copies once per round
+      const look = faces.children[this.face].getWorldDirection(this.way), ax = Math.abs(look.x), ay = Math.abs(look.y), az = Math.abs(look.z);
+      (caught.array as THREE.Vector3[])[ax > ay && ax > az ? (look.x > 0 ? 0 : 1) : ay > az ? (look.y > 0 ? 2 : 3) : look.z > 0 ? 4 : 5].copy(faces.position);
+      const soften = this.face % 3 === 2; this.cube.texture.mipmapsAutoUpdate = soften; // the soft copies twice per round
+      if (soften) (caughtSoft.array as THREE.Vector3[]).forEach((v, i) => v.copy((caught.array as THREE.Vector3[])[i]));
       renderer.setRenderTarget(this.cube, this.face);
       renderer.render(scene, faces.children[this.face] as THREE.PerspectiveCamera);
     }
