@@ -55,7 +55,7 @@ export const PLANS: PartPlan[] = [
     pieces: [...upTo(486, [go(60), go(150, 0), go(90, 0), turn(340, 18, 0)]), plaza(13), go(38, 0), turn(300, -26, 0), go(150, 0), turn(420, 10, 0), go(50, 0), go(150, H), go(60)] },
   { name: 'osaka canal', look: 'street', place: 'osaka', lamp: [1, 0.72, 0.46], seed: 61,
     street: { glow: [0.5, 0.22, 0.1], walk: 3, crossings: [{ at: 408, kind: 'zebra', side: 0 }, { at: 680, kind: 'zebra', side: 0 }], level: 1.5, under: 0, roof: [715, 845] },
-    pieces: [go(60), go(170, 1.5), go(60, 1.5), turn(420, 14, 1.5), go(75, 1.5), turn(340, -26, 1.5), go(150, 1.5), go(170, H), go(60)] },
+    pieces: [go(60), go(150, 1.5), go(80, 1.5), turn(420, 14, 1.5), go(75, 1.5), turn(340, -26, 1.5), go(174, 1.5), go(150, H), go(60)] },
   // short pieces of city highway that lead from one to the next
   { name: 'long bends', joiner: true, look: 'highway', pieces: [go(34), turn(230, 24), turn(190, -32), go(34)], lamp: WARM, screens: 0.5, seed: 41 },
   { name: 'old town', joiner: true, look: 'highway', pieces: [go(34), turn(170, -40), turn(210, 26), go(40)], lamp: SODIUM, screens: 0.15, seed: 77 },
