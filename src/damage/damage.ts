@@ -29,6 +29,8 @@ export interface DamageOptions {
   creases?: boolean;
   /** windows drawn on a painted band: how that band looks with cracked glass, and with the glass gone but the frame still there */
   panes?: [cracked: THREE.Material, open: THREE.Material];
+  /** height of the line where the front and the rear bumper of a one-piece body end, metres */
+  seams?: [front: number, rear: number];
   /** upper limit of vertices to add detail to; denser models are used as they are */
   maxVertices?: number;
 }
@@ -101,7 +103,7 @@ export class DamageModel {
   /** this object hangs crooked now, or (gone) is about to be drawn or to move on its own */
   onMoved: (object: THREE.Object3D, gone: boolean) => void = () => {};
   private touched = false;
-  private shrug = 0; private soft = 1; private dings = false; private creases = false; private fold = 0.29; private count = 0; private drawn: DamageOptions['panes'];
+  private shrug = 0; private soft = 1; private dings = false; private creases = false; private fold = 0.29; private count = 0; private drawn: DamageOptions['panes']; private seams: [number, number] = [0, 0];
   private hanging = 0; private clock = 0; private inv = new THREE.Matrix4(); private h1 = new THREE.Matrix4(); private h2 = new THREE.Matrix4(); private turnTo = new THREE.Euler();
   /** worst bend so far at each end, 0..1 */
   front = 0; rear = 0;
@@ -132,6 +134,8 @@ export class DamageModel {
     for (const m of meshes) this.bounds.expandByObject(m);
     this.bounds.applyMatrix4(toCar);
 
+    const low = this.bounds.min, high = this.bounds.max, long = high.z - low.z, line = low.y + (high.y - low.y) * 0.42;
+    this.seams = options.seams ?? [line, line];
     if (carve) {
       const named = meshes.some((m) => LOOSE[0][0].test(m.name));
       const extra: THREE.Mesh[] = [];
@@ -141,7 +145,13 @@ export class DamageModel {
         if (Array.isArray(m.material)) continue;
         if (maxEdge > 0 && total < maxVertices) refine(m, maxEdge);
         if (isGlass(m)) extra.push(...split(m, toCar, paneOf));
-        else if (m === biggest && !named) extra.push(...split(m, toCar, this.partOf));
+        else if (m === biggest && !named) {
+          // cut along straight lines first, so no panel ends in saw teeth
+          const wide = (high.x - low.x) * 0.41, cuts: [0 | 1 | 2, number][] = [[2, low.z + long * 0.05], [2, low.z + long * 0.075], [2, low.z + long * 0.29], [2, low.z + long * 0.93], [1, this.seams[0]], [0, -wide], [0, wide]];
+          if (this.seams[1] !== this.seams[0]) cuts.push([1, this.seams[1]]);
+          for (const [axis, at] of cuts) slice(m, toCar, axis, at);
+          extra.push(...split(m, toCar, this.partOf));
+        }
       }
       meshes = meshes.concat(extra).filter((m) => m.geometry.getAttribute('position').count > 0);
     }
@@ -186,10 +196,9 @@ export class DamageModel {
   /** which panel of a one-piece body a small face belongs to */
   private partOf = (c: THREE.Vector3, n: THREE.Vector3): string => {
     const b = this.bounds;
-    const len = b.max.z - b.min.z, tall = b.max.y - b.min.y;
-    const f = (c.z - b.min.z) / len, h = (c.y - b.min.y) / tall;
-    if (f < 0.075 && h < 0.42) return 'bumper front';
-    if (f > 0.93 && h < 0.42) return 'bumper rear';
+    const f = (c.z - b.min.z) / (b.max.z - b.min.z);
+    if (f < 0.075 && c.y < this.seams[0]) return 'bumper front';
+    if (f > 0.93 && c.y < this.seams[1]) return 'bumper rear';
     if (f > 0.05 && f < 0.29 && n.y > 0.75 && Math.abs(c.x) < (b.max.x - b.min.x) * 0.41) return 'hood';
     return '';
   };
@@ -593,6 +602,38 @@ function refine(m: THREE.Mesh, maxEdge: number): void {
 /** windows of a one-piece cabin, by the way each face looks */
 const paneOf = (c: THREE.Vector3, n: THREE.Vector3): string =>
   n.y > 0.9 || n.y < -0.5 ? 'cabin top' : Math.abs(n.x) > 0.75 ? (n.x > 0 ? 'glass right' : 'glass left') + (c.z < 0.2 ? ' a' : ' b') : n.z < 0 ? 'windshield' : 'glass rear';
+
+/** Cut every face that crosses a plane of car space in two, so a panel can end there in a straight line. */
+function slice(mesh: THREE.Mesh, toCar: THREE.Matrix4, axis: 0 | 1 | 2, at: number): void {
+  const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry, pos = g.getAttribute('position');
+  mesh.updateMatrixWorld(true);
+  const m = toCar.clone().multiply(mesh.matrixWorld), p = new THREE.Vector3(), side = new Float32Array(pos.count);
+  // corners closer than a centimetre count as on the line: no needle-thin faces
+  for (let i = 0; i < pos.count; i++) { const d = p.fromBufferAttribute(pos, i).applyMatrix4(m).getComponent(axis) - at; side[i] = Math.abs(d) < 0.01 ? 0 : d; }
+  // a corner is an old one, or a mix of two old ones, always from the low side to the high side so neighbours agree
+  type Corner = [low: number, high: number, t: number];
+  const out: Corner[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const own = [i, i + 1, i + 2];
+    if (!own.some((v) => side[v] < 0) || !own.some((v) => side[v] > 0)) { for (const v of own) out.push([v, v, 0]); continue; }
+    for (const sign of [-1, 1]) {
+      const ring: Corner[] = [];
+      for (let k = 0; k < 3; k++) {
+        const a = own[k], b = own[(k + 1) % 3];
+        if (side[a] * sign >= 0) ring.push([a, a, 0]);
+        if (side[a] * side[b] < 0) { const [l, h] = side[a] < 0 ? [a, b] : [b, a]; ring.push([l, h, side[l] / (side[l] - side[h])]); }
+      }
+      for (let k = 1; k + 1 < ring.length; k++) out.push(ring[0], ring[k], ring[k + 1]);
+    }
+  }
+  const made = new THREE.BufferGeometry();
+  for (const key of Object.keys(g.attributes)) {
+    const src = g.getAttribute(key), w = src.itemSize, arr = new Float32Array(out.length * w);
+    out.forEach(([l, h, t], n) => { for (let k = 0; k < w; k++) { const v = src.getComponent(l, k); arr[n * w + k] = v + (src.getComponent(h, k) - v) * t; } });
+    made.setAttribute(key, new THREE.BufferAttribute(arr, w));
+  }
+  mesh.geometry = made;
+}
 
 /** Move the faces of a mesh into new meshes by name. Faces named '' stay. Returns the new meshes. */
 function split(mesh: THREE.Mesh, toCar: THREE.Matrix4, nameOf: (centre: THREE.Vector3, normal: THREE.Vector3) => string): THREE.Mesh[] {
