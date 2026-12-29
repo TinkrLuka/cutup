@@ -44,6 +44,7 @@ export function facade(): THREE.MeshBasicNodeMaterial {
     const slats: N = mix(slat, float(0.5), smoothstep(0.02, 0.06, wv));
     wall = mix(wall, vec3(0.2, 0.205, 0.2).mul(slats.mul(0.75).add(0.2)).mul(b.y.mul(0.6).add(0.4)), box);
     wall = wall.mul(mix(float(1), float(0.62), step(7.5, kind).mul(step(kind, 8.5))));
+    wall = mix(wall, vec3(0.6, 0.63, 0.68), smoothstep(0.5, 0.9, nor.y).mul(night.snow));
 
     // window grid
     const cw: N = kind.lessThan(0.5).select(float(5.6), kind.lessThan(1.5).select(float(1.5).add(fract(seed.mul(31)).mul(1.6)), kind.lessThan(2.5).select(float(3.2), float(1.7))));
@@ -103,7 +104,7 @@ export function facade(): THREE.MeshBasicNodeMaterial {
     const grid: N = mix(wall.mul(light), pane, hole);
     let col1: N = mix(mix(grid, flats, flat.mul(float(1).sub(plain))), wall.mul(light), plain);
     // roofs are dark, with the glow of the streets on their edges
-    col1 = mix(col1, vec3(0.05, 0.05, 0.052).mul(light.add(0.012)).mul(b.y.add(0.4)), roof);
+    col1 = mix(col1, mix(vec3(0.05, 0.05, 0.052), vec3(0.6, 0.63, 0.68), night.snow).mul(light.add(0.012)).mul(b.y.add(0.4)), roof);
     // tall towers: red aircraft lamps are separate; here a soft dark top
     return hazed(col1);
   })() as N;

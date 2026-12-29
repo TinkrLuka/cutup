@@ -8,7 +8,8 @@ import coast from './coast.json' with { type: 'json' };
 type P = [number, number];
 const W = 1200, H = 700, K = 0.815; // K: how much narrower a degree east is than one north, at this latitude
 interface View { x: number; y: number; w: number; h: number; lon: number; lat: number; per: number }
-const LAND: View = { x: 0, y: 0, w: W, h: H, lon: 130.35, lat: 37.3, per: 148 }, CITY: View = { x: 842, y: 330, w: 334, h: 346, lon: 139.5, lat: 35.79, per: 1010 };
+const LAND: View = { x: 0, y: 0, w: W, h: H, lon: 130.35, lat: 37.3, per: 148 }, CITY: View = { x: 842, y: 330, w: 334, h: 346, lon: 139.5, lat: 35.79, per: 1010 }, NORTH: View = { x: 430, y: 16, w: 252, h: 214, lon: 138.7, lat: 45.75, per: 39 };
+const FAR = ['sapporo'], viewOf = (n: string): View => TOKYO.includes(n) ? CITY : FAR.includes(n) ? NORTH : LAND;
 const put = (v: View, [lon, lat]: P): P => [v.x + (lon - v.lon) * K * v.per, v.y + (v.lat - lat) * v.per];
 const txt = (n: number): string => n.toFixed(1), TOKYO = ['shibuya', 'kabukicho', 'ginza', 'tokyotower', 'yanaka', 'asakusa', 'denenchofu', 'minatomirai', 'daikoku'];
 const line = (p: P[]): string => { // a road that bends softly through its points
@@ -17,9 +18,9 @@ const line = (p: P[]): string => { // a road that bends softly through its point
 const points = (l: Link): P[] => [PLACES[l.a].at, ...l.via.map((v) => v.at), PLACES[l.b].at];
 const landIn = (v: View): string => (coast as P[][]).map((r) => `M${r.map((q) => put(v, q).map(txt).join(' ')).join('L')}Z`).join('');
 /** names that would lie on a road or on each other go to another side */
-const SIDE: Record<string, [number, number, string]> = { asakusa: [11, 4, 'start'], daikoku: [11, 6, 'start'], denenchofu: [-11, 8, 'end'], fujiyoshida: [12, 6, 'start'], gion: [12, -10, 'start'], dotonbori: [10, 20, 'start'], himeji: [-11, -4, 'end'], onomichi: [0, 24, 'middle'], magome: [-12, 6, 'end'], shibuya: [-10, 14, 'end'], kabukicho: [-10, 0, 'end'], ginza: [11, 5, 'start'], tokyotower: [10, 16, 'start'], yanaka: [11, -4, 'start'], minatomirai: [-11, 6, 'end'] };
+const SIDE: Record<string, [number, number, string]> = { asakusa: [11, 4, 'start'], daikoku: [11, 6, 'start'], denenchofu: [-11, 8, 'end'], fujiyoshida: [12, 6, 'start'], gion: [12, -10, 'start'], dotonbori: [10, 20, 'start'], himeji: [-11, -4, 'end'], onomichi: [0, 24, 'middle'], sapporo: [12, 4, 'start'], magome: [-12, 6, 'end'], shibuya: [-10, 14, 'end'], kabukicho: [-10, 0, 'end'], ginza: [11, 5, 'start'], tokyotower: [10, 16, 'start'], yanaka: [11, -4, 'start'], minatomirai: [-11, 6, 'end'] };
 
-const HUSH = new Set(['Kobotoke Tunnel', 'Otsuki', 'Lake Ashi', 'Misaka Tunnel', 'Setagaya', 'Ueno', 'Tatsumi', 'Nihonbashi', 'Iriya', 'Meguro', 'Hakozaki Junction', 'Hodogaya Tunnel', 'Akasaka', 'Shimbashi', 'Ichinohashi Junction', 'Umeda', 'Waseda', 'Honmoku', 'Bay Bridge']), LEFT = new Set(['Kobe harbour', 'Irohazaka, Nikko', 'Sasago Tunnel', 'Hakone', 'Setagaya', 'Yamate Tunnel', 'Hodogaya Tunnel']);
+const HUSH = new Set(['Niseko', 'Kobotoke Tunnel', 'Otsuki', 'Lake Ashi', 'Misaka Tunnel', 'Setagaya', 'Ueno', 'Tatsumi', 'Nihonbashi', 'Iriya', 'Meguro', 'Hakozaki Junction', 'Hodogaya Tunnel', 'Akasaka', 'Shimbashi', 'Ichinohashi Junction', 'Umeda', 'Waseda', 'Honmoku', 'Bay Bridge']), LEFT = new Set(['Kobe harbour', 'Irohazaka, Nikko', 'Sasago Tunnel', 'Hakone', 'Setagaya', 'Yamate Tunnel', 'Hodogaya Tunnel']);
 export class Chart {
   pick: string; private road: Country; private me: () => { s: number; d: number; yaw: number };
   private names = Object.keys(PLACES);
@@ -28,7 +29,7 @@ export class Chart {
   open(): void { this.pick = this.road.town?.name ?? this.road.trip?.to ?? this.pick; }
   /** the next place in this direction of the screen */
   move(dx: number, dy: number): void {
-    const at = (n: string): P => put(TOKYO.includes(n) ? CITY : LAND, PLACES[n].at), o = at(this.pick); let best = this.pick, far = 1e9;
+    const at = (n: string): P => put(viewOf(n), PLACES[n].at), o = at(this.pick); let best = this.pick, far = 1e9;
     for (const n of this.names) { if (n === this.pick) continue; const q = at(n), x = q[0] - o[0], y = q[1] - o[1], on = x * dx + y * dy, off = Math.abs(x * dy - y * dx); if (on < 4) continue; const d = on + off * 2.2; if (d < far) { far = d; best = n; } }
     this.pick = best;
   }
@@ -54,12 +55,14 @@ export class Chart {
   page(): string {
     const sel = PLACES[this.pick], here = this.road.inTown && this.road.town?.name === this.pick, in2 = (q: P): boolean => q[0] > 139.52 && q[0] < 139.85 && q[1] > 35.44 && q[1] < 35.78;
     const country = LINKS.filter((l) => !points(l).every(in2)).map((l) => `<path d="${line(points(l).map((q) => put(LAND, q)))}"/>`).join(''), city = LINKS.filter((l) => TOKYO.includes(l.a) || TOKYO.includes(l.b)).map((l) => `<path d="${line(points(l).map((q) => put(CITY, q)))}"/>`).join('');
+    const up = (q: P): boolean => q[1] > 40.5, north = LINKS.filter((l) => FAR.includes(l.a) || FAR.includes(l.b)).map((l) => `<path d="${line(points(l).map((q) => put(NORTH, q)))}"/>`).join('');
     const sights = new Map<string, P>(); for (const l of LINKS) for (const v of l.via) sights.set(v.name, v.at); const tick = (v: View, only: (q: P) => boolean): string => [...sights].filter(([, q]) => only(q)).map(([n, q]) => { const [x, y] = put(v, q), left = LEFT.has(n); if (HUSH.has(n)) return `<g class="sight"><circle cx="${txt(x)}" cy="${txt(y)}" r="2.6"/></g>`; return `<g class="sight"><circle cx="${txt(x)}" cy="${txt(y)}" r="2.6"/><text x="${txt(x + (left ? -7 : 7))}" y="${txt(y + (n === 'Kobe harbour' ? 15 : 4))}" text-anchor="${left ? 'end' : 'start'}">${n}</text></g>`; }).join('');
     const me = this.spot(), pin = (v: View): string => { const [x, y] = put(v, me); return `<circle class="you" cx="${txt(x)}" cy="${txt(y)}" r="12"/>`; }, [tx, ty] = put(LAND, [139.72, 35.64]);
-    return `<svg class="japan" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><defs><clipPath id="cut"><rect x="${CITY.x}" y="${CITY.y}" width="${CITY.w}" height="${CITY.h}"/></clipPath></defs>
-<path class="land" d="${landIn(LAND)}"/><g class="roads">${country}</g>${tick(LAND, (q) => !in2(q))}${this.names.filter((n) => !TOKYO.includes(n)).map((n) => this.dot(n, LAND)).join('')}
+    return `<svg class="japan" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><defs><clipPath id="cut"><rect x="${CITY.x}" y="${CITY.y}" width="${CITY.w}" height="${CITY.h}"/></clipPath><clipPath id="cut2"><rect x="${NORTH.x}" y="${NORTH.y}" width="${NORTH.w}" height="${NORTH.h}"/></clipPath></defs>
+<path class="land" d="${landIn(LAND)}"/><g class="roads">${country}</g>${tick(LAND, (q) => !in2(q) && !up(q))}${this.names.filter((n) => viewOf(n) === LAND).map((n) => this.dot(n, LAND)).join('')}
 <rect class="frame" x="${txt(tx - 19)}" y="${txt(ty - 26)}" width="38" height="56"/><path class="lead" d="M${txt(tx - 19)} ${txt(ty + 30)}L${CITY.x} ${CITY.y}M${txt(tx + 19)} ${txt(ty + 30)}L${CITY.x + CITY.w} ${CITY.y}"/><text class="big" x="${txt(tx - 26)}" y="${txt(ty - 6)}" text-anchor="end">Tokyo</text>
-<g clip-path="url(#cut)"><rect class="sea" x="${CITY.x}" y="${CITY.y}" width="${CITY.w}" height="${CITY.h}"/><path class="land" d="${landIn(CITY)}"/><g class="roads">${city}</g>${tick(CITY, in2)}${this.names.filter((n) => TOKYO.includes(n)).map((n) => this.dot(n, CITY)).join('')}${in2(me) ? pin(CITY) : ''}</g><rect class="frame" x="${CITY.x}" y="${CITY.y}" width="${CITY.w}" height="${CITY.h}"/>${in2(me) ? '' : pin(LAND)}</svg>
+<g clip-path="url(#cut)"><rect class="sea" x="${CITY.x}" y="${CITY.y}" width="${CITY.w}" height="${CITY.h}"/><path class="land" d="${landIn(CITY)}"/><g class="roads">${city}</g>${tick(CITY, in2)}${this.names.filter((n) => TOKYO.includes(n)).map((n) => this.dot(n, CITY)).join('')}${in2(me) ? pin(CITY) : ''}</g><rect class="frame" x="${CITY.x}" y="${CITY.y}" width="${CITY.w}" height="${CITY.h}"/>${in2(me) || up(me) ? '' : pin(LAND)}
+<g clip-path="url(#cut2)"><rect class="sea" x="${NORTH.x}" y="${NORTH.y}" width="${NORTH.w}" height="${NORTH.h}"/><path class="land" d="${landIn(NORTH)}"/><g class="roads">${north}</g>${tick(NORTH, up)}${FAR.map((n) => this.dot(n, NORTH)).join('')}${up(me) ? pin(NORTH) : ''}</g><rect class="frame" x="${NORTH.x}" y="${NORTH.y}" width="${NORTH.w}" height="${NORTH.h}"/><text class="big" x="${NORTH.x + 14}" y="${NORTH.y + 28}">Hokkaido</text></svg>
 <aside><h1>Map</h1>${this.streets()}<div class="chosen"><h2>${sel.title}</h2><p>${sel.about}. ${sel.part}</p><button data-start="1" data-on>${here ? 'Start again here' : 'Start here'}<kbd>Enter</kbd></button></div></aside><button class="close" data-close="1">Back to the road <kbd>Esc</kbd></button><small class="credit">Streets © OpenStreetMap contributors. Coast: Natural Earth</small>`;
   }
 }

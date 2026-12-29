@@ -150,7 +150,7 @@ export class Tokyo {
     const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(FAR_OFF); light.fill(0);
     for (let j = 0; j < f.ny; j++) put.set(made.deep.subarray(j * f.nx, (j + 1) * f.nx), j * TOWN_SIZE);
     for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
-    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps;
+    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps; night.snow.value = t.map.snow ? 1 : 0;
     this.toPour = made.meshes.map((raw) => ({ raw, t }));
   }
   private toPour: { raw: Raw; t: Town }[] = [];

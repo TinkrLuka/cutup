@@ -97,6 +97,8 @@ export class Car {
 
   readonly wheelW = new Float64Array(4);
   readonly wheelLoad = new Float64Array(4);
+  /** how much of its grip the road gives: 1 dry or wet, less on snow */
+  slick = 1;
   /** combined slip per wheel, 1 = peak grip */
   readonly wheelSlip = new Float64Array(4);
   readonly wheelX = new Float64Array(4);
@@ -271,10 +273,10 @@ export class Car {
     // Holding the steer key always turns the car: the tires get help for as long as you hold it, more at speed.
     const held = Math.abs(this.steerInput); this.hold += (held - this.hold) * (1 - Math.exp(-(held > this.hold ? 25 : 5) * dt));
     const aid = STEER_HELP + STEER_HELP_FAST * smooth(speedU, 20, 75), helped = 1 + aid * this.hold, bite = K.bendGrip + K.bendBite * Math.max(this.brake, 1 - this.throttle);
-    const agile = helped * (1 + K.fastGrip * fast + this.bend * bite); // a little extra bite at speed, so lane changes stay quick
+    const agile = this.slick * helped * (1 + K.fastGrip * fast + this.bend * bite); // a little extra bite at speed, so lane changes stay quick
     const cap = ((tune.grip * agile) / helped) * (1 + aid) * (K.gravity + press / mass); // rough cornering limit, m/s^2
     // faster than the bend allows: the car eases off by itself instead of ploughing into the wall
-    const most = tune.grip * (1 + aid) * (1 + K.fastGrip * fast + K.bendGrip) * (K.gravity + press / mass) * K.bendEdge;
+    const most = this.slick * tune.grip * (1 + aid) * (1 + K.fastGrip * fast + K.bendGrip) * (K.gravity + press / mass) * K.bendEdge;
     const past = bendK && !this.drift && !input.handbrake && slide < 0.5 ? clamp((need / most - 1) * 4 + 0.7, 0, 1) : 0; // the gas goes first, on its own
     this.ease += (past - this.ease) * (1 - Math.exp(-10 * dt));
     this.over = this.ease * Math.min(1, this.bend * 2.5); // real slowing only while you steer into it

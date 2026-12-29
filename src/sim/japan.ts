@@ -26,6 +26,7 @@ export const PLACES: Record<string, Place> = {
   dotonbori: { title: 'Osaka', part: 'Kansai', about: 'Dotonbori, along the canal', at: [135.5013, 34.6687], spot: [-80, 180, 180], busy: [0.6, 1.05] },
   himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [-47, -70, 15], busy: [0.25, 0.6] },
   onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
+  sapporo: { title: 'Sapporo', part: 'Hokkaido', about: 'Susukino in deep snow', at: [141.3535, 43.0555], spot: [130, 26, 260], busy: [0.3, 0.55] },
 };
 
 export interface Stop { theme: string; name: string; /** degrees east and north */ at: [number, number] }
@@ -45,6 +46,9 @@ export const LINKS: Link[] = [
   { a: 'ginza', ga: 'Yanaka', b: 'asakusa', gb: 'Ginza', busy: CITY, via: [stop('office canyon', 'Nihonbashi', 139.775, 35.684)] },
   { a: 'asakusa', ga: 'Ueno', b: 'yanaka', gb: 'Ginza', busy: CITY, via: [stop('old town', 'Iriya', 139.784, 35.721)] },
   { a: 'asakusa', ga: 'Mukojima', b: 'minatomirai', gb: 'Bay', busy: LAND, via: [stop('loop', 'Hakozaki Junction', 139.787, 35.68), stop('bay road', 'Tatsumi', 139.81, 35.645)] },
+  // north
+  { a: 'yanaka', ga: 'Nikko', b: 'sapporo', gb: 'Hakodate', busy: WILD, via: [stop('pass', 'Hakkoda', 140.88, 40.65), stop('white tunnel', 'Seikan Tunnel', 140.33, 41.2)] },
+  { a: 'kabukicho', ga: 'Nikko', b: 'sapporo', gb: 'Otaru', busy: WILD, via: [stop('yellow tunnel', 'Kanetsu Tunnel', 138.93, 36.84), stop('pass', 'Niseko', 140.7, 42.85)] },
   // the bay
   { a: 'ginza', ga: 'Bay', b: 'minatomirai', gb: 'Bay', busy: LAND, via: [stop('rainbow bridge', 'Rainbow Bridge', 139.7636, 35.6365), stop('bay road', 'Honmoku', 139.67, 35.43)] },
   { a: 'ginza', ga: 'Bay', b: 'daikoku', gb: 'Tokyo', busy: LAND, via: [stop('rainbow bridge', 'Rainbow Bridge', 139.7636, 35.6365)] },

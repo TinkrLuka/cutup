@@ -46,14 +46,23 @@ export function treeMaterial(whole = false): THREE.MeshBasicNodeMaterial {
     return mix(bark, needles, kind).mul(light.xyz.mul(up).mul(2.1).add(vec3(0.33, 0.42, 0.5).mul(moon))).mul(mix(float(1), deep.mul(whole ? 0.75 : 0.85).add(whole ? 0.32 : 0.2), kind));
   }, whole ? (kind, deep) => mix(float(1), far().a, kind.mul(smoothstep(0.35, 0.8, deep))) : (kind) => mix(float(1), bough().a, kind));
 }
+/** a bare twig with snow on it, drawn once */
+function bareTwig(): THREE.CanvasTexture {
+  const c = document.createElement('canvas'), W = c.width = c.height = 512, g = c.getContext('2d')!; let seed = 5; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647; g.lineCap = 'round';
+  const grow = (x: number, y: number, a: number, l: number, w: number): void => { if (w < 1.1 || l < 9) return; const b = a + (rnd() - 0.5) * 0.35, X = x + Math.sin(b) * l, Y = y - Math.cos(b) * l; g.strokeStyle = `rgb(${62 + rnd() * 22},${52 + rnd() * 18},${44 + rnd() * 16})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); if (rnd() < 0.62) { g.strokeStyle = '#dfe4ee'; g.lineWidth = Math.max(1.6, w * 0.5); g.beginPath(); g.moveTo(x - w * 0.35, y - w * 0.3); g.lineTo(X - w * 0.35, Y - w * 0.3); g.stroke(); } grow(X, Y, b, l * 0.86, w * 0.74); if (rnd() < 0.55) grow(X, Y, b + 0.45 + rnd() * 0.4, l * 0.74, w * 0.62); if (rnd() < 0.55) grow(X, Y, b - 0.45 - rnd() * 0.4, l * 0.74, w * 0.62); };
+  grow(W / 2, W * 0.98, 0, 92, 8); grow(W * 0.5, W * 0.98, -0.6, 80, 6); grow(W * 0.5, W * 0.98, 0.6, 80, 6);
+  // the colour runs on under the clear parts, or far twigs would turn dark at their rims
+  const p = g.getImageData(0, 0, W, W), d = p.data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 250) { const t = d[i + 3] / 255; d[i] = d[i] * t + 92 * (1 - t); d[i + 1] = d[i + 1] * t + 84 * (1 - t); d[i + 2] = d[i + 2] * t + 78 * (1 - t); if (d[i + 3] === 0) d[i + 3] = 1; } g.putImageData(p, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.premultiplyAlpha = false; t.anisotropy = 8; return t;
+}
 /** Broad-leaved street trees, lit by the lamps among them. */
 export function leafMaterial(): THREE.MeshBasicNodeMaterial {
-  const twig = (light: N): N => { const k: N = varying(attribute('glow', 'vec3')), kind: N = varying(light), col: N = step(0.62, kind).sub(step(0.86, kind)), row: N = step(0.86, kind); return texture(leaves, k.xy.mul(0.49).add(0.5).clamp(0.008, 0.992).add(vec2(col, row)).div(2)) as N; };
+  const winter = bareTwig(), twig = (light: N): N => { const k: N = varying(attribute('glow', 'vec3')), kind: N = varying(light), col: N = step(0.62, kind).sub(step(0.86, kind)), row: N = step(0.86, kind); return mix(texture(leaves, k.xy.mul(0.49).add(0.5).clamp(0.008, 0.992).add(vec2(col, row)).div(2)) as N, texture(winter, k.xy.mul(0.5).add(0.5)) as N, night.snow); };
   return grown((kind, deep, light, n, high) => {
-    const pic: N = twig(light.w), leaf: N = mix(pic.rgb, vec3(0.9, 1, 0.76).mul(dot(pic.rgb, vec3(0.3, 0.55, 0.15))), 0.55).mul(0.95).mul(deep.mul(0.95).add(0.17)).mul(fract(light.w.mul(37)).mul(0.35).add(0.85)), bark: N = barkLook(deep, positionWorld.y, vec3(0.115, 0.1, 0.085), vec3(0.17, 0.155, 0.135)), up: N = exp(high.sub(4.2).abs().mul(-0.16));
+    const pic: N = twig(light.w), leaf: N = mix(pic.rgb, mix(vec3(0.9, 1, 0.76), vec3(1.15), night.snow).mul(dot(pic.rgb, vec3(0.3, 0.55, 0.15))), 0.55).mul(0.95).mul(deep.mul(0.95).add(0.17)).mul(fract(light.w.mul(37)).mul(0.35).add(0.85)), bark: N = barkLook(deep, positionWorld.y, vec3(0.115, 0.1, 0.085), vec3(0.17, 0.155, 0.135)), up: N = exp(high.sub(4.2).abs().mul(-0.16));
     // lamps stand among the crowns: bright from the side and below, the top against the sky dark
     return mix(bark, leaf, kind).mul(light.xyz.mul(up).mul(n.y.mul(-0.22).add(0.95)).mul(2.5).add(vec3(0.05, 0.045, 0.045)));
-  }, (kind) => mix(float(1), twig(attribute('light', 'vec4').w).a, kind));
+  }, (kind, deep) => mix(float(1), twig(attribute('light', 'vec4').w).a.mul(mix(float(1), step(0.45, fract(deep.mul(97.3))), night.snow)), kind));
 }
 /** a twig in full bloom, drawn once: some two hundred five-petalled flowers, pale pink with a dark red eye, between them buds and a little bark */
 function blossomTwig(): THREE.CanvasTexture {

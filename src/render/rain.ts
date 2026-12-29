@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cross, float, mod, mx_noise_float, positionGeometry, positionLocal, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cross, float, mix, mod, mx_noise_float, positionGeometry, positionLocal, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { hash } from '../world/night.ts';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const BOX = new THREE.Vector3(26, 13, 26), DROPS = 3600, FALL = 9;
+const BOX = new THREE.Vector3(26, 13, 26), DROPS = 3600, FLAKES = 10000, FALL = 9;
 
 const quads = (count: number, attributes: [string, Float32Array, number][]): THREE.InstancedBufferGeometry => {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = count;
@@ -18,16 +18,18 @@ export class Rain {
   readonly tone = uniform(new THREE.Color(0.5, 0.52, 0.56));
   private eye = uniform(new THREE.Vector3()); private amount = uniform(0); private slide = uniform(new THREE.Vector3()); private streak = uniform(new THREE.Vector3(0, -1, 0));
   private was = new THREE.Vector3(); private speed = new THREE.Vector3(); private fresh = true;
+  /** 1: flakes instead of drops */
+  readonly snow = uniform(0); private drift = 0;
   constructor() {
-    const at = new Float32Array(DROPS * 4); for (let i = 0; i < at.length; i++) at[i] = Math.random();
+    const at = new Float32Array(FLAKES * 4); for (let i = 0; i < at.length; i++) at[i] = Math.random();
     const m = glassy(), seed: N = attribute('drop', 'vec4'), up: N = positionGeometry.y, side: N = positionGeometry.x;
     const near: N = mod(seed.xyz.mul(BOX).add(this.slide), vec3(BOX.x, BOX.y, BOX.z)).sub(vec3(BOX.x / 2, BOX.y / 2, BOX.z / 2)), dist: N = near.length().toVarying();
     m.positionNode = Fn(() => {
-      const along: N = this.streak, wide: N = cross(along, near).normalize().mul(near.length().mul(0.0011).max(0.0022)); // never thinner than about a pixel
+      const along: N = this.streak, wide: N = cross(along, near).normalize().mul(near.length().mul(0.0011).max(mix(float(0.0022), seed.w.mul(seed.w).mul(0.026).add(0.013), this.snow))); // never thinner than about a pixel
       return this.eye.add(near).add(along.mul(up.mul(seed.w.mul(0.5).add(0.75)))).add(wide.mul(side));
     })() as N;
-    m.colorNode = vec4(this.tone, float(1).sub(up.mul(2).sub(1).abs()).mul(smoothstep(0.6, 1.8, dist)).mul(smoothstep(BOX.x / 2, 5, dist)).mul(smoothstep(seed.w, seed.w.add(0.05), this.amount)).mul(0.5));
-    this.mesh = new THREE.Mesh(quads(DROPS, [['drop', at, 4]]), m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.visible = false;
+    m.colorNode = vec4(this.tone, mix(float(1).sub(up.mul(2).sub(1).abs()), smoothstep(1, 0.25, vec2(side.mul(2), up.mul(2).sub(1)).length()), this.snow).mul(smoothstep(0.6, 1.8, dist)).mul(smoothstep(BOX.x / 2, 5, dist)).mul(smoothstep(seed.w, seed.w.add(0.05), this.amount)).mul(mix(float(0.5), float(2.2), this.snow)));
+    this.mesh = new THREE.Mesh(quads(FLAKES, [['drop', at, 4]]), m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.visible = false;
   }
   /** ox, oz: what is taken off all places to keep numbers small */
   update(amount: number, eye: THREE.Vector3, ox: number, oz: number, dt: number): void {
@@ -36,9 +38,10 @@ export class Rain {
     if (dt > 0 && !this.fresh) this.speed.set(x - this.was.x, y - this.was.y, z - this.was.z).divideScalar(dt).clampLength(0, 95);
     this.was.set(x, y, z); this.fresh = !this.mesh.visible;
     const s = this.slide.value, wrap = (v: number, n: number): number => v - Math.floor(v / n) * n;
-    this.fallen = wrap(this.fallen + FALL * dt, BOX.y); s.set(wrap(-x, BOX.x), wrap(-y - this.fallen, BOX.y), wrap(-z, BOX.z));
+    const snow = this.snow.value > 0.5; (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = snow ? FLAKES : DROPS; const fall = snow ? 1.3 : FALL; this.drift = snow ? wrap(this.drift + 0.9 * dt, BOX.x) : 0;
+    this.fallen = wrap(this.fallen + fall * dt, BOX.y); s.set(wrap(-x + this.drift, BOX.x), wrap(-y - this.fallen, BOX.y), wrap(-z, BOX.z));
     // what the eye sees smear in one picture: the fall and your own speed together
-    this.streak.value.set(-this.speed.x, -FALL - this.speed.y, -this.speed.z).multiplyScalar(0.022).clampLength(0.16, 1.1);
+    this.streak.value.set(-this.speed.x + (snow ? 0.9 : 0), -fall - this.speed.y, -this.speed.z).multiplyScalar(snow ? 0.012 : 0.022).clampLength(snow ? 0.034 : 0.16, snow ? 0.42 : 1.1);
   }
   private fallen = 0;
 }
