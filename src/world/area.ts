@@ -3,13 +3,14 @@ import { Fn, If, abs, attribute, cameraPosition, cross, dot, exp, float, floor, 
 import { GREEN, RED, ROUNDTRIP, YELLOW as AMBER } from '../sim/area.ts';
 import type { Mirror } from './mirror.ts';
 import { carLight, cover, grime, hash, hash1, hazed, inFront, lampLight, map4, night, roadNormal, roadPlace, townDeep, townLane, type N } from './night.ts';
+import { roadSignLook } from './roadSigns.ts';
 import { rooms, surface, SURFACE, turf as sward } from './photos.ts';
 import { asphalt, type Ground } from './surface.ts';
 
 // How the ground of a town looks. Its shapes are in areaShape.ts. Where the road ends the material reads from the same field the walls come from.
 
-export type AreaStuff = 'area-water' | 'area-glass' | 'area-floor' | 'area-paint' | 'area-kerb' | 'area-signal';
-export const areaMaterials = (mirror: Mirror): Record<AreaStuff, THREE.Material> => ({ 'area-water': waterLook(mirror), 'area-glass': glassLook(), 'area-floor': floorLook(mirror), 'area-paint': inFront(paintLook(mirror), 0.0006), 'area-kerb': kerbLook(), 'area-signal': inFront(signalLook(), 0.0008) });
+export type AreaStuff = 'area-water' | 'area-glass' | 'area-floor' | 'area-paint' | 'area-kerb' | 'area-signal' | 'road-sign';
+export const areaMaterials = (mirror: Mirror): Record<AreaStuff, THREE.Material> => ({ 'area-water': waterLook(mirror), 'area-glass': glassLook(), 'area-floor': floorLook(mirror), 'area-paint': inFront(paintLook(mirror), 0.0006), 'area-kerb': kerbLook(), 'area-signal': inFront(signalLook(), 0.0008), 'road-sign': inFront(roadSignLook(), 0.0004) });
 
 /** Asphalt up to the kerb, pavement behind it: slabs, the yellow strip for the blind, stains. */
 function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
