@@ -32,7 +32,7 @@ await page.evaluate((map) => {
       for (let k = 0; k < 6; k++) model.paintMarks?.(renderer);
     }
     for (let i = 0; i < 90; i++) model.damage.swing?.(1 / 60, 0, 1);
-    await c.run(40);
+    await c.run(150);
     effects.clear(); for (const p of model.damage.parts) if (p.gone) p.object.visible = false; // look at the car, not at what lies around
   };
   c.view = (eye, at, fov) => {

@@ -57,7 +57,7 @@ interface Breakable { root: THREE.Group; damage: DamageModel; paint: THREE.MeshS
 function streetCopy(kind: number, skins: Skin[], sheet: Sheet, cube: THREE.CubeTexture): Breakable {
   const k = KINDS[kind], root = new THREE.Group(), size = new THREE.Vector3(k.wide, k.high, k.long), ride = Object.assign(singleRide(), { wide: k.wide, amber: kind > 2 }), m = bodywork(sheet, cube, ride, true), wheels: THREE.Object3D[] = [];
   for (const p of skins) { const mesh = new THREE.Mesh(p.geometry.clone().scale(size.x, size.y, size.z), m); mesh.name = p.name; if (p.role === 'wheel') { const c = new THREE.Vector3(); mesh.geometry.computeBoundingBox(); mesh.geometry.boundingBox!.getCenter(c); mesh.geometry.translate(-c.x, -c.y, -c.z); mesh.position.copy(c); wheels.push(mesh); } root.add(mesh); }
-  const inside = new THREE.Mesh(core(k), coreLook()); inside.name = 'inside'; root.add(inside);
+  const inside = new THREE.Mesh(core(k), coreLook()); inside.name = 'inside'; inside.userData.lining = true; root.add(inside);
   root.visible = false;
   const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2, shrug: 4, hold: 1.7, dings: true, panes: [bodywork(sheet, cube, ride, true, 'cracked'), bodywork(sheet, cube, ride, true, 'open')] });
   // how far each spot is pushed in: folded paint cracks off, lamps go out

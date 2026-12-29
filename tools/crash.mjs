@@ -100,7 +100,7 @@ const SCENES = {
   async signals() {
     for (const k of [0, 1, 2, 3, 4]) {
       await stage(S, 3.4, 40, [[6, 0, 40, k]]); await page.evaluate(() => { const t = window.cutup.traffic; t.signal[0] = -1; t.goal[0] = 0; t.timer[0] = 99; });
-      for (let i = 0; i < 6; i++) { await run(6); if (await page.evaluate(() => { const c = window.cutup, k = Object.values(c.trafficMesh.fleet).find((f) => f.mesh.count > 0); return k && k.ride.data[1].array[3] !== 0; })) break; }
+      for (let i = 0; i < 12; i++) { await run(4); if (await page.evaluate((k) => { const f = window.cutup.trafficMesh.fleet[k]; for (let n = 0; n < f.mesh.count; n++) if (f.ride.data[1].array[n * 4 + 3]) return true; return false; }, k)) break; }
       await look(0, [-5.5, -2, 1.5], [0, 0, 0.8], 36);
     }
     await stage(S, 0.2, 60, [[2.5, 0, 40, 0]]); await run(150); await page.evaluate(() => { window.cutup.traffic.wreck[0] = 1; }); for (let i = 0; i < 9; i++) { await run(5); if (await page.evaluate(() => window.cutup.trafficMesh.copies.some((c) => c.owner === 0 && c.ride.values[1].w))) break; } await look(0, [-5.5, -2, 1.5], [0, 0, 0.8], 36);

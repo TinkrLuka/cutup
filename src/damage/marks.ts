@@ -65,7 +65,7 @@ export class Marks {
     this.add(side, a, b, 0, wide * 2, 0.5 + power * 0.4, DIRT, 0.25 + power * 0.5, SOOT);
     for (let k = 0; k < 1 + Math.round(power * 2); k++) this.add(side, a + (this.r() - 0.5) * wide, b + (this.r() - 0.5) * 0.26, slides ? way() : 0, slides ? long : wide * (0.5 + this.r() * 0.6), 0.09 + this.r() * 0.14, SCUFF, 0.45 + power * 0.4, colour);
     for (let k = 0; k < lines; k++) this.add(side, a + (this.r() - 0.5) * wide * 1.5, b + (this.r() - 0.5) * 0.42, this.r() < 0.35 && end ? (this.r() - 0.5) * 0.7 : way(), long * (0.6 + this.r() * 1.1), 0.05 + this.r() * 0.12, SCRATCH, 0.65 + power * 0.35, this.r() < 0.35 ? METAL : PRIMER);
-    for (let k = 0; k < 1 + Math.round(power * 3); k++) { const s = 0.18 + this.r() * 0.3; this.add(side, a + (this.r() - 0.5) * wide * 1.7, b + (this.r() - 0.5) * 0.5, this.r() * 6, s, s, CHIPS, 0.5 + power * 0.5, PRIMER); }
+    for (let k = 0; k < 2 + Math.round(power * 6); k++) { const s = 0.05 + this.r() ** 2 * 0.14; this.add(side, a + (this.r() - 0.5) * wide * 1.7, b + (this.r() - 0.5) * 0.5, this.r() * 6, s, s, CHIPS, 0.5 + power * 0.5, PRIMER); }
   }
 
   /** Something slides along the car; called for every step it does. */

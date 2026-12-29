@@ -26,7 +26,7 @@ const SPEC: [group: string, key: Num<CarSpec>, label: string, min: number, max: 
 ];
 
 const BENDS: Record<keyof typeof BEND, [string, number, number]> = {
-  dent: ['Dent depth', 0, 0.1], dentHard: ['Dent depth, big hits', 0, 0.005], dentMax: ['Deepest dent (m)', 0, 1.5], size: ['Dent size (m)', 0.1, 2], sizeHard: ['Dent size, big hits', 0, 0.1], sizeSpread: ['Dent follows contact width', 0, 1.5], sizeMax: ['Biggest dent (m)', 0.2, 4], buckle: ['Metal wrinkles', 0, 2], waves: ['Wrinkle count', 1, 50],
+  dent: ['Dent depth', 0, 0.1], dentHard: ['Dent depth, big hits', 0, 0.005], dentMax: ['Deepest dent (m)', 0, 1.5], size: ['Dent size (m)', 0.1, 2], sizeHard: ['Dent size, big hits', 0, 0.1], sizeSpread: ['Dent follows contact width', 0, 1.5], sizeMax: ['Biggest dent (m)', 0.2, 4], buckle: ['Metal wrinkles', 0, 2],
   glassCrack: ['Glass cracks at', 0.5, 40], glassBreak: ['Glass breaks at', 1, 80], glassFar: ['All glass breaks from', 1, 60], partHold: ['Parts hold on', 0.1, 8], hangAt: ['Bumpers hang from', 0, 0.99], popAt: ['Hood jumps open from', 0, 0.99], offAt: ['One hit tears it right off at (x its strength)', 1, 4], wheelBend: ['Wheels bend', 0, 0.2], wheelBendAt: ['Wheels bend from', 0, 40], wheelBendMax: ['Most a wheel bends (rad)', 0, 1.2], wheelOff: ['Wheels fall off at', 2, 150],
 };
 

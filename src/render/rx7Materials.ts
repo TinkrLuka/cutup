@@ -136,6 +136,8 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
     hoodblack: solid({ color: 0x030304, roughness: 0.5, specularIntensity: 0, clearcoat: 0.72, clearcoatRoughness: 0.04 }),
     gloss: solid({ color: 0x030304, roughness: 0.5, specularIntensity: 0, clearcoat: 1, clearcoatRoughness: 0.03 }),
     frit: solid({ color: 0x050506, roughness: 0.09 }),
+    // radiator: thin bright fins between flat tubes, uv in metres
+    core: solid({ color: 0x8d9094, metalness: 0.75, roughness: 0.42 }),
     dark: solid({ color: 0x020202, roughness: 1, specularIntensity: 0.2 }),
     plastic: solid({ color: 0x0c0c0d, roughness: 0.62, normalMap: grain3, normalScale: v(0.5) }),
     rubber: solid({ color: 0x212123, roughness: 0.84, normalMap: grain, normalScale: v(0.5) }),
@@ -183,6 +185,12 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   if (marks) for (const name of ['orange', 'black', 'hoodblack', 'gloss', 'carbon']) {
     const m = all[name], w = marksHere(marks) as Node, tone = (materialColor as Node).mul(float(1).sub(w.w)).add(w.xyz);
     worn[name] = w.w; m.colorNode = tone; m.roughnessNode = mix(materialRoughness as Node, float(0.5), w.w) as Node;
+    if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround(m.specularIntensity, tone));
+  }
+  {
+    const m = all.core, at = attribute<'vec2'>('uv', 'vec2') as Node, line = (v: Node, n: number): Node => { const u = v.mul(n) as Node, w = u.fwidth().max(0.02) as Node, d = u.fract().sub(0.5).abs() as Node; return mix(smoothstep(float(0.3).sub(w), float(0.3).add(w), d), float(0.45), smoothstep(0.35, 0.9, w)) as Node; };
+    const tube = line(at.y, 95), fin = line(at.x, 330).mul(0.45).add(0.3) as Node, tone = (materialColor as Node).mul(mix(fin.mul(0.5), float(1), tube)) as Node;
+    m.colorNode = tone;
     if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround(m.specularIntensity, tone));
   }
   // rims: dull grey scratches running round where they rubbed

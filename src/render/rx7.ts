@@ -234,7 +234,7 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   car.position.z = -MIDDLE * RX7_SCALE;
   body.add(car);
 
-  const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false, shrug: 1.2, soft: 1.6, dings: true });
+  const damage = new DamageModel(root, { wheels, maxEdge: 0, carve: false, shrug: 1.2, soft: 1.27, dings: true, creases: true });
   // where every painted spot was on the undamaged car: scratches stay on their panel when it bends or flies off
   for (const s of damage.skins) if (WORN.test((s.mesh.material as THREE.Material).name)) { s.mesh.geometry.setAttribute('rest', new THREE.BufferAttribute(s.rest, 3)); s.mesh.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(s.count), 1)); }
   root.traverse((o) => { if (o instanceof THREE.Mesh && WORN.test((o.material as THREE.Material).name) && !o.geometry.getAttribute('rest')) { const n = o.geometry.getAttribute('position').count; o.geometry.setAttribute('rest', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-9), 3)); o.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(n), 1)); } });

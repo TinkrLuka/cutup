@@ -282,8 +282,8 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
       const h: N = attribute('hurt', 'float'), p: N = attribute('position', 'vec3'), painted: N = base.toVar();
       If(h.greaterThan(0.02), () => {
         // scratches run up and down where the noses slid over each other; cracks follow the folds
-        const line: N = mx_noise_float(p.mul(vec3(75, 4, 9))), patch: N = mx_noise_float(p.mul(3.1)), fold: N = float(1).sub(mx_noise_float(p.mul(vec3(6, 11, 8))).abs().mul(9)), s: N = line.mul(0.55).add(patch.mul(0.45)).max(fold.mul(0.4).add(patch.mul(0.4)).sub(0.12)).add(h.min(0.7).mul(0.5)).sub(0.36).mul(smoothstep(0.03, 0.2, h)), bare: N = smoothstep(0.02, 0.12, s).mul(mask.r).mul(0.8);
-        painted.assign(mix(painted, mix(vec3(0.2, 0.2, 0.21), vec3(0.36, 0.36, 0.37), smoothstep(0.1, 0.24, s)), bare).mul(float(1).sub(h.mul(0.35))));
+        const line: N = mx_noise_float(p.mul(vec3(190, 7, 24))), patch: N = mx_noise_float(p.mul(3.1)).add(mx_noise_float(p.mul(17)).mul(0.5)), fold: N = float(1).sub(mx_noise_float(p.mul(vec3(4, 7, 5))).abs().mul(26)), s: N = line.mul(0.55).add(patch.mul(0.45)).max(fold.mul(0.4).add(patch.mul(0.4)).sub(0.16)).add(h.min(0.7).mul(0.42)).sub(0.4).mul(smoothstep(0.03, 0.2, h)), bare: N = smoothstep(0.02, 0.12, s).mul(mask.r).mul(0.8);
+        painted.assign(mix(painted, mix(vec3(0.1, 0.1, 0.105), vec3(0.24, 0.24, 0.25), smoothstep(0.1, 0.3, s)), bare).mul(float(1).sub(h.mul(0.35))));
         shine.mulAssign(float(1).sub(smoothstep(0.3, 0.75, h.add(mx_noise_float(p.mul(9)).mul(0.2)))));
         mask.mulAssign(float(1).sub(bare.mul(0.8)));
       });
@@ -292,7 +292,7 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     // turn signals: the outer end of the car's own lamps goes amber. A lamp that was smashed stays dark
     const px: N = attribute('position', 'vec3').x.div(both ? r.wide! : 1), sig: N = r.spot.w, lens: N = max(r.amber ? float(0) : mask.b, smoothstep(0.03, 0.2, shine.r).mul(r.amber ? float(1).sub(mask.b) : 1)).mul(smoothstep(0.36, 0.38, px.abs())).toVar();
     // trucks have an amber glass of their own
-    lens.assign(lens.max(step(0.3, pic.r).mul(step(0.06, pic.g)).mul(step(pic.g, 0.25)).mul(step(pic.b, 0.02)).mul(float(1).sub(mask.r))));
+    lens.assign(lens.max(step(0.23, pic.r).mul(step(0.06, pic.g)).mul(step(pic.g, 0.25)).mul(step(pic.b, 0.03)).mul(float(1).sub(mask.r))));
     const amber: N = lens.mul(sig.greaterThan(1.5).or(sig.mul(px).greaterThan(0.01)).select(1, 0)).toVar();
     shine.assign(mix(shine, vec3(1, 0.36, 0.02).mul(0.55), amber)); mask.mulAssign(vec3(1, 1, float(1).sub(amber)));
     base = mix(base, vec3(0.07, 0.062, 0.052), dirt.mul(float(1).sub(mask.g.mul(0.7))));

@@ -84,14 +84,15 @@ export const marksHere = (sheet: THREE.Texture): N => Fn(() => {
     return n.y.greaterThan(n.x.max(n.z)).select(top, n.x.greaterThan(n.z).select(sides, ends)).div(vec2(w, h)).mul(vec2(1, -1)).add(move ? vec2(0, 1) : vec2(0)); // rows of a painted picture count from the top
   };
   const c: N = (texture(sheet, spot(p, true)) as N).grad(spot(px, false), spot(py, false)).toVar();
-  // sharply folded metal loses its lacquer along the folds and at the rims of the panel
+  // Paint lets go where the metal is folded sharply: a thin broken line along the crease, small flakes beside it
   const hurt: N = attribute('hurt', 'float');
-  If(hurt.greaterThan(0.06), () => {
-    const rim: N = smoothstep(0.75, 0.2, attribute('_ao', 'float')), f: N = mx_noise_float(p.mul(15)).add(mx_noise_float(p.mul(47)).mul(0.6)).add(rim.mul(0.35)).add(hurt.min(0.7).mul(0.5)).sub(0.62);
-    const bare: N = smoothstep(0, 0.06, f).mul(float(1).sub(c.w));
-    // and stiff panels crack: thin dark lines that wander across the worst folds
-    const crack: N = smoothstep(0.009, 0.002, mx_noise_float(p.mul(5.2)).add(mx_noise_float(p.mul(21)).mul(0.13)).abs()).mul(smoothstep(0.32, 0.55, hurt.add(mx_noise_float(p.mul(3)).mul(0.2))));
-    c.assign(vec4(c.xyz.add(mix(vec3(0.33, 0.34, 0.35), vec3(0.6), smoothstep(0.1, 0.2, f)).mul(bare)), c.w.add(bare)));
+  If(hurt.greaterThan(0.04), () => {
+    const fine: N = mx_noise_float(p.mul(130)), mid: N = mx_noise_float(p.mul(38)), wide: N = mx_noise_float(p.mul(9));
+    const f: N = hurt.mul(0.95).add(mid.mul(0.3)).add(fine.mul(0.22)).add(wide.mul(0.3)).sub(0.74);
+    const bare: N = smoothstep(0, 0.07, f).mul(float(1).sub(c.w)).mul(0.85);
+    c.assign(vec4(c.xyz.add(mix(vec3(0.2, 0.2, 0.205), vec3(0.42), smoothstep(0.12, 0.3, f)).mul(bare)), c.w.add(bare)));
+    // the sharpest folds split: a hairline crack
+    const crack: N = smoothstep(0.012, 0.003, wide.add(mid.mul(0.1)).abs()).mul(smoothstep(0.5, 0.8, hurt.add(mid.mul(0.2))));
     c.assign(vec4(c.xyz.mul(float(1).sub(crack)).add(vec3(0.004).mul(crack)), max(c.w, crack)));
   });
   return vec4(c.xyz, clamp(c.w, 0, 1));
