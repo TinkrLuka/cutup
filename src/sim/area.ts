@@ -4,7 +4,7 @@
 
 export type Spot = [number, number];
 export interface AreaStreet { a: number; b: number; p: Spot[]; /** half the width */ w: number; /** lanes along and against the way it is drawn */ f: number; r: number; big?: 1; n?: string }
-export interface AreaHouse { p: Spot[]; h: number; /** starts this high up */ y?: number; /** stands above the street */ over?: 1; /** something special */ k?: string }
+export interface AreaHouse { p: Spot[]; h: number; /** starts this high up */ y?: number; /** stands above the street */ over?: 1; /** something special */ k?: string; /** a modelled shop fills its front: which one, corner of the front, way along it */ shop?: { k: number; at: Spot; u: Spot } }
 export interface AreaMap {
   name: string; box: [number, number, number, number]; nodes: Spot[]; streets: AreaStreet[];
   gates: { node: number; to: string; name: string }[]; signals: number[]; crossings: [number, number, number, number][]; /** crossings along the way people walk */ walks: Spot[][];

@@ -15,6 +15,7 @@ import { baked, lit, movers, paint } from './loop.ts';
 import { blossomMaterial, leafMaterial, landMaterial, moon, moonAt, moonlit, reedMaterial, treeMaterial } from './pass.ts';
 import { lampFace, yard } from './harbour.ts';
 import { streetMaterials } from './street.ts';
+import { Stores } from './stores.ts';
 import { shibuyaMaterials } from './shibuya.ts';
 import { osakaMaterials } from './osaka.ts';
 import { Shore } from './shore.ts';
@@ -97,7 +98,7 @@ export class Tokyo {
       const all = build(route, this.sheet, { from: route.parts.gate[0] + 40, to: route.parts.city[0] - 20, screens: route.parts.highway[0], share: 0.67, streets: true, signs: [route.parts.highway[0] + 132, route.parts.highway[0] + 470], tone: null, mouth: null, water: null });
       for (const r of all) this.pool.pour(r).root.visible = true;
     }
-    this.group.matrixAutoUpdate = false;
+    this.group.matrixAutoUpdate = false; this.group.add(this.stores.group);
     scene.add(this.group);
     // low cloud lit from below by the city: brown at the horizon, almost black above
     const y: N = normalWorldGeometry.y, x: N = normalWorldGeometry.x, z: N = normalWorldGeometry.z;
@@ -137,7 +138,7 @@ export class Tokyo {
   private towns = new Map<string, TownMade>(); private townSlots: Slot[] = []; private toRaise: Slot[] = []; private raised: Slot | null = null; private lampsOfTown: Float32Array = new Float32Array(0); private waits: Town | null = null; private askedTown = '';
   /** towers on the horizon: only around the big cities */
   private cityAround = true;
-  private wetFrom = new THREE.Vector3(); private near = new THREE.Vector3(); private readonly unseen: THREE.Object3D[] = []; private townPool!: Pool; private lit4 = [-1, -1, -1, -1];
+  private readonly stores = new Stores(); private wetFrom = new THREE.Vector3(); private near = new THREE.Vector3(); private readonly unseen: THREE.Object3D[] = []; private townPool!: Pool; private lit4 = [-1, -1, -1, -1];
   /** Have a town worked out in the background. */
   private askTown(name: string): void {
     if (this.towns.has(name) || this.askedTown === name) return; this.help(); this.askedTown = name; const { wide, tall, green } = this.sheet; this.helper!.postMessage({ id: ++this.asks, town: name, sheet: { wide, tall, green } });
@@ -150,7 +151,7 @@ export class Tokyo {
     const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(FAR_OFF); light.fill(0);
     for (let j = 0; j < f.ny; j++) put.set(made.deep.subarray(j * f.nx, (j + 1) * f.nx), j * TOWN_SIZE);
     for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
-    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps; night.quarter.value.set(...(t.map.name === 'kakunodate' ? [0, 0, 0] : t.map.quarter ?? [0, 0, 0]) as [number, number, number]); // its flat stones lie in Kanazawa only
+    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps; this.stores.place(made.stores, t.x, t.z, t.psi); night.quarter.value.set(...(t.map.name === 'kakunodate' ? [0, 0, 0] : t.map.quarter ?? [0, 0, 0]) as [number, number, number]); // its flat stones lie in Kanazawa only
     this.toPour = made.meshes.map((raw) => ({ raw, t })); this.arrived?.(0); this.arrived = null;
   }
   /** the town you start in, once it stands */
@@ -218,7 +219,7 @@ export class Tokyo {
 
   /** world position of a place on the road */
   spot(p: number[]): number[] { return this.shape.world(p[0], p[1], p[2]); }
-  ready(): Promise<unknown> { return Promise.all([mapsReady(), loadPhotos(), this.first]); }
+  ready(): Promise<unknown> { return Promise.all([mapsReady(), loadPhotos(), this.first, this.road instanceof Country ? this.stores.load() : null]); }
 
   private below(): void {
     // the ground far below
@@ -323,6 +324,7 @@ export class Tokyo {
     this.unseen.length = 0; if (here.town) for (const q of this.townSlots) { const { stuff } = q.room, small = stuff === 'trifle', near = stuff === 'leaf', low = stuff === 'shrub'; if (!small && !near && !low && stuff !== 'metal' && stuff !== 'farleaf') continue;
       const b = q.geo.boundingSphere!, far = this.near.copy(b.center).applyMatrix4(q.root.matrix).distanceTo(camera.position) - b.radius; for (const m of q.meshes) { if (small) m.visible = far < 130; else if (low) m.visible = far < 300; else if (stuff !== 'metal') m.visible = near === far < 60; if (m.visible && stuff !== 'farleaf' && !near && (small || far > (low ? 20 : 45))) this.unseen.push(m); } }
     if (this.sky) { this.sky.visible = this.cityAround; this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.y = here.town && ((this.road as Country).town?.map.canal || (this.road as Country).town?.map.sea || (this.road as Country).town?.map.ponds?.length) ? -9 : -0.12; this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
+    this.stores.group.visible = here.town; if (here.town) this.stores.update(camera.position);
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
