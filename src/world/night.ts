@@ -35,6 +35,8 @@ export const night = {
   /** endless road: metres of the nearest tunnel, and the lamp colour from each joint on (w = metre) */
   tunnel: uniform(new THREE.Vector2(-1e6, -1e6)).setGroup(renderGroup) as N,
   tones: uniformArray(Array.from({ length: 5 }, () => new THREE.Vector4(1, 0.8, 0.58, 1e9))).setGroup(renderGroup) as N,
+  /** lamp colour of that tunnel */
+  tube: uniform(new THREE.Vector3(1, 0.5, 0.12)).setGroup(renderGroup) as N,
   byPart: uniform(0).setGroup(renderGroup) as N,
 };
 
@@ -76,7 +78,7 @@ const tubeLight = (at: N, n: N): N => {
     const v: N = vec2(float(k * TUBE.out).sub(at.y), float(TUBE.high).sub(at.z)), r: N = length(v).max(0.18), e: N = clamp(dot(n.yz, v.div(r)).mul(0.86).add(0.14), 0, 1).div(r);
     sum = sum.add(e.mul(cos(at.x.mul(Math.PI * 2 / TUBE.gap)).mul(0.45).mul(single(TUBE.gap)).mul(exp(r.mul(-1.1))).add(1)).mul(1.5));
   }
-  return vec3(...(TUBE.color as [number, number, number])).mul(sum);
+  return night.tube.mul(sum);
 };
 const oldLamp = (k: N): N => {
   const g: N = fract(floor(k.div(5)).mul(0.618).add(0.31)), warm: N = vec3(1, 0.8, 0.58), sodium: N = vec3(1, 0.53, 0.19), cool: N = vec3(0.84, 1, 0.94);

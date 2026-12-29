@@ -25,7 +25,7 @@ export function panels(): THREE.MeshBasicNodeMaterial {
     // the lamp row mirrored in the plates, broken up by the soot
     const eye: N = positionWorld.sub(cameraPosition).normalize(), r: N = reflect(eye, normalWorldGeometry), high: N = float(TUBE.high).sub(up).div(r.y.max(0.02)), side: N = max(abs(r.x), abs(r.z)).mul(high);
     const row: N = exp(side.sub(9).abs().mul(-0.24)).mul(step(0, r.y)).mul(inTunnel(at.x)), edge: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(4).mul(0.8).add(0.05);
-    return hazed(c.mul(light).add(vec3(1, 0.52, 0.14).mul(row).mul(edge).mul(1.1).mul(float(1).sub(soot))));
+    return hazed(c.mul(light).add(night.tube.mul(row).mul(edge).mul(1.1).mul(float(1).sub(soot))));
   })() as N;
   return m;
 }

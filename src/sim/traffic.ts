@@ -696,7 +696,7 @@ export class Traffic {
   /** Nobody corners harder than about 0.35 g: the fastest speed for the bend ahead. */
   private bend(i: number, grip = 3.4): number {
     const v = this.speed[i];
-    let most = 1e9;
+    let most = 1e9; grip *= this.road!.brisk(this.s[i]);
     for (let n = 0; n < 4; n++) {
       const far = n * (4 + v * 0.8), k = Math.abs(this.road!.at(this.s[i] + far, this.pt).k);
       if (k > 0.002) most = Math.min(most, Math.sqrt(grip / k + 2 * 2.2 * far));

@@ -30,7 +30,7 @@ const gpuClock = () => {
   };
 };
 if (process.env.GPU) await page.addInitScript(gpuClock);
-await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}${process.env.PART ? '&part=' + encodeURIComponent(process.env.PART) : ''}${process.env.AT ? '&at=' + process.env.AT : ''}${process.env.CAR ? '&car=' + process.env.CAR : ''}${process.env.RAIN ? '&rain=' + process.env.RAIN : ''}${mode === 'shot' ? '&scale=2' : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
+await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}${process.env.PART ? '&part=' + encodeURIComponent(process.env.PART) : ''}${process.env.AT ? '&at=' + process.env.AT : ''}${process.env.CAR ? '&car=' + process.env.CAR : ''}${process.env.RAIN ? '&rain=' + process.env.RAIN : ''}${process.env.SEED ? '&seed=' + process.env.SEED : ''}${mode === 'shot' ? '&scale=2' : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
 const t0 = Date.now();
 await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }).catch(() => {});
 console.log('ready in', Date.now() - t0, 'ms');

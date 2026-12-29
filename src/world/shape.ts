@@ -9,6 +9,8 @@ export class Shape {
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private road: Road;
   constructor(road: Road) { this.road = road; }
+  /** go on along another road, in the same mesh */
+  use(road: Road): this { this.road = road; return this; }
   get count(): number { return this.pos.length / 3; }
 
   /** world position of a spot given along, across, up */
@@ -68,13 +70,21 @@ export class Shape {
     }
   }
 
-  mesh(material: THREE.Material): THREE.Mesh {
-    const g = new THREE.BufferGeometry();
-    const put = (name: string, a: number[], n: number): void => { g.setAttribute(name, new THREE.Float32BufferAttribute(a, n)); };
-    put('position', this.pos, 3); put('normal', this.nor, 3); put('uv', this.uv, 2); put('place', this.place, 3); put('lean', this.lean, 3); put('data', this.data, 4);
-    g.setIndex(this.index);
-    const m = new THREE.Mesh(g, material);
-    m.matrixAutoUpdate = false;
-    return m;
+  /** the finished numbers, ready to be handed over from a worker */
+  raw(): Raw {
+    const f = (a: number[], n: number): [Float32Array, number] => [new Float32Array(a), n];
+    return { index: new Uint32Array(this.index), at: { position: f(this.pos, 3), normal: f(this.nor, 3), uv: f(this.uv, 2), place: f(this.place, 3), lean: f(this.lean, 3), data: f(this.data, 4) } };
   }
+
+  mesh(material: THREE.Material): THREE.Mesh { return meshOf(this.raw(), material); }
+}
+
+export interface Raw { index: Uint32Array; at: Record<string, [Float32Array, number]> }
+export function meshOf(raw: Raw, material: THREE.Material): THREE.Mesh {
+  const g = new THREE.BufferGeometry();
+  for (const k in raw.at) g.setAttribute(k, new THREE.BufferAttribute(raw.at[k][0], raw.at[k][1]));
+  g.setIndex(new THREE.BufferAttribute(raw.index, 1));
+  const m = new THREE.Mesh(g, material);
+  m.matrixAutoUpdate = false;
+  return m;
 }

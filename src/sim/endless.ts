@@ -1,6 +1,7 @@
 import { Road, type RoadPoint } from './road.ts';
 import { Rng } from './rng.ts';
 import { Route, bend, piece, type Piece } from './route.ts';
+import { loopPlan } from './winding.ts';
 
 // The endless Tokyo road: finished parts that snap together. Every part starts and ends the same way (straight,
 // level, 12 m up, same width), so any part fits any other. A part is only moved, never rebuilt, while you drive.
@@ -8,7 +9,7 @@ import { Route, bend, piece, type Piece } from './route.ts';
 export const DECK = 12;
 /** part lengths are whole numbers of lamp gaps, so the row of lamps runs through every joint */
 const GAP = 34, H = DECK;
-export type Look = 'highway' | 'tunnel' | 'bridge';
+export type Look = 'highway' | 'tunnel' | 'bridge' | 'loop';
 export interface PartPlan {
   name: string; look: Look; /** plain road that only leads from one place to the next */ joiner?: boolean; pieces: Piece[];
   /** colour of the street lamps */
@@ -17,8 +18,12 @@ export interface PartPlan {
   city?: [number, number][];
   /** where the tunnel mouth and its end are */
   tunnel?: [number, number];
+  /** short underpasses instead, first to last metre, and the colour of their lamps */
+  holes?: [number, number][]; tube?: number[];
   /** road signs across the road, and the share of sound walls */
   signs?: number[]; screens?: number; seed: number;
+  /** how much harder than usual the others take the bends */
+  brisk?: number;
 }
 const go = (len: number, to = H): Piece => piece('highway', len, 0, to, 6.2);
 const turn = (radius: number, angle: number, to = H): Piece => piece('highway', bend(radius, angle), angle, to, 6.2);
@@ -38,11 +43,15 @@ export const PLANS: PartPlan[] = [
 export class Part extends Route {
   readonly plan: PartPlan;
   readonly mouth: [number, number] | null;
+  /** every stretch with a roof and its own lamps */
+  readonly holes: [number, number][];
   constructor(plan: PartPlan) {
     const sum = plan.pieces.reduce((a, q) => a + q.len, 0), whole = Math.ceil(sum / GAP) * GAP;
     super([...plan.pieces, go(whole - sum)], true);
     this.plan = plan;
     this.mouth = plan.tunnel ? [plan.tunnel[0], this.length - 118] : null;
+    this.brisk = () => plan.brisk ?? 1;
+    this.holes = this.mouth ? [this.mouth] : plan.holes ?? [];
   }
 }
 
@@ -59,7 +68,7 @@ export class Endless extends Road {
   constructor(seed = 3, first?: string) {
     super(1, true);
     this.rnd = new Rng(seed);
-    this.lib = PLANS.map((p) => new Part(p));
+    this.lib = [...PLANS, loopPlan(seed)].map((p) => new Part(p));
     this.put(this.lib.find((p) => p.plan.name === first) ?? this.lib[0], 0, 0, 0, 0);
     this.ensure(0);
   }
@@ -78,7 +87,7 @@ export class Endless extends Road {
       this.at(to, this.end);
       const used = this.chain.map((p) => p.part), open = this.lib.filter((p) => !used.includes(p)), other = open.filter((p) => !p.plan.joiner === !!last.part.plan.joiner), free = other.length ? other : open;
       // a place, a short joiner, the next place. And stay roughly on one course, so the road never comes back to where it has been
-      const psi = (p: Part): number => Math.abs(this.end.psi + p.turned);
+      const psi = (p: Part): number => Math.abs(Math.atan2(Math.sin(this.end.psi + p.turned), Math.cos(this.end.psi + p.turned)));
       const fits = free.filter((p) => psi(p) < 0.75), from = fits.length ? fits : [free.reduce((a, b) => (psi(a) < psi(b) ? a : b))];
       this.put(from[Math.floor(this.rnd.next() * from.length)], to, this.end.x, this.end.z, this.end.psi);
     }
@@ -92,10 +101,13 @@ export class Endless extends Road {
   override height(s: number): number { const p = this.on(s); return p.part.height(s - p.s0); }
   override slope(s: number): number { const p = this.on(s); return p.part.slope(s - p.s0); }
   override bank(s: number): number { const p = this.on(s); return p.part.bank(s - p.s0); }
+  override brisk(s: number): number { return this.on(s).part.plan.brisk ?? 1; }
+  /** lamp colour of the tunnel last asked for */
+  tube: number[] = SODIUM;
   /** metres of the tunnel closest to a place, or nowhere */
   tunnel(s: number): [number, number] {
     let best: [number, number] = [-1e6, -1e6], near = 1e9;
-    for (const p of this.chain) if (p.part.mouth) { const a = p.s0 + p.part.mouth[0], b = p.s0 + p.part.mouth[1], far = Math.max(a - s, s - b, 0); if (far < near) { near = far; best = [a, b]; } }
+    for (const p of this.chain) for (const h of p.part.holes) { const a = p.s0 + h[0], b = p.s0 + h[1], far = Math.max(a - s, s - b, 0); if (far < near) { near = far; best = [a, b]; this.tube = p.part.plan.tube ?? SODIUM; } }
     return best;
   }
 

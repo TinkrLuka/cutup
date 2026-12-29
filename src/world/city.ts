@@ -4,12 +4,13 @@ import type { Route } from '../sim/route.ts';
 import type { RoadPoint } from '../sim/road.ts';
 import { Rng } from '../sim/rng.ts';
 import { cover, grime, hash, hash1, hazed, lampLight, map4, night, roadPlace, type N } from './night.ts';
+import { meshOf, type Raw } from './shape.ts';
 import { spot, type Sign, type SignSheet } from './signs.ts';
 
 // Buildings around the route. Walls are plain boxes; windows, the rooms behind them, balconies and stains are
 // worked out per pixel. Kinds: 0 flats with open corridors, 1 offices, 2 small tiled blocks, 3 far towers.
 
-interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
+export interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
 
 class Boxes {
   pos: number[] = []; nor: number[] = []; uv: number[] = []; info: number[] = []; tint: number[] = []; place: number[] = []; lean: number[] = []; index: number[] = [];
@@ -18,24 +19,29 @@ class Boxes {
     for (let i = 0; i < 4; i++) { this.pos.push(...p[i]); this.nor.push(...n); this.uv.push(...uv[i]); this.info.push(...info); this.tint.push(...tint); this.place.push(...place[i]); this.lean.push(n[0] * Math.sin(psi) - n[2] * Math.cos(psi), n[0] * Math.cos(psi) + n[2] * Math.sin(psi), n[1]); }
     this.index.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
-  mesh(m: THREE.Material): THREE.Mesh {
-    const g = new THREE.BufferGeometry();
-    const put = (k: string, a: number[], n: number): void => { g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); };
-    put('position', this.pos, 3); put('normal', this.nor, 3); put('uv', this.uv, 2); put('info', this.info, 4); put('tint', this.tint, 3); put('place', this.place, 3); put('lean', this.lean, 3);
-    g.setIndex(this.index);
-    const mesh = new THREE.Mesh(g, m); mesh.matrixAutoUpdate = false; return mesh;
+  raw(): Raw {
+    const f = (a: number[], n: number): [Float32Array, number] => [new Float32Array(a), n];
+    return { index: new Uint32Array(this.index), at: { position: f(this.pos, 3), normal: f(this.nor, 3), uv: f(this.uv, 2), info: f(this.info, 4), tint: f(this.tint, 3), place: f(this.place, 3), lean: f(this.lean, 3) } };
   }
 }
 
 export interface City { group: THREE.Group; lots: Lot[] }
+/** a city as plain numbers: walls, lit boards, and where the houses stand */
+export interface CityPlan { walls: Raw; ads: Raw | null; lots: Lot[] }
+type Rects = Pick<SignSheet, 'wide' | 'tall'>;
 
 export interface Plot { seed: number; rows: [number, number][]; rings: number; far: boolean;
-  /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean }
+  /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean;
+  /** metres between the road and the nearest houses, other roads to keep free, and houses that stand there already */
+  gap?: [number, number]; /** share of houses with lit boards */ neon?: number; keep?: { x: number; z: number; w: number; y: number }[]; first?: Lot[] }
 
-export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
-  const rng = new Rng(plot.seed), lots: Lot[] = [], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+export function buildCity(road: Route, sheet: SignSheet, plot?: Plot): City { return cityOf(planCity(road, sheet, plot), sheet); }
+
+export function planCity(road: Route, sheet: Rects, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): CityPlan {
+  const rng = new Rng(plot.seed), lots: Lot[] = [...plot.first ?? []], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const path: { x: number; z: number; w: number; y: number; s: number }[] = [];
   for (let s = 0; s < road.length; s += 3) { road.at(s, pt); path.push({ x: pt.x, z: pt.z, w: road.edge(s), y: road.height(s), s }); }
+  for (const k of plot.keep ?? []) path.push({ ...k, s: -1 });
 
   const inside = (b: Lot, x: number, z: number, grow: number): boolean => {
     const dx = x - b.x, dz = z - b.z, c = Math.cos(b.a), s = Math.sin(b.a);
@@ -76,7 +82,7 @@ export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41
     for (let s = from; s < to;) {
       const l = rng.range(9, 24), w = rng.range(11, 19), y = road.height(s), half = road.edge(s);
       const tall = rng.next(), h = Math.max(8, y + (tall < 0.3 ? rng.range(-7, 2) : tall < 0.8 ? rng.range(5, 19) : rng.range(20, 44)));
-      const gap = rng.range(2.4, 6) + (rng.next() < 0.14 ? 9 : 0);
+      const gap = rng.range(...(plot.gap ?? [2.4, 6])) + (rng.next() < 0.14 ? 9 : 0);
       add(s + l / 2, side * (half + gap + w / 2), w, l, h, h > 46 ? 1 : rng.next() < 0.45 ? 0 : rng.next() < 0.55 ? 2 : 1, rng.range(-0.05, 0.05));
       s += l + (rng.next() < 0.22 ? rng.range(4, 12) : rng.range(0.3, 1.4));
     }
@@ -99,7 +105,7 @@ export function buildCity(road: Route, sheet: SignSheet, plot: Plot = { seed: 41
     lots.push({ x: px, z: pz, a: Math.floor(px / 300) * 0.35 + 0.2, w: rng.range(20, 36), l: rng.range(20, 36), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
 
-  return dress(road, lots, sheet);
+  return dress(road, lots, sheet, plot.neon);
 }
 
 /** Towers all around, far enough away that they may travel with you. */
@@ -109,10 +115,10 @@ export function skyline(road: Route, sheet: SignSheet): City {
     const a = rng.range(0, Math.PI * 2), r = Math.sqrt(rng.range(0.2, 1)) * 980, high = Math.max(0, Math.sin(a * 2 + 0.7)) ** 3, h = rng.next() < 0.08 + high * 0.5 ? rng.range(70, 100 + high * 120) : rng.range(18, 52);
     lots.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, a: rng.range(-0.4, 0.4), w: rng.range(20, 38), l: rng.range(20, 38), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
-  return dress(road, lots, sheet);
+  return cityOf(dress(road, lots, sheet), sheet);
 }
 
-function dress(road: Route, lots: Lot[], sheet: SignSheet): City {
+function dress(road: Route, lots: Lot[], sheet: Rects, neon = 0.3): CityPlan {
   const pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const walls = new Boxes(), ads = new Boxes();
   const paint = [[0.42, 0.4, 0.37], [0.3, 0.27, 0.24], [0.5, 0.48, 0.45], [0.24, 0.2, 0.17], [0.36, 0.37, 0.39], [0.44, 0.37, 0.29], [0.2, 0.21, 0.23]];
@@ -169,22 +175,26 @@ function dress(road: Route, lots: Lot[], sheet: SignSheet): City {
       for (let i = 0; i < 2 + (long > 14 ? 1 : 0); i++) stick(r.range(-0.47, 0.47) * long, 0.11, 0.11, lo - 3, hi, 8, r.next() < 0.5 ? grey : tint, 0.05);
       if (b.kind !== 0 && r.next() < 0.6) { const u = r.range(-0.3, 0.3) * long; stick(u, 0.55, 0.4, lo - 3, b.h + 0.9, 8, [0.36, 0.37, 0.37], 0.06); } // air duct
     }
-    if (b.h > deck + 1 && b.h < deck + 17 && r.next() < 0.3) {
+    if (b.h > deck + 1 && b.h < deck + 17 && r.next() < neon) {
       const s = sheet.wide[Math.floor(r.next() * sheet.wide.length)], w = Math.min(b.w - 1, 11), h = w / 2, y = b.h + 1.6, v = b.l / 2 - 0.8;
       board(b, [at(b, -w / 2, v, y), at(b, w / 2, v, y), at(b, w / 2, v, y + h), at(b, -w / 2, v, y + h)], [-Math.sin(b.a), 0, Math.cos(b.a)], s, r.range(0.9, 1.7), r.next());
       block(b, 0, v - 0.35, w + 0.3, 0.5, y - 0.15, y + h + 0.15, 8, r.next(), [0.1, 0.1, 0.1]);
     }
-    if (r.next() < 0.34 && b.h > deck + 4) {
+    if (r.next() < neon * 1.14 && b.h > deck + 4 && Math.abs(b.d) - b.w / 2 - road.edge(b.s) > 1.95) {
       const s = sheet.tall[Math.floor(r.next() * sheet.tall.length)], h = 5.2, w = 1.25, y = Math.min(b.h - h - 0.4, deck + r.range(0.6, 5)), u0 = -side * (b.w / 2 + 0.15), u1 = u0 - side * w;
       const [a, c] = u0 < u1 ? [u0, u1] : [u1, u0], v = b.l / 2 - 0.5;
       board(b, [at(b, a, v, y), at(b, c, v, y), at(b, c, v, y + h), at(b, a, v, y + h)], [-Math.sin(b.a), 0, Math.cos(b.a)], s, r.range(1, 2), r.next());
       block(b, (a + c) / 2, v - 0.16, w + 0.08, 0.28, y - 0.06, y + h + 0.06, 8, r.next(), [0.12, 0.12, 0.12]);
     }
   }
+  return { walls: walls.raw(), ads: ads.pos.length ? ads.raw() : null, lots };
+}
+
+export function cityOf(plan: CityPlan, sheet: SignSheet): City {
   const group = new THREE.Group();
   looks ??= { wall: facade(), ad: advert(sheet.texture) };
-  group.add(walls.mesh(looks.wall)); if (ads.pos.length) group.add(ads.mesh(looks.ad));
-  return { group, lots };
+  group.add(meshOf(plan.walls, looks.wall)); if (plan.ads) group.add(meshOf(plan.ads, looks.ad));
+  return { group, lots: plan.lots };
 }
 
 let looks: { wall: THREE.Material; ad: THREE.Material } | null = null;

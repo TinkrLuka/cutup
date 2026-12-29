@@ -10,10 +10,12 @@ import { Endless, type Part, type Placed } from '../sim/endless.ts';
 import { panels, tubes, tunnel } from './tunnel.ts';
 import { bridge, rainbow, tiles, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
-import { buildCity, skyline, type City } from './city.ts';
+import { buildCity, cityOf, skyline, type City } from './city.ts';
+import { baked, buildLoop, lit, movers, paint, type Built } from './loop.ts';
+import type { LoopPlan } from '../sim/winding.ts';
 import { DOT, HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
 import { Mirror } from './mirror.ts';
-import { Shape } from './shape.ts';
+import { Shape, meshOf } from './shape.ts';
 import { asphalt, concrete, glow, metal } from './surface.ts';
 import { Rng } from '../sim/rng.ts';
 import { signs, spot, type SignSheet } from './signs.ts';
@@ -39,7 +41,7 @@ export class Tokyo {
   /** the road you drive on, and while building: the piece being built and the group it goes into */
   private road: Road; private shape: Shape;
   private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: false };
-  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material };
+  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material; baked: THREE.Material; lit: THREE.Material; paint: THREE.Material; movers: THREE.Material };
   private groups = new Map<Part, THREE.Group>(); private sky: THREE.Group | null = null; private ground!: THREE.Mesh;
   private sheet: SignSheet = signs();
   private wetRoad: THREE.Mesh[] = []; private plainRoad: THREE.Mesh[] = [];
@@ -63,7 +65,7 @@ export class Tokyo {
     this.road = route; this.shape = new Shape(route); this.into = this.group;
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
-    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles() };
+    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(), baked: baked(), lit: lit(), paint: paint(), movers: movers() };
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -86,6 +88,14 @@ export class Tokyo {
     this.roads(); this.walls(); this.lamps(); this.gantries();
   }
 
+  /** a place that comes ready made from its own file */
+  private set(built: Built): void {
+    this.city = cityOf(built.city, this.sheet); this.city.group.children.forEach((o) => { o.renderOrder = -1; }); this.into.add(this.city.group);
+    this.roads();
+    for (const { use, order, raw } of built.meshes) { const m = this.keep(meshOf(raw, this.stuff[use]), order); m.name = use; if (use === 'movers') m.frustumCulled = false; }
+    this.glowAt(built.halo.at, built.halo.tint, built.halo.big);
+  }
+
   /** The endless road: build every part once, then only move them. */
   private parts(road: Endless): void {
     night.byPart.value = 1;
@@ -93,6 +103,7 @@ export class Tokyo {
       const g = new THREE.Group(), { plan, mouth, length: n } = part; g.name = plan.name; g.matrixAutoUpdate = false; g.visible = false; this.groups.set(part, g); this.group.add(g);
       this.route = part; this.into = g;
       this.span = { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.look === 'bridge' };
+      if (plan.look === 'loop') { this.set(buildLoop(part, plan as LoopPlan, this.sheet)); continue; }
       this.city = buildCity(part, this.sheet, { seed: plan.seed, rows: plan.look === 'bridge' ? [[0, 26], [n - 26, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true });
       this.fill();
     }
@@ -231,6 +242,9 @@ export class Tokyo {
       at.push(b.x + Math.cos(a) * (long / 2 + 0.7) - Math.sin(a) * across * q, b.s > 0 ? rnd.range(2, Math.max(3, Math.min(b.h, route.height(b.s) - 7))) : rnd.next() < 0.6 ? rnd.range(2, 6) : rnd.range(6, Math.min(b.h, 34)), b.z + Math.sin(a) * (long / 2 + 0.7) + Math.cos(a) * across * q);
       tint.push(...c); big.push(rnd.range(1.4, 3.4));
     }
+    this.glowAt(at, tint, big);
+  }
+  private glowAt(at: number[], tint: number[], big: number[]): void {
     const n = at.length / 3;
     // glow in the damp air around every lamp
     const mat = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -297,7 +311,7 @@ export class Tokyo {
     night.time.value = clock; night.half.value = route.edge(view.s, 1); night.first.value = route instanceof Route ? route.parts.gate[0] + 40 : 0;
     const hole = endless?.tunnel(view.s), inside = !!hole && view.s > hole[0] && view.s < hole[1];
     if (endless) {
-      night.tunnel.value.set(hole![0], hole![1]);
+      night.tunnel.value.set(hole![0], hole![1]); night.tube.value.fromArray(endless.tube);
       (night.tones.array as THREE.Vector4[]).forEach((t, i) => { const p = endless.chain[i]; if (p) t.set(p.part.plan.lamp[0], p.part.plan.lamp[1], p.part.plan.lamp[2], p.s0); else t.w = 1e9; });
     }
     cars[0].set(view.s, view.d, view.yaw - me.psi, brake ? 1 : 0.14); sizes[0].set(2.2, 0.92, 1.2, 1);
@@ -314,7 +328,7 @@ export class Tokyo {
     const base = Math.floor(view.s / LAMP.gap - 0.5), shape = this.shape;
     if (inside) for (let i = 0; i < 4; i++) { // two lamps of each row stand for the many
       const step = TUBE.gap * 3, k = Math.floor(view.s / step) + (i >> 1), side = i % 2 ? 1 : -1, l = this.lights[((k % 2) + 2) % 2 * 2 + (i % 2)], ds = k * step - view.s;
-      l.color.setRGB(TUBE.color[0], TUBE.color[1], TUBE.color[2]); l.intensity = 21 * Math.max(0, 1 - Math.abs(ds) / step);
+      l.color.setRGB(endless!.tube[0], endless!.tube[1], endless!.tube[2]); l.intensity = 21 * Math.max(0, 1 - Math.abs(ds) / step);
       l.position.fromArray(shape.world(k * step, side * TUBE.out, TUBE.high)); l.updateMatrixWorld();
     } else for (let j = -1; j < 3; j++) {
       const k = base + j, l = this.lights[((k % 4) + 4) % 4], s = (k + 0.5) * LAMP.gap, ds = s - view.s, dd = -LAMP.reach - view.d, h = LAMP.high - 0.8, r = Math.hypot(ds, dd, h), up = h / r;
