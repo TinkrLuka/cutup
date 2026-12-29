@@ -128,6 +128,8 @@ if (mode === 'shot') {
     // whose fault: our own script over 13 ms, the graphics chip over 15.5 ms, or neither (Chrome or the Mac was busy)
     const why = { script: 0, 'graphics chip': 0, both: 0, neither: 0 }, L = out.lates, whole = new Map(out.gpu.map((g) => [g.t, Math.max(...g.f.map((x) => x[2]))]));
     L.forEach(([t, ms, a, b], i) => { if (ms <= 18) return; const cpu = Math.max(a, b) > 13, chip = Math.max(...[0, 1, 2].map((k) => whole.get(L[i - k]?.[0]) ?? 0)) > 15.5; why[cpu && chip ? 'both' : cpu ? 'script' : chip ? 'graphics chip' : 'neither']++; });
+    const per = []; for (const [t, ms] of L) { const k = Math.floor((t - L[0][0]) / 1000), o = (per[k] ??= [0, []]); if (ms > 18) o[0]++; if (whole.has(t)) o[1].push(whole.get(t)); }
+    console.log('SECOND BY SECOND, late/chip ms:', Array.from(per, (o) => o ? `${o[0]}/${(o[1].sort((a, b) => a - b)[o[1].length >> 1] ?? 0).toFixed(0)}` : '-').join(' '));
     console.log('LATE BECAUSE OF', JSON.stringify(why), 'over 50 ms:', L.filter((x) => x[1] > 55).length);
   }
   if (out.firsts.length) console.log('FIRST SEEN WHILE DRIVING\n' + out.firsts.slice(0, 25).join('\n'));
