@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, snowed, type N } from './night.ts';
-import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, THATCH, EARTH, TIN } from './homesShape.ts';
+import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, THATCH, EARTH, ISLE, SAND, TIN } from './homesShape.ts';
 import { fronts, indoors, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
@@ -123,6 +123,10 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       const a1: N = map4(grime.concrete, vec2(p.x, p.y.negate()).div(2.7)).toVar(), a2: N = map4(grime.wear, vec2(p.x.div(7), p.y.div(3)).add(seed)).toVar(), fleck: N = map4(grime.asphalt, vec2(p.x.mul(1.4), p.y.mul(0.8))).toVar();
       c.assign(mix(vec3(0.42, 0.3, 0.155), vec3(0.6, 0.45, 0.25), a2.y.mul(0.7).add(a1.x.mul(0.3))).mul(fleck.z.mul(0.22).add(0.88)).mul(a1.y.mul(-0.2).add(1)).mul(smoothstep(0.15, 0.75, p.y.sub(a2.w.mul(0.35))).mul(0.42).add(0.58)).mul(smoothstep(1.85, 1.5, p.y).mul(0.35).add(0.65)));
     });
+    If(is(SAND), () => { // dark sand, darker still where the last wave ran over it, with ripples and what the tide left behind
+      const s1: N = map4(grime.wear, p.div(7)).toVar(), s2: N = map4(grime.asphalt, p.div(0.9)).toVar(), s3: N = map4(grime.wear, p.div(2.3).add(s1.xy.mul(0.1))).toVar(), wetSand: N = smoothstep(0.62, 0.85, k.z.add(s1.y.sub(0.5).mul(0.16))), weed: N = smoothstep(0.05, 0, abs(k.z.sub(0.56).add(s1.y.sub(0.5).mul(0.2)))).mul(smoothstep(0.5, 0.6, s3.w));
+      c.assign(mix(vec3(0.24, 0.2, 0.155), vec3(0.075, 0.066, 0.056), wetSand).mul(s2.z.mul(0.3).add(0.8)).mul(s3.y.mul(0.5).add(0.72)).mul(weed.mul(-0.6).add(1))); gloss.assign(wetSand.mul(0.8));
+    });
     // a road may lead through the hills: they open up before you
     // hills are a backdrop for the town they stand around: never from behind, never close by
     If(is(HILL).and(positionWorld.sub(cameraPosition).length().lessThan(230).or(dot(eye, normalWorldGeometry).greaterThan(-0.02))), () => { Discard(); });
@@ -135,7 +139,10 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       far.assign(fujiLook(p, n));
     });
     If(is(FUJI), () => { c.assign(vec3(0)); shine.assign(vec3(0)); gloss.assign(0); });
-    const other: N = step(0.5, abs(kind.sub(FUJI))); return mix(far, vec3(0), other).add(hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12)))).mul(other));
+    If(is(ISLE), () => { // the haze over the bay would swallow it: it has its own
+      const wood2: N = map4(grime.wear, vec2(p.x.mul(1.3), p.y.mul(0.5))).y, rock1: N = smoothstep(0.2, 0.06, p.y); far.assign(k.z.lessThan(0.5).select(mix(vec3(0.0085, 0.0115, 0.015).mul(wood2.add(0.5)), vec3(0.026, 0.026, 0.03), rock1), k.z.lessThan(1.5).select(vec3(0.09, 0.1, 0.13).mul(p.y.mul(0.6).add(0.7)), k.z.lessThan(2.5).select(vec3(1.5, 1.3, 0.95), vec3(0.95, 0.66, 0.34)))));
+    });
+    const other: N = step(0.5, abs(kind.sub(FUJI))).mul(step(0.5, abs(kind.sub(ISLE)))); return mix(far, vec3(0), other).add(hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12)))).mul(other));
   })() as N;
   return m;
 }

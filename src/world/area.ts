@@ -1,17 +1,18 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraPosition, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { GREEN, RED, ROUNDTRIP, YELLOW as AMBER } from '../sim/area.ts';
 import type { Mirror } from './mirror.ts';
 import { carLight, cover, grime, hash, hash1, hazed, inFront, lampLight, map4, night, roadNormal, roadPlace, snowed, townDeep, townLane, type N } from './night.ts';
 import { roadSignLook } from './roadSigns.ts';
+import { moonAt, moonlit } from './pass.ts';
 import { indoors, surface, SURFACE, turf as sward } from './photos.ts';
 import { susukinoLook } from './susukino.ts';
 import { asphalt, type Ground } from './surface.ts';
 
 // How the ground of a town looks. Its shapes are in areaShape.ts. Where the road ends the material reads from the same field the walls come from.
 
-export type AreaStuff = 'area-water' | 'area-glass' | 'area-floor' | 'area-paint' | 'area-kerb' | 'area-signal' | 'area-snow' | 'area-ads' | 'road-sign';
-export const areaMaterials = (mirror: Mirror): Record<AreaStuff, THREE.Material> => ({ 'area-water': waterLook(mirror), 'area-glass': glassLook(), 'area-floor': floorLook(mirror), 'area-paint': inFront(paintLook(mirror), 0.0006), 'area-kerb': kerbLook(), 'area-signal': inFront(signalLook(), 0.0008), 'area-snow': snowLook(), 'area-ads': susukinoLook(), 'road-sign': inFront(roadSignLook(), 0.0004) });
+export type AreaStuff = 'area-water' | 'area-glass' | 'area-floor' | 'area-paint' | 'area-kerb' | 'area-signal' | 'area-snow' | 'area-sea' | 'area-ads' | 'road-sign';
+export const areaMaterials = (mirror: Mirror): Record<AreaStuff, THREE.Material> => ({ 'area-water': waterLook(mirror), 'area-glass': glassLook(), 'area-floor': floorLook(mirror), 'area-paint': inFront(paintLook(mirror), 0.0006), 'area-kerb': kerbLook(), 'area-signal': inFront(signalLook(), 0.0008), 'area-snow': snowLook(), 'area-sea': seaLook(), 'area-ads': susukinoLook(), 'road-sign': inFront(roadSignLook(), 0.0004) });
 
 /** Asphalt up to the kerb, pavement behind it: slabs, the yellow strip for the blind, stains. */
 function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
@@ -71,7 +72,10 @@ function paintLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
   return asphalt(mirror, { free: true, lines: () => float(0) as N, ground: ({ near, wide, far, base, paint, dry }: Ground) => {
     const k: N = attribute('data', 'vec4'), t: N = uv(), gone: N = smoothstep(0.42, 1, wide.w.mul(0.55).add(far.z.mul(0.3)).add(near.z.oneMinus().mul(0.4))).mul(0.8).toVar(), wx: N = max(fwidth(t.x), fwidth(t.y)).max(0.0008).toVar();
     const said: N = texture(text, vec2(k.y.add(t.x).div(4), t.y)).r, white: N = mix(vec3(0.36, 0.35, 0.32), vec3(0.62, 0.61, 0.57), wide.z.mul(0.6).add(near.w.mul(0.4))), amber: N = vec3(0.56, 0.35, 0.04);
-    If(k.x.greaterThan(6.5), () => { // a tramway: two rails in a bed of worn red paving. uv: metres across and along
+    If(k.x.greaterThan(7.5), () => { // a railway: sleepers in a bed of broken stone, rust from the brakes between the rails
+      const x: N = abs(t.x), g: N = t.div(0.07).add(near.xy.mul(0.7)), st: N = hash(floor(g)), e: N = abs(fract(g).sub(0.5)), pit: N = smoothstep(0.3, 0.5, max(e.x, e.y)).mul(smoothstep(0.05, 0.015, wx)), tone: N = mix(float(0.62), st, smoothstep(0.08, 0.03, wx)), stones: N = mix(vec3(0.1, 0.08, 0.062), vec3(0.24, 0.21, 0.175), tone).mul(pit.mul(-0.7).add(1)).mul(mix(vec3(1), vec3(1.05, 0.72, 0.5), smoothstep(1.1, 0.4, x)));
+      const along: N = abs(fract(t.y.div(0.66)).sub(0.5)).mul(0.66), tie: N = cover(along, 0.115, wx).mul(step(x, 1.06)).mul(wide.y.mul(0.35).add(0.72)), beam: N = mix(vec3(0.15, 0.135, 0.12), vec3(0.24, 0.225, 0.2), near.w); base.assign(mix(stones, beam, tie)); paint.assign(0); dry.assign(1);
+    }).ElseIf(k.x.greaterThan(6.5), () => { // a tramway: two rails in a bed of worn red paving. uv: metres across and along
       const x: N = abs(t.x), rail: N = cover(abs(x.sub(0.534)), 0.034, wx), groove: N = cover(abs(x.sub(0.482)), 0.02, wx), row: N = floor(t.y.div(0.11)), brick: N = vec2(t.x.div(0.22).add(mod(row, 2).mul(0.5)), t.y.div(0.11)), e: N = abs(fract(brick).sub(0.5)), seam: N = max(smoothstep(0.44, 0.48, e.x), smoothstep(0.4, 0.47, e.y)).mul(smoothstep(0.04, 0.012, wx)), tone: N = hash(floor(brick)).mul(0.35).add(0.75);
       const bed: N = mix(vec3(0.17, 0.078, 0.055), vec3(0.12, 0.085, 0.07), wide.y).mul(mix(float(0.92), tone, smoothstep(0.08, 0.02, wx))).mul(seam.mul(-0.45).add(1)).mul(near.w.mul(0.4).add(0.8)).mul(smoothstep(0.09, 0, abs(x.sub(0.53))).mul(-0.3).add(1));
       base.assign(mix(mix(bed, vec3(0.012), groove), vec3(0.34, 0.33, 0.32), rail)); paint.assign(rail.mul(0.25));
@@ -135,6 +139,23 @@ function glassLook(): THREE.MeshBasicNodeMaterial {
     const dark: N = mix(vec3(0.012, 0.015, 0.022), vec3(0.05, 0.05, 0.06), smoothstep(0.5, -0.3, eye.y.negate())), sheen: N = float(1).sub(into).pow(3).mul(0.5).add(0.06), pane: N = mix(dark, room, on).add(vec3(0.16, 0.13, 0.17).mul(sheen));
     const post: N = cover(abs(mod(p.x, 1.5).sub(0.75)).sub(0.75).abs(), 0.035, wx), slab: N = max(cover(abs(y.sub(fh.sub(0.2))), 0.24, wy), cover(abs(y.sub(1.0)), 0.02, wy)), steel: N = vec3(0.17, 0.175, 0.185).mul(lampLight(roadPlace(), roadNormal()).add(vec3(0.05, 0.05, 0.065)).add(exp(positionWorld.y.max(0).mul(-0.05)).mul(0.2)));
     return hazed(mix(pane, steel, max(post, slab)));
+  })() as N;
+  return m;
+}
+
+/** Open sea at night: long swell with small waves on it, the moon broken up in it, and near the beach rows of foam. data.x: metres from where the water ends */
+function seaLook(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  m.colorNode = Fn(() => {
+    const at: N = roadPlace().toVar(), out: N = attribute('data', 'vec4').x, p: N = at.yx, t: N = night.time, way: N = positionWorld.sub(cameraPosition), dist: N = way.length().toVar(), eye: N = way.div(dist).toVar(), calm: N = exp(dist.mul(-0.004));
+    const a: N = map4(grime.wear, p.div(23).add(vec2(t.mul(0.011), t.mul(0.021)))).toVar(), b: N = map4(grime.wear, vec2(p.x.div(9.7), p.y.div(6.1)).add(vec2(t.mul(-0.023), t.mul(0.043)))).toVar(), c: N = map4(grime.wear, p.div(2.9).add(vec2(t.mul(0.05), t.mul(0.07)))).toVar(), far: N = map4(grime.wear, p.div(151).add(vec2(t.mul(0.003), 0))).toVar();
+    const n: N = normalize(vec3(a.y.sub(0.5).mul(0.55).add(b.y.sub(0.5).mul(0.5)).add(c.y.sub(0.5).mul(0.35).mul(calm)), 1, a.z.sub(0.5).mul(0.7).add(b.z.sub(0.5).mul(0.6)).add(c.z.sub(0.5).mul(0.4).mul(calm)))), look: N = eye.sub(n.mul(eye.dot(n).mul(2))).toVar(), up: N = abs(look.y), fres: N = float(1).sub(n.dot(eye).negate().max(0)).pow(4).mul(0.85).add(0.04);
+    const sky: N = mix(vec3(0.052, 0.045, 0.05), vec3(0.008, 0.01, 0.019), smoothstep(0, 0.32, up)), glint: N = look.dot(moonAt).max(0), moonPath: N = glint.pow(26).mul(0.13).add(glint.pow(420).mul(2.6)).mul(moonlit), low: N = positionWorld.y.mul(0);
+    const water1: N = vec3(0.0035, 0.0085, 0.0125).mul(far.y.mul(0.7).add(0.65)).add(sky.mul(fres)).add(vec3(1, 0.93, 0.8).mul(moonPath)).add(low).toVar();
+    // waves come in, rise, break and run out over the sand
+    const run: N = out.div(8.5).add(t.mul(0.115)).add(a.y.sub(0.5).mul(0.9)).add(far.z.sub(0.5).mul(3)), ph: N = fract(run), crest: N = smoothstep(0.72, 0.93, ph).mul(smoothstep(1, 0.96, ph)), wash: N = smoothstep(7, 0.5, out.add(sin(t.mul(0.7).add(far.y.mul(20))).mul(1.6))), lace: N = smoothstep(0.42, 0.62, b.y.mul(0.5).add(c.w.mul(0.32)).add(c.y.mul(0.25)));
+    const foam: N = max(crest.mul(smoothstep(30, 9, out)), max(wash.mul(0.9), smoothstep(0.35, 0.8, ph).mul(0.35).mul(smoothstep(18, 4, out)))).mul(lace.mul(0.75).add(0.25)).mul(smoothstep(-1, 2.5, out)), light: N = lampLight(at, vec3(0, 0, 1)).add(vec3(0.045, 0.052, 0.07)).add(vec3(0.05, 0.055, 0.065).mul(moonlit));
+    return hazed(mix(water1, vec3(0.62, 0.66, 0.68).mul(light), foam.clamp(0, 1)));
   })() as N;
   return m;
 }

@@ -27,6 +27,7 @@ export const PLACES: Record<string, Place> = {
   himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [-47, -70, 15], busy: [0.25, 0.6] },
   onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
   sapporo: { title: 'Sapporo', part: 'Hokkaido', about: 'Susukino in deep snow', at: [141.3535, 43.0555], spot: [130, 26, 260], busy: [0.3, 0.55] },
+  kamakura: { title: 'Kamakura', part: 'Shonan coast', about: 'Sea road, green trams, the famous crossing', at: [139.4955, 35.3078], spot: [530, -134, 274], busy: [0.2, 0.5] },
   shirakawa: { title: 'Shirakawa-go', part: 'Hida mountains', about: 'Thatched farmhouses deep in snow', at: [136.9065, 36.2575], spot: [-10, 200, 190], busy: [0.05, 0.16] },
   kanazawa: { title: 'Kanazawa', part: 'Sea of Japan', about: 'Samurai quarter behind earth walls', at: [136.6505, 36.5632], spot: [-28, 40, 340], busy: [0.12, 0.38] },
 };
@@ -60,6 +61,10 @@ export const LINKS: Link[] = [
   { a: 'shibuya', ga: 'Yokohama', b: 'minatomirai', gb: 'Hakone', busy: LAND, via: [stop('old town', 'Setagaya', 139.65, 35.645)] },
   { a: 'shibuya', ga: 'Yokohama', b: 'denenchofu', gb: 'Shibuya', busy: LAND, via: [stop('old town', 'Meguro', 139.69, 35.63)] },
   { a: 'denenchofu', ga: 'Yokohama', b: 'minatomirai', gb: 'Hakone', busy: LAND, via: [stop('white tunnel', 'Hodogaya Tunnel', 139.6, 35.5)] },
+  // the sea at Kamakura
+  { a: 'kamakura', ga: 'Yokohama', b: 'minatomirai', gb: 'Hakone', busy: LAND, via: [stop('bay road', 'Zushi', 139.58, 35.3)] },
+  { a: 'kamakura', ga: 'Tokyo', b: 'shibuya', gb: 'Yokohama', busy: LAND, via: [stop('yellow tunnel', 'Asahina Tunnel', 139.58, 35.33)] },
+  { a: 'kamakura', ga: 'Hakone', b: 'fujiyoshida', gb: 'Hakone', busy: LAND, via: [stop('pass', 'Hakone', 139.02, 35.23)] },
   // the mountain
   { a: 'kabukicho', ga: 'Nagano', b: 'fujiyoshida', gb: 'Tokyo', busy: LAND, via: [stop('yellow tunnel', 'Kobotoke Tunnel', 139.21, 35.63), stop('pass', 'Otsuki', 138.94, 35.6)] },
   { a: 'fujiyoshida', ga: 'Kofu', b: 'magome', gb: 'Tokyo', busy: WILD, via: [stop('white tunnel', 'Misaka Tunnel', 138.77, 35.56)] },

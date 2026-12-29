@@ -87,9 +87,11 @@ export function blossomMaterial(): THREE.MeshBasicNodeMaterial {
 }
 /** 1 on the mountain: there the sky is dark enough for the moon */
 export const moonlit = uniform(0);
+/** which way it stands. Over the sea it stands above the water */
+export const moonAt = uniform(new THREE.Vector3(-0.34, 0.2, -0.92).normalize());
 /** the moon and a few stars, added to the night sky. `y` how high this spot of the sky is */
 export const moon = (way: N, y: N): N => {
-  const to: N = vec3(-0.34, 0.2, -0.92).normalize(), c: N = dot(way, to), side: N = cross(way, to).length(), disc: N = smoothstep(0.034, 0.0325, side).mul(step(0, c)), marks: N = map4(grime.wear, vec2(way.x, way.y).mul(9)).y.mul(0.5).add(0.62);
+  const to: N = moonAt as unknown as N, c: N = dot(way, to), side: N = cross(way, to).length(), disc: N = smoothstep(0.034, 0.0325, side).mul(step(0, c)), marks: N = map4(grime.wear, vec2(way.x, way.y).mul(9)).y.mul(0.5).add(0.62);
   const cell: N = floor(way.mul(95)), id: N = hash1(cell.x.add(cell.y.mul(7.3)).add(cell.z.mul(13.7))), star: N = step(0.985, id).mul(smoothstep(0.3, 0.1, fract(way.mul(95)).sub(0.5).length())).mul(id.sub(0.985).mul(24));
   return vec3(1, 0.95, 0.84).mul(disc.mul(marks).mul(1.5).add(exp(side.mul(-9)).mul(0.055).mul(step(0, c)))).add(vec3(0.8, 0.88, 1).mul(star).mul(smoothstep(0.12, 0.4, y))).mul(moonlit);
 };
