@@ -8,21 +8,23 @@ import type { Road } from '../sim/road.ts';
 import { Route } from '../sim/route.ts';
 import { Endless, type Part, type Placed } from '../sim/endless.ts';
 import { panels, tubes, tunnel } from './tunnel.ts';
-import { bridge, water } from './bridge.ts';
+import { bridge, rainbow, tiles, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { buildCity, skyline, type City } from './city.ts';
-import { HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
+import { DOT, HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
 import { Mirror } from './mirror.ts';
 import { Shape } from './shape.ts';
 import { asphalt, concrete, glow, metal } from './surface.ts';
 import { Rng } from '../sim/rng.ts';
 import { signs, spot, type SignSheet } from './signs.ts';
 
-const SMOOTH = Number(new URLSearchParams(location.search).get('aa') ?? 0);
+const ask = (k: string, d: number): number => Number(new URLSearchParams(location.search).get(k) ?? d);
+/** samples for every edge, and the speed blur (off: a crisp picture) */
+const SMOOTH = ask('aa', 4), BLUR = ask('blur', 0);
 const TOP = 0.98; // concrete part of the side wall
 const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
 const lampOf = (k: number): number[] => { const v = Math.floor(k / 5) * 0.618 + 0.31, g = v - Math.floor(v); return g > 0.74 ? [0.84, 1, 0.94] : g < 0.34 ? [1, 0.53, 0.19] : [1, 0.8, 0.58]; };
-const dotOf = (n: number): number => { const i = n % 17, g = i * 0.618 - Math.floor(i * 0.618); return g < 0.11 ? 0 : g * 0.9 + 0.35; };
+const dotOf = (n: number): number => { const g = (n % 8) * 0.618; return (g - Math.floor(g)) * 0.4 + 0.75; };
 
 /** The Tokyo night map: everything you see except the cars. */
 export class Tokyo {
@@ -37,7 +39,7 @@ export class Tokyo {
   /** the road you drive on, and while building: the piece being built and the group it goes into */
   private road: Road; private shape: Shape;
   private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: false };
-  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material };
+  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material };
   private groups = new Map<Part, THREE.Group>(); private sky: THREE.Group | null = null; private ground!: THREE.Mesh;
   private sheet: SignSheet = signs();
   private wetRoad: THREE.Mesh[] = []; private plainRoad: THREE.Mesh[] = [];
@@ -50,7 +52,7 @@ export class Tokyo {
   /** left out of the picture in the wet road */
   readonly mirrorLess: THREE.Object3D[] = [];
   /** share of a frame the shutter is open; 0 switches the speed blur off */
-  readonly shutter = uniform(0.5);
+  readonly shutter = uniform(BLUR);
   private before = uniform(new THREE.Matrix4()); private toCar = uniform(new THREE.Matrix4());
   private wasView = new THREE.Matrix4(); private nowView = new THREE.Matrix4(); private fresh = true;
   cubeFaces = 1;
@@ -61,7 +63,7 @@ export class Tokyo {
     this.road = route; this.shape = new Shape(route); this.into = this.group;
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
-    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water() };
+    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles() };
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -162,8 +164,10 @@ export class Tokyo {
       const e = Math.min(to, s + 2);
       for (const h of [0.17, 0.34]) m.pipe([s, w(s) + 0.21, TOP + h], [e, w(e) + 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
       // little lamps that draw the bend, as in the photo
-      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.17, 0.02, 0.06, [0.66, 0.84, 1, 13 * dotOf(Math.round((s - from) / 2))]);
-      m.box(s + 1, w(s + 1) + 0.085, TOP - 0.15, 0.17, 0.03, 0.075, DARK);
+    }
+    for (let n = 0; from + (n + 0.5) * DOT < to; n++) {
+      const s = from + (n + 0.5) * DOT;
+      l.box(s, w(s) + 0.075, TOP - 0.13, 0.2, 0.02, 0.06, [0.66, 0.84, 1, 11 * dotOf(n)]); m.box(s, w(s) + 0.085, TOP - 0.15, 0.2, 0.03, 0.075, DARK);
     }
     // sound wall on the left: grey steel sheets with ribs between posts, in long pieces
     for (let s = screens; s < to; s += 4) {
@@ -187,7 +191,7 @@ export class Tokyo {
     }
     if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t.mesh(this.stuff.panels), -4); this.keep(rows.mesh(this.stuff.tubes), -5); }
     if (this.span.water) {
-      const a = 34, b = to - 34, sea = new Shape(route); bridge(route, a, b, c, m, l);
+      const a = 34, b = to - 34, sea = new Shape(route), lit = new Shape(route), road = new Shape(route); bridge(route, a, b, c, l, lit, road); this.keep(road.mesh(this.stuff.tiles), 2); this.keep(lit.mesh(this.stuff.rainbow), -5);
       // level water, wide, in strips across the road; quays at both ends
       sea.sweep(a, b, 17, (s) => { const h = 0.05 - route.height(s); return [-420, -120, -30, 0, 30, 120, 420].map((d) => [d, h - route.bank(s) * d] as [number, number]); });
       this.keep(sea.mesh(this.stuff.water), -2);
@@ -386,7 +390,7 @@ export class Tokyo {
       const move: N = at.sub(old).mul(this.shutter).mul(float(1).sub(mine)).clamp(-0.035, 0.035).toVar();
       const jitter: N = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       let sum: N = picture.sample(at).rgb, all: N = float(1);
-      for (const i of [-3, -2, -1, 1, 2, 3]) {
+      if (BLUR > 0) for (const i of [-3, -2, -1, 1, 2, 3]) {
         const q: N = at.add(move.mul(float(i).add(jitter).div(6))), cc: N = carAt(vec4(q.x.mul(2).sub(1), float(1).sub(q.y).mul(2).sub(1), depth.sample(q).r, 1)).toVar();
         const ok: N = float(1).sub(step(abs(cc.x), 1.15).mul(step(abs(cc.z), 2.45)).mul(step(0.05, cc.y)).mul(step(cc.y, 1.7))); // do not smear the car onto the road
         sum = sum.add(picture.sample(q).rgb.min(40).mul(ok)); all = all.add(ok);

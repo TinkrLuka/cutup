@@ -137,13 +137,15 @@ export const carLight = (at: N, n: N): N => Fn(() => {
 
 /** Damp air between you and things: far lights glow into it. */
 /** old and new lamps, some dead */
-export const dotPower = (i: N): N => { const g: N = fract(i.mul(0.618)); return g.lessThan(0.11).select(float(0), g.mul(0.9).add(0.35)); };
+/** gap between the small wall lamps, eight to a street lamp. Wide enough that they pass as lamps at full speed; at 2 m they flickered. */
+export const DOT = 4.25;
+export const dotPower = (i: N): N => fract(i.mul(0.618)).mul(0.4).add(0.75);
 /** The row of small cold lamps on the right wall lights the wall below them and the edge of the road. */
 export const dotLight = (at: N, n: N): N => {
-  const w: N = at.y.sub(night.half), along: N = fract(at.x.sub(night.first).div(2)).sub(0.5).mul(2), up: N = at.z.sub(0.85);
+  const w: N = at.y.sub(night.half), along: N = fract(at.x.sub(night.first).div(DOT)).sub(0.5).mul(DOT), up: N = at.z.sub(0.85);
   const v: N = vec3(along, w.negate().add(0.1), up.negate()), r2: N = dot(v, v).add(0.012);
   const near: N = clamp(dot(n, v).div(r2.sqrt()).mul(0.7).add(0.3), 0, 1).div(r2).mul(0.05).mul(smoothstep(0.05, -0.12, up));
-  return vec3(0.6, 0.8, 1).mul(near).mul(dotPower(mod(floor(at.x.sub(night.first).div(2)), 17))).mul(night.dots).mul(float(1).sub(inTunnel(at.x)));
+  return vec3(0.6, 0.8, 1).mul(near).mul(dotPower(mod(floor(at.x.sub(night.first).div(DOT)), 8))).mul(night.dots).mul(float(1).sub(inTunnel(at.x)));
 };
 export const HAZE = vec3(0.021, 0.0195, 0.025) as N;
 export const hazed = (col: N): N => {
