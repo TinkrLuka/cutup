@@ -32,8 +32,8 @@ export function water(): THREE.MeshBasicNodeMaterial {
     let c: N = mix(vec3(0.05, 0.038, 0.037), vec3(0.007, 0.008, 0.014), smoothstep(0, 0.3, up)).add(mix(shore.mul(0.6), calmShore, thin)).mul(edge).add(vec3(0.0025, 0.004, 0.0055));
     // the lit cables, smeared down toward you
     const turn: N = along(at.x.add(w2.x.mul(26)));
-    const near: N = exp(abs(at.y).sub(15).max(0).mul(-0.045)).mul(smoothstep(0.3, 0.85, map4(grime.wear, vec2(p.x.div(13), p.y.div(13)).add(t.mul(0.012))).y.add(w3.y.mul(0.25))));
-    c = c.add(wheel(turn).mul(near).mul(0.24));
+    const near: N = exp(abs(at.y).sub(15).max(0).mul(-0.045)).mul(smoothstep(0.1, 0.95, map4(grime.wear, vec2(p.x.div(41), p.y.div(41)).add(t.mul(0.006))).y.mul(0.5).add(0.25).add(w3.y.mul(0.5)).add(w2.x.mul(0.35)))); // broken up by the ripples, no hard patches
+    c = c.add(wheel(turn).mul(near).mul(0.13));
     return hazed(c);
   })() as N;
   return m;
