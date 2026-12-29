@@ -27,11 +27,11 @@ export class Shape {
   face(a: number, b: number, c: number, d: number): void { this.index.push(a, b, c, a, c, d); }
 
   /** A strip that follows the road. outline: across, up, in order; the visible side is on its left when looking along the road. */
-  sweep(from: number, to: number, step: number, outline: (s: number) => [number, number][], data: number[] = []): void {
+  sweep(from: number, to: number, step: number, outline: (s: number) => [number, number][], given: number[] | ((s: number) => number[]) = []): void {
     const n = Math.max(1, Math.round((to - from) / step));
     let last: number[] = [];
     for (let i = 0; i <= n; i++) {
-      const s = from + ((to - from) * i) / n, line = outline(s), row: number[] = [];
+      const s = from + ((to - from) * i) / n, line = outline(s), row: number[] = [], data = typeof given === 'function' ? given(s) : given;
       let run = 0;
       for (let j = 0; j + 1 < line.length; j++) {
         const [d0, h0] = line[j], [d1, h1] = line[j + 1], l = Math.hypot(d1 - d0, h1 - h0) || 1;
