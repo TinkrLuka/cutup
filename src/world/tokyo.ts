@@ -58,6 +58,7 @@ export class Tokyo {
   cubeFaces = 1;
   /** what the camera sees is first drawn in here */
   main: THREE.RenderTarget | null = null;
+  private seen: { compileAsync(r: THREE.WebGPURenderer): Promise<void> } | null = null;
   /** tests: skip blur, glow and film response */
   plain = false;
 
@@ -374,6 +375,24 @@ export class Tokyo {
     scene.matrixWorldAutoUpdate = true;
   }
 
+  /** While loading: have the shaders of everything visible now made side by side, for each of the three pictures. Drawing would make them one by one. */
+  prepare(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): Promise<unknown> {
+    scene.updateMatrixWorld();
+    const jobs: Promise<unknown>[] = [], was = renderer.getRenderTarget();
+    const into = (target: THREE.RenderTarget, hidden: THREE.Object3D[]): void => {
+      const seen = hidden.map((o) => o.visible); for (const o of hidden) o.visible = false;
+      renderer.setRenderTarget(target, 0); jobs.push(renderer.compileAsync(scene, camera)); // what to make is listed at once, the making goes on later
+      hidden.forEach((o, i) => { o.visible = seen[i]; });
+    };
+    into(this.mirror.target, this.mirrorLess);
+    const flat = this.plainRoad.map((o) => o.visible); for (const o of this.plainRoad) o.visible = true;
+    into(this.cube, [...hide, ...this.wetRoad]);
+    this.plainRoad.forEach((o, i) => { o.visible = flat[i]; });
+    renderer.setRenderTarget(was);
+    this.pipeline(renderer, scene, camera); jobs.push(this.seen!.compileAsync(renderer));
+    return Promise.all(jobs);
+  }
+
   private last = new THREE.Vector3(); private here = new THREE.Vector3();
   /** the camera was put somewhere else, by a reset for example */
   private leap(camera: THREE.Camera): boolean { this.here.setFromMatrixPosition(camera.matrixWorld); const far = this.here.distanceTo(this.last); this.last.copy(this.here); if (far < 6) night.travel.value += (far - night.travel.value) * 0.15; return far > 6; }
@@ -381,7 +400,7 @@ export class Tokyo {
   private pipeline(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.RenderPipeline {
     if (this.post) return this.post;
     const post = new THREE.RenderPipeline(renderer), view: N = pass(scene, camera, { samples: SMOOTH }), picture: N = view.getTextureNode(), depth: N = view.getTextureNode('depth');
-    this.main = view.renderTarget; this.main!.storeMultisampledColorBuffer = false; // only the merged picture is read, so the four samples of each dot never leave the chip
+    this.seen = view; this.main = view.renderTarget; this.main!.storeMultisampledColorBuffer = false; // only the merged picture is read, so the four samples of each dot never leave the chip
     const halo: N = bloom(picture.min(vec4(30)), 0.3, 0.7, 1.2);
     const film: N = Fn(() => {
       const at: N = screenUV, z: N = depth.sample(at).r, clip: N = vec4(at.x.mul(2).sub(1), float(1).sub(at.y).mul(2).sub(1), z, 1);
