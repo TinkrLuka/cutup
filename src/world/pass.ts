@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cos, cross, dot, exp, float, floor, fract, fwidth, mix, modelWorldMatrix, normalize, normalWorldGeometry, positionLocal, positionWorld, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { grime, hash1, hazed, map4, night, type N } from './night.ts';
-import { leaves } from './photos.ts';
+import { leaves, surface, SURFACE } from './photos.ts';
 import { MOON } from './passShape.ts';
 
 // ---- materials ------------------------------------------------------------------------------------------------
@@ -16,8 +16,8 @@ export function landMaterial(): THREE.MeshBasicNodeMaterial {
   m.colorNode = Fn(() => {
     const p: N = positionWorld, n: N = normalWorldGeometry.toVar(), steep: N = smoothstep(0.84, 0.66, abs(n.y)).toVar();
     const q: N = mix(p.xz, vec2(p.x.add(p.z), p.y.mul(1.3)), steep), a: N = map4(grime.wear, p.xz.div(13)).toVar(), b: N = map4(grime.concrete, q.div(5.5)).toVar(), d: N = map4(grime.asphalt, q.div(2.6)).toVar(), near: N = smoothstep(0.5, 0.06, fwidth(q.x).max(fwidth(q.y)));
-    const litter: N = mix(vec3(0.075, 0.058, 0.036), vec3(0.054, 0.068, 0.034), smoothstep(0.38, 0.66, a.y)).mul(mix(float(0.8), d.w.mul(1.1).add(0.3), near)).mul(a.z.mul(0.6).add(0.6));
-    const rock: N = mix(vec3(0.15, 0.145, 0.13), vec3(0.24, 0.23, 0.21), b.x).mul(b.y.mul(-0.55).add(1)).mul(mix(float(0.85), d.z.mul(0.7).add(0.5), near)), c: N = mix(litter, mix(rock, litter, smoothstep(0.6, 0.85, a.z).mul(0.6)), steep);
+    const litter: N = mix(surface(SURFACE.grass, p.xz, 3.1), surface(SURFACE.grass, p.xz.mul(0.71).add(3.7), 3.1), smoothstep(0.4, 0.6, a.w)).mul(mix(vec3(0.5, 0.4, 0.26), vec3(0.44, 0.5, 0.29), smoothstep(0.38, 0.66, a.y))).mul(a.z.mul(0.6).add(0.6));
+    const rock: N = mix(surface(SURFACE.stone, q, 7).mul(0.75), mix(vec3(0.15, 0.145, 0.13), vec3(0.24, 0.23, 0.21), b.x), 0.4).mul(b.y.mul(-0.55).add(1)).mul(mix(float(0.85), d.z.mul(0.7).add(0.5), near)), c: N = mix(litter, mix(rock, litter, smoothstep(0.6, 0.85, a.z).mul(0.6)), steep);
     return hazed(misty(c.mul((attribute('glow', 'vec3') as N)).mul(1.5), (attribute('uv', 'vec2') as N).y));
   })() as N;
   return m;

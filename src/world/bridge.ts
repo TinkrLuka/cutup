@@ -1,15 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cameraPosition, exp, float, floor, fract, fwidth, mix, modelWorldMatrix, normalLocal, normalize, positionLocal, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
-import { carLight, grime, hash1, hazed, map4, night, roadNormal, roadPlace, type N } from './night.ts';
-import { HIGH, LINE } from './measures.ts';
+import { grime, hash1, hazed, map4, night, roadNormal, roadPlace, type N } from './night.ts';
+import { HIGH } from './measures.ts';
 
-// A white suspension bridge over the bay, its cables hung with lamps that run through all colours.
+// A white suspension bridge over the bay. On feast nights its towers stand in coloured floodlight, red at the top down to violet at the water; the cables carry white lamps.
 
-/** metres for one round of the colour wheel, and how fast the colours wander along the bridge (rounds a second) */
-const ROUND = 204, WANDER = 0.035;
 /** full colour wheel, 0..1 */
 const wheel = (n: N): N => { const one = (o: number): N => abs(fract(n.add(o)).mul(6).sub(3)).sub(1).clamp(0.015, 1).pow(1.4); return vec3(one(0), one(1 / 3), one(2 / 3)); };
-const along = (s: N): N => s.div(ROUND).sub(night.time.mul(WANDER));
+/** the lamps on the cables, and the pale steel between them */
+const LAMPS = vec3(1, 0.87, 0.68), PALE = vec3(0.3, 0.31, 0.33);
 
 
 /** Black water: ripples that stretch the lights of the far shore and of the bridge into long trembling streaks. */
@@ -27,17 +26,16 @@ export function water(): THREE.MeshBasicNodeMaterial {
     const calmShore: N = vec3(0.86, 0.81, 0.76).mul(smoothstep(0.16, 0.01, up)).mul(0.11);
     let c: N = mix(vec3(0.05, 0.038, 0.037), vec3(0.007, 0.008, 0.014), smoothstep(0, 0.3, up)).add(mix(shore.mul(0.6), calmShore, thin)).mul(edge).add(vec3(0.0025, 0.004, 0.0055));
     // the lit cables, smeared down toward you
-    const turn: N = along(at.x.add(w2.x.mul(26)));
     const near: N = exp(abs(at.y).sub(15).max(0).mul(-0.045)).mul(smoothstep(0.1, 0.95, map4(grime.wear, vec2(p.x.div(41), p.y.div(41)).add(t.mul(0.006))).y.mul(0.5).add(0.25).add(w3.y.mul(0.5)).add(w2.x.mul(0.35)))); // broken up by the ripples, no hard patches
-    c = c.add(wheel(turn).mul(near).mul(0.13));
+    c = c.add(LAMPS.mul(near).mul(0.05));
     return hazed(c);
   })() as N;
   return m;
 }
 
 /**
- * Everything on the bridge that is lit in colour. data: kind, strength, pipe radius, shift.
- * kind 0: steel in floodlight, red at the top down to violet at the water. 1: the same colours as lamps. 2: lamps whose colours run along the bridge. 3: steel in those colours.
+ * Everything on the bridge that is lit in colour. data: kind, strength, pipe radius, 1 for towers in white light.
+ * kind 0: steel in floodlight, red at the top down to violet at the water. 2: white lamps. 3: pale steel.
  */
 export function rainbow(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), k: N = attribute('data', 'vec4');
@@ -47,7 +45,7 @@ export function rainbow(): THREE.MeshBasicNodeMaterial {
   const pale: N = mix(float(1), k.z.div(k.z.add(extra).max(0.001)), step(0.001, k.z)).toVarying();
   m.colorNode = Fn(() => {
     const at: N = roadPlace().toVar(), n: N = roadNormal(), kind: N = k.x, byHeight: N = step(kind, 0.5).add(step(0.5, kind).mul(step(kind, 1.5))), steel: N = step(kind, 0.5).add(step(2.5, kind));
-    const col: N = wheel(mix(along(at.x).add(k.w), float(HIGH).sub(at.z).div(HIGH + 16).clamp(0, 1).mul(-0.8), byHeight));
+    const col: N = mix(mix(LAMPS, PALE, step(2.5, kind)), mix(wheel(float(HIGH).sub(at.z).div(HIGH + 16).clamp(0, 1).mul(-0.8)), vec3(0.62, 0.68, 0.72), k.w), byHeight);
     // plates with joints and streaks of rain; lamps at the deck, the beams and the foot shine upward, so each stretch fades toward its top
     const w: N = map4(grime.wear, vec2(at.x.add(at.y), at.z).div(5)), q: N = fract(at.z.div(3)), joint: N = smoothstep(0.012, 0.03, q).mul(smoothstep(1, 0.985, q)).mul(0.45).add(0.55);
     const rise: N = fract(at.z.add(34).div(17)), flood: N = exp(rise.mul(-1.5)).mul(0.85).add(0.3), facing: N = abs(n.x).mul(0.45).add(abs(n.y).mul(0.25)).add(n.z.negate().max(0).mul(0.5)).add(0.4);
@@ -59,26 +57,3 @@ export function rainbow(): THREE.MeshBasicNodeMaterial {
   return m;
 }
 const dotLum = (c: N): N => c.x.mul(0.3).add(c.y.mul(0.55)).add(c.z.mul(0.15));
-
-/** The road itself: glass tiles lit from below, colours rolling toward you, and the same light washing up the walls. Added on top of the wet asphalt. data.x: 0 road, 1 wall. */
-export function tiles(): THREE.MeshBasicNodeMaterial {
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  m.colorNode = Fn(() => {
-    const at: N = roadPlace().toVar(), given: N = attribute('data', 'vec4'), wall: N = given.x, lit: N = given.y.toVar(), size = vec2(6.8, 12.4 / 6), p: N = vec2(at.x, at.y).div(size), wide: N = fwidth(p).max(0.001), thin: N = vec2(0.034).div(size);
-    // bands in a V that points ahead; the line between tiles is drawn as wide as a pixel at least and paler, so it never blinks
-    const run: N = at.x.sub(abs(at.y).mul(1.6)), col: N = wheel(run.div(62).sub(night.time.mul(0.22)));
-    const away: N = abs(fract(p).sub(0.5)).oneMinus().sub(0.5), // lines across the road pass quickly: as long as the way they move in a picture, so they glide instead of strobing, and as much paler as they are wider: the same light in all, or the whole picture pumps
-      half: N = wide.max(thin).max(vec2(night.travel.div(size.x).mul(0.4), 0)), edge2: N = smoothstep(half.mul(1.5), half.mul(0.5), away).mul(thin.div(wide.max(thin)).sqrt()).mul(wide.max(thin).div(half)), line: N = edge2.x.max(edge2.y);
-    // now and then a tile is brighter; far away all tiles are the same
-    const id: N = floor(p), near: N = smoothstep(0.5, 0.12, wide.x.max(wide.y)).mul(smoothstep(1.1, 0.25, night.travel).mul(0.8).add(0.2)), spark: N = mix(float(0.55), hash1(id.x.mul(7.31).add(id.y.mul(3.17))), near), beat: N = night.time.mul(0.7).add(spark.mul(6.28)).sin().mul(0.18).mul(near).add(1);
-    const fill: N = spark.mul(spark).mul(0.13).add(0.055).mul(beat);
-    // where the bridge begins the tiles wake up one after the other, first a few, then all
-    const own: N = hash1(id.x.mul(3.71).add(id.y.mul(11.3)).add(0.3)), awake: N = mix(smoothstep(own.mul(0.9), own.mul(0.9).add(0.1), lit), lit, wall);
-    const up: N = at.z.div(LINE[1]).clamp(0, 1), wash: N = up.pow(3).mul(0.32).add(up.oneMinus().pow(3).mul(0.17)).add(0.03);
-    const far: N = exp(positionWorld.sub(cameraPosition).length().mul(-0.0017));
-    // dark under every car, as on any road
-    const open: N = carLight(at, vec3(0, 0, 1)).w.mul(0.85).add(0.15);
-    return mix(col, vec3(dotLum(col)), 0.04).mul(mix(fill.mul(awake).add(line.mul(0.75).mul(lit.mul(lit))).mul(open), wash.mul(awake), wall)).mul(far);
-  })() as N;
-  return m;
-}

@@ -8,7 +8,7 @@ import type { Road } from '../sim/road.ts';
 import { Route } from '../sim/route.ts';
 import { Endless, type Part, type Placed } from '../sim/endless.ts';
 import { panels, tubes } from './tunnel.ts';
-import { rainbow, tiles, water } from './bridge.ts';
+import { rainbow, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { advert, facade } from './city.ts';
 import { baked, lit, movers, paint } from './loop.ts';
@@ -85,7 +85,7 @@ export class Tokyo {
     this.road = route; this.shape = new Shape(route); this.pool = new Pool(this.group, (stuff, geo) => this.dress(stuff, geo)); this.townPool = new Pool(this.group, (stuff, geo) => this.dress(stuff, geo));
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
-    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
+    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(),
       wall: facade(), advert: inFront(advert(this.sheet.texture)), board: inFront(board(this.sheet.texture)), halo: halo(), yard: yard(), lampFace: lampFace(),
       baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), leaf: leafMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror), ...areaMaterials(this.mirror), ...homeMaterials() };
     this.stuff.bush = this.stuff.tree; this.stuff.shrub = this.stuff.leaf; this.stuff['area-quay'] = this.stuff['area-home'];

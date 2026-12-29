@@ -46,6 +46,8 @@ export interface PartPlan {
   pace?: number;
   /** look 'street': how it is laid out, and what makes it Shibuya or Osaka */
   street?: StreetPlan; shibuya?: ShibuyaPlan; osaka?: OsakaPlan;
+  /** a bridge whose towers stand in white light instead of the colours of a feast night */
+  white?: boolean;
   /** open water along one side: -1 left, 1 right */
   shore?: number;
   /** road signs across the road, and the share of sound walls */
