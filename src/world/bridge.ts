@@ -71,10 +71,10 @@ export function tiles(): THREE.MeshBasicNodeMaterial {
     const at: N = roadPlace().toVar(), wall: N = attribute('data', 'vec4').x, size = vec2(6.8, 12.4 / 6), p: N = vec2(at.x, at.y).div(size), wide: N = fwidth(p).max(0.001), thin: N = vec2(0.034).div(size);
     // bands in a V that points ahead; the line between tiles is drawn as wide as a pixel at least and paler, so it never blinks
     const run: N = at.x.sub(abs(at.y).mul(1.6)), col: N = wheel(run.div(62).sub(night.time.mul(0.22)));
-    const away: N = abs(fract(p).sub(0.5)).oneMinus().sub(0.5), // lines across the road pass quickly: as long as the way they move in a picture, so they glide instead of strobing
-      half: N = wide.max(thin).max(vec2(night.travel.div(size.x).mul(0.4), 0)), edge2: N = smoothstep(half.mul(1.5), half.mul(0.5), away).mul(thin.div(half).sqrt()), line: N = edge2.x.max(edge2.y);
+    const away: N = abs(fract(p).sub(0.5)).oneMinus().sub(0.5), // lines across the road pass quickly: as long as the way they move in a picture, so they glide instead of strobing, and as much paler as they are wider: the same light in all, or the whole picture pumps
+      half: N = wide.max(thin).max(vec2(night.travel.div(size.x).mul(0.4), 0)), edge2: N = smoothstep(half.mul(1.5), half.mul(0.5), away).mul(thin.div(wide.max(thin)).sqrt()).mul(wide.max(thin).div(half)), line: N = edge2.x.max(edge2.y);
     // now and then a tile is brighter; far away all tiles are the same
-    const id: N = floor(p), near: N = smoothstep(0.5, 0.12, wide.x.max(wide.y)), spark: N = mix(float(0.55), hash1(id.x.mul(7.31).add(id.y.mul(3.17))), near), beat: N = night.time.mul(0.7).add(spark.mul(6.28)).sin().mul(0.18).mul(near).add(1);
+    const id: N = floor(p), near: N = smoothstep(0.5, 0.12, wide.x.max(wide.y)).mul(smoothstep(1.1, 0.25, night.travel).mul(0.8).add(0.2)), spark: N = mix(float(0.55), hash1(id.x.mul(7.31).add(id.y.mul(3.17))), near), beat: N = night.time.mul(0.7).add(spark.mul(6.28)).sin().mul(0.18).mul(near).add(1);
     const fill: N = spark.mul(spark).mul(0.2).add(0.09).mul(beat);
     const up: N = at.z.div(LINE[1]).clamp(0, 1), wash: N = up.pow(3).mul(0.5).add(up.oneMinus().pow(3).mul(0.28)).add(0.05);
     const far: N = exp(positionWorld.sub(cameraPosition).length().mul(-0.0017));
@@ -102,7 +102,7 @@ export function bridge(route: Route, a: number, b: number, c: Shape, l: Shape, r
       const e = s + 3.4, n = Math.round((s - a) / 3.4), mid = s + 1.7;
       r.pipe([s, k * w(s), cable(s)], [e, k * w(e), cable(e)], 0.26, undefined, 10, [TINT, 0.75, 0.26]);
       if (n % 3 === 0 && cable(s) > 2.5) r.pipe([s, k * w(s), -0.8], [s, k * w(s), cable(s)], 0.05, undefined, 6, [TINT, 0.42, 0.05]);
-      r.box(s, k * (w(s) - 0.3), cable(s) + 0.1, 0.34, 0.2, 0.3, [RUN, 7]);
+      if (n % 2 === 0) r.box(s, k * (w(s) - 0.3), cable(s) + 0.1, 0.34, 0.2, 0.3, [RUN, 7]);
       // a thin line of light on both walls, all the way across
       r.sweep(s, e, 3.4, (at) => { const d = k * (route.edge(at) + LINE[0]), o: [number, number][] = [[d, LINE[1]], [d - k * 0.035, LINE[1] + 0.02], [d - k * 0.035, LINE[1] + 0.06], [d, LINE[1] + 0.08]]; return k > 0 ? o : o.reverse(); }, [RUN, 1.9]);
       // truss under the deck

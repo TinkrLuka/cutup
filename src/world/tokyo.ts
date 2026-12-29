@@ -7,7 +7,7 @@ import type { Traffic } from '../sim/traffic.ts';
 import type { Road } from '../sim/road.ts';
 import { Route } from '../sim/route.ts';
 import { Endless, type Part, type Placed } from '../sim/endless.ts';
-import { panels, tunnel } from './tunnel.ts';
+import { panels, tubes, tunnel } from './tunnel.ts';
 import { bridge, rainbow, tiles, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { buildCity, skyline, type City } from './city.ts';
@@ -39,7 +39,7 @@ export class Tokyo {
   /** the road you drive on, and while building: the piece being built and the group it goes into */
   private road: Road; private shape: Shape;
   private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: false };
-  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material };
+  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material };
   private groups = new Map<Part, THREE.Group>(); private sky: THREE.Group | null = null; private ground!: THREE.Mesh;
   private sheet: SignSheet = signs();
   private wetRoad: THREE.Mesh[] = []; private plainRoad: THREE.Mesh[] = [];
@@ -63,7 +63,7 @@ export class Tokyo {
     this.road = route; this.shape = new Shape(route); this.into = this.group;
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
-    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), water: water(), rainbow: rainbow(), tiles: tiles() };
+    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles() };
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -159,14 +159,13 @@ export class Tokyo {
     // steel handrail on top of the right wall: posts and two pipes
     for (let s = from; s < to; s += 2) {
       if (!clear(s) || !clear(s + 2)) continue;
-      m.box(s, w(s) + 0.21, TOP, 0.07, 0.09, 0.36, STEEL);
-      m.box(s, w(s) + 0.21, TOP, 0.2, 0.2, 0.015, STEEL);
+      if (Math.round((s - from) / 2) % 2 === 0) { m.box(s, w(s) + 0.21, TOP, 0.07, 0.09, 0.36, STEEL); m.box(s, w(s) + 0.21, TOP, 0.2, 0.2, 0.015, STEEL); } // every 4 m: at 2 m they strobed
       const e = Math.min(to, s + 2);
       for (const h of [0.17, 0.34]) m.pipe([s, w(s) + 0.21, TOP + h], [e, w(e) + 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
       // little lamps that draw the bend, as in the photo
     }
     for (let n = 0; from + (n + 0.5) * DOT < to; n++) {
-      const s = from + (n + 0.5) * DOT;
+      const s = from + (n + 0.5) * DOT; if (!clear(s)) continue; // none inside the tunnel
       l.box(s, w(s) + 0.075, TOP - 0.13, 0.2, 0.02, 0.06, [0.66, 0.84, 1, 11 * dotOf(n)]); m.box(s, w(s) + 0.085, TOP - 0.15, 0.2, 0.03, 0.075, DARK);
     }
     // sound wall on the left: grey steel sheets with ribs between posts, in long pieces
@@ -189,7 +188,7 @@ export class Tokyo {
       m.box(s, w(s) - 0.02, 0.42, 0.45, 0.16, 0.42, [0.33, 0.34, 0.33, 0.2]);
       const h = route.height(s); if (h > 5 && !this.span.water && clear(s) && !this.crossing(s, h)) { c.box(s, 0, -h, 2.2, 3.4, h - 3.6); c.box(s, 0, -3.9, 2.4, 9.5, 1.1); }
     }
-    if (mouth) { const t = new Shape(route); tunnel(route, mouth, c, t, m, l); this.keep(t.mesh(this.stuff.panels), -4); }
+    if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t.mesh(this.stuff.panels), -4); this.keep(rows.mesh(this.stuff.tubes), -5); }
     if (this.span.water) {
       const a = 34, b = to - 34, sea = new Shape(route), lit = new Shape(route), road = new Shape(route); bridge(route, a, b, c, l, lit, road); this.keep(road.mesh(this.stuff.tiles), 2); this.keep(lit.mesh(this.stuff.rainbow), -5);
       // level water, wide, in strips across the road; quays at both ends

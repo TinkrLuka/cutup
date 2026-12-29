@@ -4,13 +4,15 @@ import * as THREE from 'three/webgpu';
 import { Rig } from '../src/render/rig.ts';
 import type { Car, Pose } from '../src/sim/car.ts';
 import { DEFAULT_CAMERA } from '../src/sim/params.ts';
+import { Endless } from '../src/sim/endless.ts';
+import type { Road } from '../src/sim/road.ts';
 import { Route } from '../src/sim/route.ts';
 
-const road = new Route(), DT = 1 / 60;
+const loop = new Route(), road = loop, DT = 1 / 60;
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** a camera behind a car standing at metre s, d across */
-function setup(s: number, d = 0, speed = 0) {
+function setup(s: number, d = 0, speed = 0, road: Road = loop) {
   const rig = new Rig(), cam = new THREE.PerspectiveCamera(58, 1.7, 0.1, 100), p = { x: 0, z: 0, psi: 0, k: 0 }, pose = { yaw: 0, pitch: 0, roll: 0, heave: 0, steer: 0, spin: new Float64Array(4) } as Pose;
   const car = { speed, u: speed, beta: 0, ax: 0, ay: 0, vx: 0, vz: 0 } as Car, state = { crashed: false, ms: 0, s };
   rig.follow(road);
@@ -103,4 +105,9 @@ test('look: works at speed and in a crash, reset and the hood view behave', () =
   assert.equal(t.rig.turnX, 0);
   swipe(t, -25, 10, 10, false); t.rig.snap(); t.step(); assert.equal(t.rig.turnX, 0);
   t.state.crashed = false; t.rig.mode = 'hood'; swipe(t, -60, 0, 60, false); assert.ok(t.rig.turnX <= 1.7);
+});
+
+test('look: stays under the tunnel ceiling', () => {
+  const endless = new Endless(3), t = setup(400, 0, 40, endless), [a, b] = endless.tunnel(400);
+  for (let i = 0; i < 300; i++) { t.rig.look(i % 90 < 45 ? -20 : 0, -30, t.state.ms); t.step(); assert.ok(t.state.s > a && t.state.s < b); if (i > 60) assert.ok(t.cam.position.y < 4.3, `${t.cam.position.y}`); }
 });

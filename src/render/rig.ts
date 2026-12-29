@@ -64,7 +64,7 @@ export class Rig {
     const low = free.map((_, i) => Math.min(TOP, ...free.slice(Math.max(0, i - 6), i + 7).map((f) => f - 4.3)));
     this.roofs = Float32Array.from(low, (_, i) => { const near = low.slice(Math.max(0, i - 3), i + 4); return near.reduce((a, b) => a + b, 0) / near.length; });
   }
-  private roof(s: number): number { const r = this.roofs; if (!r) return TOP; const f = clamp(s / 4, 0, r.length - 1.001), i = Math.floor(f); return r[i] + (r[i + 1] - r[i]) * (f - i); }
+  private roof(s: number): number { const [a, b] = (this.road as { tunnel?: (s: number) => [number, number] } | null)?.tunnel?.(s) ?? [0, 0]; if (s > a - 12 && s < b + 12) return 4.1 + 2.9 * clamp(Math.max(a - s, s - b) / 12, 0, 1); const r = this.roofs; if (!r) return TOP; const f = clamp(s / 4, 0, r.length - 1.001), i = Math.floor(f); return r[i] + (r[i + 1] - r[i]) * (f - i); }
 
   snap(): void { this.fresh = true; this.turnX = this.turnY = this.dueX = this.dueY = this.jolt = this.held = this.rolling = 0; }
 
