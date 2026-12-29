@@ -6,8 +6,10 @@ interface Slide { hz: number; rise: number; wander: number; dirt: number; howl: 
 export const SLIDES = {
   /** front tires pushed a little past their grip in a corner */
   corner: { hz: 680, rise: 190, wander: 900, dirt: 0.35, howl: 1, tear: 0.8, tearHz: 1250, low: 0, hop: 0, hopHz: 9, gain: 0.13 },
-  /** the tail out: lower, rougher, two wide rears tearing and smoking, swelling as the angle moves */
-  drift: { hz: 465, rise: 150, wander: 1500, dirt: 0.6, howl: 0.8, tear: 1.5, tearHz: 880, low: 1.1, hop: 0.35, hopHz: 6, gain: 0.2 },
+  /** the tail out, part one: the rubber itself. Two wide rears in the same voice as the corner squeal, lower, sliding up and down */
+  howl: { hz: 610, rise: 150, wander: 800, dirt: 0.32, howl: 1.15, tear: 0.35, tearHz: 1400, low: 0, hop: 0.45, hopHz: 3.2, gain: 0.17 },
+  /** part two: tread tearing off and smoke, a broad rough rush with some weight under it */
+  drift: { hz: 505, rise: 120, wander: 700, dirt: 0.5, howl: 0.45, tear: 1.25, tearHz: 1050, low: 0.85, hop: 0.3, hopHz: 7, gain: 0.13 },
   /** wheels locked by the brake: one long steady scream, juddering as the tread hops */
   lock: { hz: 930, rise: 90, wander: 420, dirt: 0.25, howl: 1.15, tear: 0.9, tearHz: 2100, low: 0.35, hop: 0.4, hopHz: 19, gain: 0.15 },
 } satisfies Record<string, Slide>;

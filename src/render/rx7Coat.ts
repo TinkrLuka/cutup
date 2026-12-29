@@ -1,6 +1,7 @@
 import { PHONE } from '../device.ts';
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, int, min, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, renderGroup, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { paint } from './rx7Paint.ts';
 import { HALF_WIDTH, LANE_WIDTH } from '../sim/road.ts';
 
 // The clear coat of the RX-7. A still picture of a sky cannot show that the car moves, so each glossy pixel
@@ -116,8 +117,8 @@ const seen = (env: THREE.Texture): N => Fn(() => {
 })();
 
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
-export function coat(env: THREE.Texture, under: N, strength: number, alpha: N, warm = false): N {
+export function coat(env: THREE.Texture, under: N, strength: N, alpha: N, warm = false, worn: N = float(0)): N {
   const s: N = live.cube ? seenAtNight() : seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
-  const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow);
-  return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? vec3(1.05, 0.9, 0.7) : vec3(1)).mul(f)), alpha);
+  const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow).mul(float(1).sub(worn.mul(0.8)));
+  return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? paint.mirror : vec3(1)).mul(f)), alpha);
 }

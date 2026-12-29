@@ -329,7 +329,7 @@ export class Tokyo {
     const f = this.tail, same = who === f.who;
     f.power += ((same && who >= 0 ? 1 : 0) - f.power) * 0.08; if (!same && f.power < 0.03) f.who = who;
     const l = this.lights[4];
-    if (f.who >= 0 && traffic.live[f.who]) { l.position.fromArray(shape.world(traffic.s[f.who] + traffic.halfLen[f.who], traffic.d[f.who], 0.7)); l.color.setRGB(1, 0.93, 0.82); l.intensity = 26 * f.power; l.updateMatrixWorld(); } else l.intensity = 0;
+    if (f.who >= 0 && traffic.live[f.who]) { l.position.fromArray(shape.world(traffic.s[f.who] + traffic.halfLen[f.who], traffic.d[f.who], 0.7)); l.color.setRGB(1, 0.93, 0.82); l.intensity = 26 * f.power * (traffic.flash[f.who] ? 5 : 1); l.updateMatrixWorld(); } else l.intensity = 0;
   }
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */

@@ -2,6 +2,7 @@ import { live as night } from './rx7Coat.ts';
 import * as THREE from 'three/webgpu';
 import { attribute, cameraProjectionMatrix, cos, exp, float, length, max, mix, mx_noise_float, normalView, positionView, positionViewDirection, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BUDGET } from '../device.ts';
+import { Lifts } from './hills.ts';
 import { K } from '../sim/knobs.ts';
 import { BEND, type DamageModel, type Pane, type PaneLook } from '../damage/damage.ts';
 
@@ -63,7 +64,7 @@ export class Cubes {
   private age = new Float32Array(CUBES).fill(1e9);
   private still = new Uint8Array(CUBES);
   private next = 0;
-  private live = 0;
+  private live = 0; private lifts = new Lifts();
 
   constructor(env: THREE.Texture | null) {
     const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(0.13, 0.25, 0.22), roughness: 0.09, metalness: 0, ior: 2.1, transparent: true, opacity: 0.42 });
@@ -104,13 +105,15 @@ export class Cubes {
     this.live -= dt;
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const slide = Math.exp(-4.5 * dt), air = Math.exp(-0.5 * dt);
-    let moved = false;
+    let moved = false, block = -1;
+    const hilly = this.lifts.on;
     for (let i = 0; i < CUBES; i++) {
       if (this.age[i] > 100) continue;
+      if (hilly && block !== i >> 5) { block = i >> 5; this.lifts.aim(this.p[i * 3], this.p[i * 3 + 2]); }
       this.age[i] += dt;
       const a = i * 16;
       if (this.age[i] > 13) { this.age[i] = 1e9; m.fill(0, a, a + 16); moved = true; continue; }
-      if (this.still[i]) continue;
+      if (this.still[i]) { if (hilly) { m[a + 13] = this.p[i * 3 + 1] + this.lifts.at(this.p[i * 3], this.p[i * 3 + 2]); moved = true; } continue; }
       moved = true;
       const o = i * 3, r = i * 4, half = this.s[i * 2 + 1] * 0.5;
       this.v[o + 1] -= K.gravity * dt;
@@ -129,7 +132,7 @@ export class Cubes {
       m[a] = cy * w; m[a + 1] = 0; m[a + 2] = -sy * w;
       m[a + 4] = sy * sx * h; m[a + 5] = cx * h; m[a + 6] = cy * sx * h;
       m[a + 8] = sy * cx * w; m[a + 9] = -sx * w; m[a + 10] = cy * cx * w;
-      m[a + 12] = this.p[o]; m[a + 13] = this.p[o + 1]; m[a + 14] = this.p[o + 2]; m[a + 15] = 1;
+      m[a + 12] = this.p[o]; m[a + 13] = this.p[o + 1] + (hilly ? this.lifts.at(this.p[o], this.p[o + 2]) : 0); m[a + 14] = this.p[o + 2]; m[a + 15] = 1;
     }
     if (moved) this.mesh.instanceMatrix.needsUpdate = true;
   }

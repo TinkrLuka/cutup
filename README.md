@@ -14,7 +14,8 @@ Start: `npm start`, then open http://127.0.0.1:5290 in desktop Chrome.
 | Q | Grip or Drift handling |
 | T, [ and ] | Traffic on/off, less, more |
 | R | Reset |
-| P | Tuning panel |
+| G | Garage |
+| Esc | Pause menu |
 | M | Sound |
 | H | Hide or show the key list |
 
@@ -67,7 +68,7 @@ Name parts so it can find them: bumper, hood, trunk, door, mirror, spoiler, whee
 
 The hardest off-centre hits throw a car over, once or several times; `flip()` and the trip code in `src/sim/crash.ts` do it and pay for it with the car's speed. If your car can still drive it hops back onto its wheels. `node tools/fliplab.ts` shows how often each kind of crash flips.
 
-P opens the panel: every number the game uses is a slider, in sections, with search. Click a value to put it back. Shared numbers live in `src/sim/knobs.ts` (`K`), car numbers in `src/sim/params.ts`, bending in `BEND` in `src/damage/damage.ts`, driver types in `STYLES` in `src/sim/traffic.ts`. A new entry in `knobs.ts` becomes a slider by itself. "Copy changes" copies only what was moved.
+With `?tune` in the address, P opens the panel: every number the game uses is a slider, in sections, with search. Click a value to put it back. Shared numbers live in `src/sim/knobs.ts` (`K`), car numbers in `src/sim/params.ts`, bending in `BEND` in `src/damage/damage.ts`, driver types in `STYLES` in `src/sim/traffic.ts`. A new entry in `knobs.ts` becomes a slider by itself. "Copy changes" copies only what was moved.
 
 `node tools/panel.mjs` checks the panel, flips and a drift in a hidden Chrome.
 
@@ -89,3 +90,18 @@ Press N in the game, or open `?map=tokyo`. An endless road (`src/sim/endless.ts`
 - `src/world/fleet.ts`: everyday cars, shape and drawn doors, lamps, plates.
 - `tools/tokyo/maps.py` makes the surface pictures. Nothing is downloaded or taken from photos.
 - `node tools/tokyo.mjs shot|cost|drive|crash` takes pictures and measures. Only the highway part has final looks so far.
+
+## Money and garage
+
+Driving fast, near misses, overtakes and drifts pay; near misses and drifts in a row raise a multiplier up to x4. A crash ends the combo. Repairs cost at most $60 and never more than 8% of what you have. All rates are in `PAY` in `src/garage/earn.ts`; `node tools/earn.ts 3` lets a simple driver play and prints dollars a minute.
+
+- `src/garage/stock.ts`: the car before upgrades, the real RX-7 FD from `params.ts`, 1270 kg and 276 hp, with slightly weaker brakes.
+- `src/garage/parts.ts`: every part, its price, weight and what it changes. A new entry shows up in the shop by itself.
+- `src/garage/build.ts`: puts parts on top of the stock car. Nothing is written back, so taking a part off is exact. `measure` works out the bars.
+- `src/garage/bank.ts`: money and what you own, saved as `cutup.garage.v1`. `looks.ts`: paint, finish, wheel colour, brake colour, tint.
+- `src/garage/garage.ts`: pause menu and garage screen. `studio.ts`: the dark room on the highway map.
+- `src/garage/BODY-KITS.md`: the 3D parts the locked body kits still need.
+
+The slider panel is no longer part of the game. Open the game with `?tune` and press P to get it back for testing; those changes are saved apart and never reach the normal game. Slider changes from before the garage are kept in `cutup.settings.backup`; "Load old sliders" in that panel brings them back.
+
+`node tools/garage.mjs shop|paint|drive [tokyo]` takes pictures and checks it in a hidden Chrome. `tests/garage.test.ts` checks earning, buying, saving and stacking.

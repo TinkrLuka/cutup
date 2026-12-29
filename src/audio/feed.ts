@@ -32,17 +32,19 @@ export class Feed {
     out[14] = Math.min(1.2, this.other * K.sndOther); out[15] = this.side;
     const fade = Math.exp(-6 * dt); this.metal *= fade; this.other *= fade;
 
-    const revs = car.rpm / car.spec.redline, shot = car.shifting <= 0;
+    // the faster you go the harder it bangs
+    const revs = car.rpm / car.spec.redline, bang = 0.75 + 0.75 * clamp01(car.speed / 55);
+    const shot = car.shifting <= 0;
     // rear tires bark when they suddenly let go with the gas down
     if (this.spun <= 0 && spin > 0.5 && car.wheelSlip[2] > 0.6) { play('chirp', 0.7); this.spun = 1.2; } this.spun -= dt;
     if (car.lever > 0.5 !== this.lever > 0.5) play(car.lever > 0.5 ? 'lever' : 'release', 0.8); this.lever = car.lever;
     if (this.dead && !car.dead) play('start', 0.8); this.dead = car.dead;
-    if (car.downshifts !== this.downs) { this.downs = car.downshifts; play('gear', 0.7); if (revs > 0.6) play('pop', 0.35 * revs); }
+    if (car.downshifts !== this.downs) { this.downs = car.downshifts; play('gear', 0.7); if (revs > 0.6) play('pop', 0.4 * revs * bang); }
     if (car.upshifts !== this.ups) {
       this.ups = car.upshifts; play('gear', 0.8);
-      if (car.throttle > 0.5) { play('pop', 0.3 + 0.45 * revs); if (car.boost > 0.6) play('blow', 0.3 * car.boost); if (car.gear === 2) play('chirp', 0.55); }
+      if (car.throttle > 0.5) { play('pop', (0.35 + 0.5 * revs) * bang); if (car.boost > 0.6) play('blow', 0.3 * car.boost); if (car.gear === 2) play('chirp', 0.55); }
     } else if (shot) {
-      if (this.lastLoad > 0.7 && car.throttle <= 0.7 && revs > 0.5) play('pop', 0.75 * revs);
+      if (this.lastLoad > 0.7 && car.throttle <= 0.7 && revs > 0.5) play('pop', 0.95 * revs * bang);
       // lift off with pressure in the pipes: it has to go somewhere
       if (this.lastBoost > 0.45 && car.throttle < 0.4) { play('blow', this.lastBoost); this.lastBoost = 0; }
     }

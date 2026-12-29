@@ -33,6 +33,8 @@ export interface CarSpec {
   shiftTime: number;
   /** share of the torque that waits for the turbos, 0 = no lag */
   boostHelp: number;
+  /** nitro against the free bottle every car has: how long it lasts, how hard it pushes, how long it takes to fill */
+  bottleTime: number; bottlePower: number; bottleFill: number;
   brakeDecel: number;
   brakeFront: number;
   dragArea: number;
@@ -96,7 +98,7 @@ export interface CarNumbers extends CarSpec, Tune {}
 const FD = {
   mass: 1270, power: 276, a: 1.21, b: 1.215, track: 1.46, cgHeight: 0.46, yawRadius: 1.3,
   wheelRadius: 0.316, wheelInertia: 1.2, engineInertia: 0.09,
-  frontDrive: 0, centreLock: 0, redline: 8000, idle: 800, launchRpm: 4600, shiftTime: 0.2, boostHelp: 0.25,
+  frontDrive: 0, centreLock: 0, redline: 8000, idle: 800, launchRpm: 4600, shiftTime: 0.2, boostHelp: 0.25, bottleTime: 1, bottlePower: 1, bottleFill: 1,
   brakeDecel: 14, brakeFront: 0.6, dragArea: 0.82, liftArea: 0.1, drag: 1, brakes: 1,
 };
 const FD_GEARS = (): number[] => [14.28, 8.26, 5.7, 4.1, 2.95];

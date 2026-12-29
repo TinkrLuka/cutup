@@ -41,7 +41,7 @@ export function water(): THREE.MeshBasicNodeMaterial {
 
 /**
  * Everything on the bridge that is lit in colour. data: kind, strength, pipe radius, shift.
- * kind 0: steel in floodlight, red at the top down to violet at the water. 1: the same colours as lamps. 2: lamps whose colours run along the bridge. 3: steel in those colours. 4: a lamp whose colour is the shift.
+ * kind 0: steel in floodlight, red at the top down to violet at the water. 1: the same colours as lamps. 2: lamps whose colours run along the bridge. 3: steel in those colours.
  */
 export function rainbow(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), k: N = attribute('data', 'vec4');
@@ -50,8 +50,8 @@ export function rainbow(): THREE.MeshBasicNodeMaterial {
   m.positionNode = positionLocal.add(normalLocal.mul(extra));
   const pale: N = mix(float(1), k.z.div(k.z.add(extra).max(0.001)), step(0.001, k.z)).toVarying();
   m.colorNode = Fn(() => {
-    const at: N = roadPlace().toVar(), n: N = roadNormal(), kind: N = k.x, byHeight: N = step(kind, 0.5).add(step(0.5, kind).mul(step(kind, 1.5))), steel: N = step(kind, 0.5).add(step(2.5, kind).mul(step(kind, 3.5)));
-    const col: N = wheel(mix(mix(along(at.x), k.w, step(3.5, kind)), float(HIGH).sub(at.z).div(HIGH + 16).clamp(0, 1).mul(-0.8), byHeight));
+    const at: N = roadPlace().toVar(), n: N = roadNormal(), kind: N = k.x, byHeight: N = step(kind, 0.5).add(step(0.5, kind).mul(step(kind, 1.5))), steel: N = step(kind, 0.5).add(step(2.5, kind));
+    const col: N = wheel(mix(along(at.x).add(k.w), float(HIGH).sub(at.z).div(HIGH + 16).clamp(0, 1).mul(-0.8), byHeight));
     // plates with joints and streaks of rain; lamps at the deck, the beams and the foot shine upward, so each stretch fades toward its top
     const w: N = map4(grime.wear, vec2(at.x.add(at.y), at.z).div(5)), q: N = fract(at.z.div(3)), joint: N = smoothstep(0.012, 0.03, q).mul(smoothstep(1, 0.985, q)).mul(0.45).add(0.55);
     const rise: N = fract(at.z.add(34).div(17)), flood: N = exp(rise.mul(-1.5)).mul(0.85).add(0.3), facing: N = abs(n.x).mul(0.45).add(abs(n.y).mul(0.25)).add(n.z.negate().max(0).mul(0.5)).add(0.4);
@@ -137,14 +137,4 @@ export function bridge(route: Route, a: number, b: number, c: Shape, l: Shape, r
   // glowing road and walls
   road.sweep(a, b, 3.4, (s) => { const e = route.edge(s) - 0.02; return [[-e, 0.006], [0, 0.006], [e, 0.006]]; }, [0]);
   for (const k of [-1, 1]) road.sweep(a, b, 3.4, (s) => { const e = route.edge(s), o: [number, number][] = [[k * (e - 0.012), 0.01], [k * e, 0.22], [k * (e + 0.07), 0.95]]; return k > 0 ? o : o.reverse(); }, [1]);
-  // rainbow arches to drive through: red outside, violet inside
-  for (let s = a + 34; s < b - 20; s += 68) {
-    if (towers.some((t) => Math.abs(t - s) < 22)) continue;
-    const wide = w(s) + 0.4, tall = 11.5, N = 26;
-    for (let ring = 0; ring < 6; ring++) {
-      const x = wide - ring * 0.2, y = tall - ring * 0.2;
-      for (let i = 0; i < N; i++) { const p = (i / N) * Math.PI, q = ((i + 1) / N) * Math.PI; r.pipe([s, -Math.cos(p) * x, Math.sin(p) * y + 0.4], [s, -Math.cos(q) * x, Math.sin(q) * y + 0.4], 0.075, undefined, 6, [4, 1.35, 0.075, -ring / 7.2]); }
-    }
-    for (const k of [-1, 1]) c.box(s, k * (wide - 0.5), -1.2, 0.9, 1.5, 1.75);
-  }
 }
