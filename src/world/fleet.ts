@@ -139,6 +139,8 @@ const cargo = (name: string, long: number, wide: number, high: number, cabHigh: 
     f.fill([[-w + 0.12, cabHigh * 0.54], [-w + 0.16, cabHigh * 0.9], [w - 0.16, cabHigh * 0.9], [w - 0.12, cabHigh * 0.54]], 'glass', '#090b0d', '#000', 0.05); f.both(w - 0.48, cabHigh * 0.24, 0.34, 0.17, 'lamp', HEAD, HEADGLOW, 0.03); f.box(-w + 0.55, cabHigh * 0.38, 2 * w - 1.1, 0.12, 'plain', '#141516', '#000', 0.02); f.box(-w, 0, 2 * w, cabHigh * 0.2, 'plain', '#1b1c1d'); f.plate(cabHigh * 0.12, true); f.both(w - 0.26, high - 0.12, 0.12, 0.04, 'plain', '#c06a10', '#b05a08');
   },
 });
+/** Where the bumpers of each kind end, front and rear, metres up: along the drawn seams and never through a number plate. */
+export const SEAMS: [front: number, rear: number][] = [[0.56, 0.52], [0.635, 0.52], [0.6, 0.44], [0.48, 0.95], [0.64, 1.18]];
 export const KINDS: Kind[] = [sedan, hatch, minivan, cargo('box truck', 6.4, 2.12, 2.9, 2.05, 1.65, [0.85, 4.7], 0.37, 0.95), cargo('truck', 9.2, 2.46, 3.5, 2.75, 2.0, [1.2, 6.6, 7.85], 0.48, 1.18)];
 
 export interface Skin { role: 'body' | 'wheel' | 'glass'; name: string; geometry: THREE.BufferGeometry }

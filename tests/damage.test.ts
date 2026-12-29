@@ -69,3 +69,22 @@ test('a detailed 200k vertex model still bends in small slices', (t) => {
   assert.ok(n > 5 && worst < 25);
   assert.ok(d.deepest > 0.15);
 });
+
+test('bumpers and hood of a one-piece car end in straight lines, and nothing goes missing', () => {
+  const area = (g: THREE.BufferGeometry): number => { const p = g.getAttribute('position'), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let n = 0; for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); n += b.cross(c).length() / 2; } return n; };
+  const car = new THREE.Group(), body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.2, 4.6, 5, 4, 9).translate(0, 0.8, 0).toNonIndexed(), new THREE.MeshStandardMaterial());
+  body.name = 'body'; car.add(body);
+  const whole = area(body.geometry);
+  const d = new DamageModel(car, { maxEdge: 0.2, seams: [0.56, 0.47] });
+  let sum = 0; for (const s of d.skins) sum += area(s.mesh.geometry);
+  assert.ok(Math.abs(sum - whole) < 0.01, `area ${sum} of ${whole}`);
+  for (const [name, top, front] of [['bumper front', 0.56, true], ['bumper rear', 0.47, false]] as const) {
+    const s = d.skins.find((x) => x.mesh.name === name)!, edge = front ? -2.3 + 4.6 * 0.075 : -2.3 + 4.6 * 0.93;
+    assert.ok(Math.abs(s.box.max.y - top) < 0.011, `${name} ends at ${s.box.max.y}`);
+    assert.ok(Math.abs((front ? s.box.max.z : s.box.min.z) - edge) < 0.011);
+    // every face of the panel's rim reaches the line: no teeth
+    let teeth = 0; const other = d.skins.find((x) => x.mesh.name === 'body')!;
+    for (let i = 0; i < other.count; i += 3) { const z = [0, 1, 2].map((k) => other.rest[(i + k) * 3 + 2]), y = [0, 1, 2].map((k) => other.rest[(i + k) * 3 + 1]); if ((front ? Math.max(...z) < edge - 0.02 : Math.min(...z) > edge + 0.02) && Math.min(...y) < top - 0.02) teeth++; }
+    assert.equal(teeth, 0);
+  }
+});

@@ -5,7 +5,7 @@ import { DamageModel } from '../damage/damage.ts';
 import type { CrashWorld } from '../sim/crash.ts';
 import { MAX_TRAFFIC, TRUCK, type Traffic } from '../sim/traffic.ts';
 import type { Road, RoadPoint } from '../sim/road.ts';
-import { KINDS, core, coreLook, bodywork, drawSheet, instancedRide, pieces as skinOf, singleRide, whole, type Sheet, type Skin } from '../world/fleet.ts';
+import { KINDS, SEAMS, core, coreLook, bodywork, drawSheet, instancedRide, pieces as skinOf, singleRide, whole, type Sheet, type Skin } from '../world/fleet.ts';
 
 type Role = 'body' | 'glass' | 'roof' | 'dark' | 'wheel';
 interface Piece { role: Role; geometry: THREE.BufferGeometry; shade: number; x: number; y: number; z: number }
@@ -59,7 +59,7 @@ function streetCopy(kind: number, skins: Skin[], sheet: Sheet, cube: THREE.CubeT
   for (const p of skins) { const mesh = new THREE.Mesh(p.geometry.clone().scale(size.x, size.y, size.z), m); mesh.name = p.name; if (p.role === 'wheel') { const c = new THREE.Vector3(); mesh.geometry.computeBoundingBox(); mesh.geometry.boundingBox!.getCenter(c); mesh.geometry.translate(-c.x, -c.y, -c.z); mesh.position.copy(c); wheels.push(mesh); } root.add(mesh); }
   const inside = new THREE.Mesh(core(k), coreLook()); inside.name = 'inside'; inside.userData.lining = true; root.add(inside);
   root.visible = false;
-  const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2, shrug: 4, hold: 1.7, dings: true, panes: [bodywork(sheet, cube, ride, true, 'cracked'), bodywork(sheet, cube, ride, true, 'open')] });
+  const truck = kind > 2, damage = new DamageModel(root, { wheels, maxEdge: truck ? 0.34 : 0.2, shrug: 4, hold: 1.7, dings: true, seams: SEAMS[kind], panes: [bodywork(sheet, cube, ride, true, 'cracked'), bodywork(sheet, cube, ride, true, 'open')] });
   // how far each spot is pushed in: folded paint cracks off, lamps go out
   root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === m) o.geometry.setAttribute('hurt', new THREE.BufferAttribute(new Float32Array(o.geometry.getAttribute('position').count), 1)); });
   return { root, damage, paint: [], shades: [], truck, owner: -1, born: 0, size, kind, ride };
