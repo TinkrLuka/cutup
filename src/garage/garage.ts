@@ -30,9 +30,9 @@ const at = (v: number, lo: number, hi: number): number => Math.max(0.02, Math.mi
 /** [name, value as text, length of the bar, true when a longer bar is worse] */
 const BARS: [string, (s: Stats) => string, (s: Stats) => number, boolean][] = [
   ['Power', (s) => `${Math.round(s.power)} hp`, (s) => at(s.power, 0, 620), false],
-  ['Top speed', (s) => `${Math.round(s.top)} mph`, (s) => at(s.top, 100, 240), false],
-  ['Grip', (s) => `${s.grip.toFixed(2)} g`, (s) => at(s.grip, 0.9, 2.2), false],
-  ['Brakes, 100 to 0', (s) => `${Math.round(s.stop * 3.28)} ft`, (s) => at(1 / s.stop, 1 / 130, 1 / 58), false],
+  ['Top speed', (s) => `${Math.round(s.top)} mph`, (s) => at(s.top, 100, 225), false],
+  ['Grip', (s) => `${s.grip.toFixed(2)} g`, (s) => at(s.grip, 0.6, 1.6), false],
+  ['Brakes, 100 to 0', (s) => `${Math.round(s.stop * 3.28)} ft`, (s) => at(1 / s.stop, 1 / 190, 1 / 76), false],
   ['Weight', (s) => `${Math.round(s.weight)} kg`, (s) => at(s.weight, 900, 1340), true],
   ['Drift', (s) => s.drift.toFixed(1), (s) => at(s.drift, 0, 10), false],
 ];

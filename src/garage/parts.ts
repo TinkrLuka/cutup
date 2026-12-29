@@ -47,13 +47,13 @@ export const PARTS: Part[] = [
   { id: 'gearbox1', slot: 'gearbox', name: 'Short shifter', price: 600, kg: 0, times: { 'car.shiftTime': 0.75 }, text: 'Gear changes take a quarter less time.' },
   { id: 'gearbox2', slot: 'gearbox', name: 'Sequential gearbox', price: 7800, kg: -4, times: { 'car.shiftTime': 0.35, 'car.engineInertia': 0.9 }, text: 'Bangs through the gears three times faster.' },
 
-  { id: 'brakes1', slot: 'brakes', name: 'Sport pads and lines', price: 450, kg: 0, times: { 'tune.brakes': 1.17 }, text: 'Bites harder on the same discs.' },
-  { id: 'brakes2', slot: 'brakes', name: 'Big brake kit', price: 2600, kg: 7, times: { 'tune.brakes': 1.4 }, text: 'Large discs and six-piston calipers.' },
-  { id: 'brakes3', slot: 'brakes', name: 'Carbon brakes', price: 9000, kg: -13, times: { 'tune.brakes': 1.7, 'car.wheelInertia': 0.92 }, text: 'Race brakes that weigh less than the originals.' },
+  { id: 'brakes1', slot: 'brakes', name: 'Sport pads and lines', price: 450, kg: 0, times: { 'tune.brakes': 1.2 }, text: 'Bites harder on the same discs.' },
+  { id: 'brakes2', slot: 'brakes', name: 'Big brake kit', price: 2600, kg: 7, times: { 'tune.brakes': 1.5, 'tune.grip': 1.015 }, text: 'Large discs and six-piston calipers. Brakes as hard as street tires can hold.' },
+  { id: 'brakes3', slot: 'brakes', name: 'Carbon brakes', price: 6900, kg: -13, times: { 'tune.brakes': 2.1, 'car.wheelInertia': 0.92, 'tune.grip': 1.03 }, text: 'Race brakes, lighter than the originals. Made for sticky tires.' },
 
-  { id: 'tires1', slot: 'tires', name: 'Sport tires', price: 650, kg: 0, times: { 'tune.grip': 1.045 }, text: 'Softer rubber, more grip everywhere.' },
-  { id: 'tires2', slot: 'tires', name: 'Semi-slicks', price: 2900, kg: 1, times: { 'tune.grip': 1.1 }, text: 'Track tires that are still allowed on the road.' },
-  { id: 'tires3', slot: 'tires', name: 'Wide race tires', price: 7500, kg: 5, times: { 'tune.grip': 1.17 }, text: 'As much rubber as fits under the fenders.' },
+  { id: 'tires1', slot: 'tires', name: 'Sport tires', price: 650, kg: 0, times: { 'tune.grip': 1.07 }, text: 'Softer rubber, more grip everywhere.' },
+  { id: 'tires2', slot: 'tires', name: 'Semi-slicks', price: 2900, kg: 1, times: { 'tune.grip': 1.14 }, text: 'Track tires that are still allowed on the road.' },
+  { id: 'tires3', slot: 'tires', name: 'Wide race tires', price: 7500, kg: 5, times: { 'tune.grip': 1.23 }, text: 'As much rubber as fits under the fenders.' },
 
   { id: 'wheels1', slot: 'wheels', name: 'Forged wheels', price: 2200, kg: -10, times: { 'car.wheelInertia': 0.82, 'tune.steerSpeed': 1.04 }, text: 'Lighter wheels turn in and speed up quicker.' },
   { id: 'wheels2', slot: 'wheels', name: 'Carbon wheels', price: 8800, kg: -22, times: { 'car.wheelInertia': 0.62, 'tune.steerSpeed': 1.07, 'tune.grip': 1.01 }, text: 'The lightest set there is.' },

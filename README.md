@@ -90,7 +90,7 @@ Press N in the game, or open `?map=tokyo`. A fixed 2.7 km road (`src/sim/route.t
 
 Driving fast, near misses, overtakes and drifts pay; near misses and drifts in a row raise a multiplier up to x4. A crash ends the combo. Repairs cost at most $60 and never more than 8% of what you have. All rates are in `PAY` in `src/garage/earn.ts`; `node tools/earn.ts 3` lets a simple driver play and prints dollars a minute.
 
-- `src/garage/stock.ts`: the car before upgrades, the real RX-7 FD: 1280 kg, 255 hp, with sources.
+- `src/garage/stock.ts`: the car before upgrades, the real RX-7 FD from `params.ts`, 1270 kg and 276 hp, with slightly weaker brakes.
 - `src/garage/parts.ts`: every part, its price, weight and what it changes. A new entry shows up in the shop by itself.
 - `src/garage/build.ts`: puts parts on top of the stock car. Nothing is written back, so taking a part off is exact. `measure` works out the bars.
 - `src/garage/bank.ts`: money and what you own, saved as `cutup.garage.v1`. `looks.ts`: paint, finish, wheel colour, brake colour, tint.

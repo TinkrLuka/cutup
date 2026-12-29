@@ -20,6 +20,9 @@ export function buildCar(base: Readonly<CarSpec>, tune: Readonly<Tune>, fitted: 
     for (const [d, v] of Object.entries(p.add ?? {}) as [Dial, number][]) change(d, (x) => x + v);
   }
   for (const p of parts) for (const [d, v] of Object.entries(p.times ?? {}) as [Dial, number][]) change(d, (x) => x * v);
+  // much more power than stock comes with launch control, or it would only spin the wheels
+  const more = Math.max(0, Math.min(1, (out.tune.power / tune.power - 1) / 0.25));
+  out.spec.tractionStraight += (Math.min(1.04, base.tractionStraight) - base.tractionStraight) * more; out.tune.rearGrip *= 1 + 0.05 * more;
   out.spec.diffLock = Math.min(1, out.spec.diffLock); out.tune.slideGrip = Math.min(1, out.tune.slideGrip); out.tune.counterSteer = Math.min(1, out.tune.counterSteer);
   return out;
 }
@@ -44,7 +47,7 @@ export function measure({ spec, tune }: Build): Stats {
   while (top < 130 && force(top) > drag(top)) top += 0.25;
   // away from a standstill: held back by the grip of the driven tires, and by each gear change
   const L = spec.a + spec.b, tail = tune.grip * tune.rearGrip * m * G * (1 - spec.frontDrive) * (spec.a / L), lift = spec.cgHeight / L;
-  let v = 0, t = 0.15, gear = 0; // the pedal and the turbos need a moment
+  let v = 0, t = 0.45, gear = 0; // the pedal and the turbos need a moment
   while (v < 60 / MPH && t < 20) {
     const hold = tail / Math.max(0.3, 1 - tune.grip * lift);
     v += ((Math.min(force(v) * 0.85, hold) - drag(v)) / m) * 0.01; t += 0.01;
@@ -52,7 +55,7 @@ export function measure({ spec, tune }: Build): Stats {
   }
   const at100 = 100 / MPH, press = (0.5 * K.airDensity * spec.liftArea * at100 * at100) / m / G;
   // brakes and tires share the work: whichever is weaker decides, with a soft change-over because the front locks first
-  const bite = (spec.brakeDecel * K.brakeForce * tune.brakes) / G, slow = bite * (1 + (bite / (tune.grip * 1.065)) ** 8) ** -0.125;
+  const bite = (spec.brakeDecel * K.brakeForce * tune.brakes) / G, slow = bite * (1 + (bite / (tune.grip * 1.065)) ** 8) ** -0.125 + 0.05; // and the air helps a little
   return {
     power: tune.power, weight: m, top: top * MPH, sixty: t,
     grip: tune.grip * ((1 + tune.rearGrip) / 2) * (1 + press) * (1 - spec.loadSensitivity * 0.35),
