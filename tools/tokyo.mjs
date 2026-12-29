@@ -87,6 +87,9 @@ if (mode === 'shot') {
     const cost = {}, wrap = (o, k, name) => { const f = o[k]; o[k] = function (...a) { const t = performance.now(), r = f.apply(this, a); cost[name] = (cost[name] ?? 0) + performance.now() - t; return r; }; };
     wrap(c.sim, 'step', 'sim'); wrap(c.trafficMesh, 'update', 'cars'); wrap(c.trafficMesh, 'work', 'bendWork'); wrap(c.trafficMesh, 'copy', 'copy'); wrap(c.model.damage, 'update', 'myBend'); wrap(c.model.damage, 'hit', 'myHit'); wrap(c.renderer, 'render', 'render'); if (c.effects?.update) wrap(c.effects, 'update', 'effects');
     for (const k of c.trafficMesh.copies) wrap(k.damage, 'hit', 'carHit');
+    // calls into Chrome's graphics process: these wait when it is behind
+    wrap(GPUQueue.prototype, 'submit', '>submit'); wrap(GPUQueue.prototype, 'writeBuffer', '>write'); wrap(GPUCanvasContext.prototype, 'getCurrentTexture', '>canvas'); wrap(GPUCommandEncoder.prototype, 'finish', '>finish'); wrap(GPUCommandEncoder.prototype, 'beginRenderPass', '>pass'); wrap(GPURenderPassEncoder.prototype, 'end', '>end'); wrap(GPUDevice.prototype, 'createBindGroup', '>bind'); wrap(c.tokyo.mirror, 'draw', 'mirror'); wrap(c.tokyo.post, 'render', 'scene');
+    const typical = {};
     const made = []; for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createTexture']) { const o = GPUDevice.prototype[k]; GPUDevice.prototype[k] = function (d) { made.push(k.slice(6, 14) + ' ' + (d?.label ?? '').slice(0, 30)); return o.call(this, d); }; }
     // things three.js meets for the first time in this kind of picture, and what working out their shader costs
     const fresh = []; { const O = c.renderer._objects, make = O.createRenderObject, M = c.renderer._nodes, get = M.getForRender; O.createRenderObject = function (...a) { const r = make.apply(this, a); fresh.push({ r, o: a[3], m: a[4], x: a[8], ms: 0 }); return r; };
@@ -103,7 +106,7 @@ if (mode === 'shot') {
       if (ms > 18) { slow.push([t - ms, t]); rows.push(`${Math.round(c.car.pose.s)} m, ${Math.round(c.car.speed * 2.237)} mph, ${c.sim.tumbling ? 'crash' : 'drive'}: ${ms.toFixed(0)} ms | ${Object.entries(cost).filter((e) => e[1] > 0.7).map(([k, v]) => k + ' ' + v.toFixed(1)).join(', ')} | made ${[...new Set(made)].slice(0, 4).join('+') || 0} | sharp ${c.quality.scale}, bodies ${[...c.crash.active].filter(Boolean).length}, bent ${c.trafficMesh.copies.filter((x) => x.owner >= 0).length}`); }
       const pace = spin(); spins.push(pace); (draws[c.trafficMesh.copies.some((x) => x.owner >= 0) ? 'wreck' : 'clean'] ??= []).push(drawn); if (ms > 18) rows[rows.length - 1] += ` | ${drawn} draws, pace ${pace.toFixed(1)}`; drawn = 0;
       if (fresh.length) { const by = {}; for (const f of fresh) { const k = `${path(f.o)} [${f.m.name || f.m.type}] in ${f.x.textures?.[0]?.isCubeTexture ? 'paint' : f.x.textures?.[0]?.image?.width ?? 'screen'}`; by[k] ??= [0, 0]; by[k][0]++; by[k][1] += f.ms; } firsts.push(`${Math.round(c.car.pose.s)} m, ${ms.toFixed(0)} ms: ${fresh.length} new, ${fresh.reduce((a, f) => a + f.ms, 0).toFixed(1)} ms of shader work: ` + Object.entries(by).sort((a, b) => b[1][1] - a[1][1]).slice(0, 7).map(([k, v]) => `${v[0]}x ${k} ${v[1].toFixed(1)}`).join(' | ')); fresh.length = 0; }
-      for (const k in cost) cost[k] = 0; made.length = 0; window.gpuNext?.(t);
+      for (const k in cost) { if (ms && ms < 18) (typical[k] ??= []).push(cost[k]); cost[k] = 0; } made.length = 0; window.gpuNext?.(t);
       requestAnimationFrame(tick);
     }; requestAnimationFrame(tick);
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)); let crashes = 0;
@@ -118,9 +121,9 @@ if (mode === 'shot') {
       }
     }
     all.sort((a, b) => a - b); const cpu = [...c.probe.cpu.slice(0, c.probe.n)].sort((a, b) => a - b), q = (a, p) => +a[Math.floor((a.length - 1) * p)].toFixed(1);
-    return { lates, firsts, gpu: window.gpuFrames, rows, slow, kinds, mark, line: { pushes: crashes, frames: all.length, late: all.filter((x) => x > 18).length, p99: q(all, 0.99), worst: q(all, 1), cpuP50: q(cpu, 0.5), cpuP99: q(cpu, 0.99), cpuWorst: q(cpu, 1), sharp: c.quality.scale, changes: c.quality.changes, draws: Object.fromEntries(Object.entries(draws).map(([k, v]) => [k, v.sort((a, b) => a - b)[v.length >> 1]])), paceP50: q(spins.sort((a, b) => a - b), 0.5), paceP90: q(spins, 0.9), paceBest: q(spins, 0.01) } };
+    return { typical: Object.fromEntries(Object.entries(typical).map(([k, v]) => [k, +v.sort((a, b) => a - b)[v.length >> 1].toFixed(2)])), lates, firsts, gpu: window.gpuFrames, rows, slow, kinds, mark, line: { pushes: crashes, frames: all.length, late: all.filter((x) => x > 18).length, p99: q(all, 0.99), worst: q(all, 1), cpuP50: q(cpu, 0.5), cpuP99: q(cpu, 0.99), cpuWorst: q(cpu, 1), sharp: c.quality.scale, changes: c.quality.changes, draws: Object.fromEntries(Object.entries(draws).map(([k, v]) => [k, v.sort((a, b) => a - b)[v.length >> 1]])), paceP50: q(spins.sort((a, b) => a - b), 0.5), paceP90: q(spins, 0.9), paceBest: q(spins, 0.01) } };
   }, Number(rest[0]) || 40);
-  console.log(JSON.stringify(out.line)); console.log(out.rows.slice(0, 30).join('\n'));
+  console.log(JSON.stringify(out.line)); console.log('TYPICAL PICTURE', JSON.stringify(out.typical)); console.log(out.rows.slice(0, 30).join('\n'));
   if (out.gpu?.length) {
     // whose fault: our own script over 13 ms, the graphics chip over 15.5 ms, or neither (Chrome or the Mac was busy)
     const why = { script: 0, 'graphics chip': 0, both: 0, neither: 0 }, L = out.lates, whole = new Map(out.gpu.map((g) => [g.t, Math.max(...g.f.map((x) => x[2]))]));

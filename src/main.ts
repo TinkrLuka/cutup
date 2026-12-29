@@ -23,6 +23,7 @@ import { SPECS, type PresetId } from './sim/params.ts';
 import { Road, useLanes } from './sim/road.ts';
 import { Route } from './sim/route.ts';
 import { Tokyo } from './world/tokyo.ts';
+import { night } from './world/night.ts';
 import { Sim } from './sim/sim.ts';
 
 const query = new URLSearchParams(location.search);
@@ -418,6 +419,7 @@ async function boot(): Promise<void> {
   // still too slow at the lowest sharpness: fewer cars, first a third less, then half
   quality.onRelief = (step) => { traffic.limit = Math.round(BUDGET.traffic * (step === 1 ? 0.65 : 0.45)); };
   const detail: Record<number, string> = {}, maker = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? ', WebGPU' : ', WebGL';
+  let myTurn = true;
   const frame = (now: number): void => {
     const began = performance.now();
     const raw = last ? (now - last) / 1000 : 1 / 60;
@@ -447,8 +449,12 @@ async function boot(): Promise<void> {
     if (ran) input.consumed();
     if (car.dead && !wrecked) { wrecked = true; hud.hold(PHONE ? 'Your car is wrecked. Tap Reset for a new one' : 'Your car is wrecked. Press R for a new one'); }
     smoke(simDt);
-    model.damage.update(BUDGET.bend);
-    trafficMesh.work(BUDGET.work);
+    // Metal bends in what time is left. Physics of a pile-up, your dents and theirs in one picture made it late,
+    // so they take turns, and a picture with heavy physics bends only a little. A dent is done a few hundredths later.
+    const spent = performance.now() - began, room = Math.max(0.3, Math.min(1, (6 - spent) / 3));
+    if (model.damage.busy && (myTurn || !trafficMesh.copies.some((c) => c.owner >= 0 && c.damage.busy))) model.damage.update(BUDGET.bend * room);
+    else trafficMesh.work(BUDGET.work * room);
+    myTurn = !myTurn;
 
     sound.update(car, preset, settings.camera.volume, dt);
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
@@ -469,8 +475,9 @@ async function boot(): Promise<void> {
 
   // ---- warm up: build every road piece and draw every kind of object once, before driving
   applyTune();
-  // what you can make out of your own car in a wet road: body, tires, rims, lamps. Seats, dials and badges stay out of that picture
-  if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !/^(orange|black|hoodblack|gloss|plastic|underside|rubber|tire|chrome|steel|steelp|red|tail|lamp|plate_rear|glass_rear)/.test(m.name)) tokyo.mirrorLess.push(o); });
+  // what you can make out of your own car in a wet road: body, tires, rims, tail lamps. Seats, dials, badges, brakes and headlamp bowls
+  // stay out of that picture: without them it is the same to the last dot, and each costs script time in every frame
+  if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !/^(orange|black|hoodblack|gloss|plastic|underside|rubber|tire|chrome|red|tail|plate_rear|glass_rear)/.test(m.name)) tokyo.mirrorLess.push(o); });
   const show = (): void => { if (tokyo) for (let i = 0; i < 6; i++) tokyo.render(renderer, scene, camera, notInPaint); else renderer.render(scene, camera); };
   /** Nothing hidden and nothing skipped for being out of sight. Returns the way back. */
   const showAll = (): (() => void) => {
@@ -595,7 +602,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { tokyo, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { tokyo, nightCount: night.count, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 
