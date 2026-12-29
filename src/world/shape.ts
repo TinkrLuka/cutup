@@ -9,6 +9,8 @@ export class Shape {
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private road: Road;
   constructor(road: Road) { this.road = road; }
+  /** go on along another road, in the same mesh */
+  use(road: Road): this { this.road = road; return this; }
   get count(): number { return this.pos.length / 3; }
 
   /** world position of a spot given along, across, up */

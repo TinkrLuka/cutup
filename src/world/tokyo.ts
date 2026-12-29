@@ -11,6 +11,8 @@ import { panels, tubes } from './tunnel.ts';
 import { rainbow, tiles, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { advert, facade } from './city.ts';
+import { baked, lit, movers, paint } from './loop.ts';
+import { blossomMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
 import { lampFace, yard } from './harbour.ts';
 import { skyline } from './cityShape.ts';
 import { build, buildPart, lampOf } from './build.ts';
@@ -71,7 +73,9 @@ export class Tokyo {
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
-      wall: facade(), advert: advert(this.sheet.texture), board: board(this.sheet.texture), halo: halo(), yard: yard(), lampFace: lampFace() };
+      wall: facade(), advert: advert(this.sheet.texture), board: board(this.sheet.texture), halo: halo(), yard: yard(), lampFace: lampFace(),
+      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial() };
+    this.stuff.bush = this.stuff.tree;
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -84,12 +88,12 @@ export class Tokyo {
     const y: N = normalWorldGeometry.y, x: N = normalWorldGeometry.x, z: N = normalWorldGeometry.z;
     const patchy: N = sin(x.mul(5).add(z.mul(3))).mul(sin(z.mul(7).sub(x.mul(2)).add(y.mul(9)))).mul(0.12).add(1);
     const roof: N = vec2(x, z).div(y.max(0.05).add(0.12)), cloud: N = map4(grime.wear, roof.mul(0.11)).y.mul(0.65).add(map4(grime.wear, roof.mul(0.31).add(0.4)).z.mul(0.35));
-    scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy).add(mix(vec3(0.036, 0.024, 0.019), vec3(0.012, 0.01, 0.011), smoothstep(0, 0.7, y)).mul(smoothstep(0.38, 0.8, cloud)).mul(smoothstep(-0.02, 0.1, y)));
+    scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy).add(mix(vec3(0.036, 0.024, 0.019), vec3(0.012, 0.01, 0.011), smoothstep(0, 0.7, y)).mul(smoothstep(0.38, 0.8, cloud)).mul(smoothstep(-0.02, 0.1, y))).add(moon(normalWorldGeometry, y));
   }
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff !== 'asphalt') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove') this.mirrorLess.push(m); if (stuff !== 'asphalt') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }
@@ -137,7 +141,7 @@ export class Tokyo {
   }
   /** One new mesh a picture, still far ahead: each brings a few megabytes to the graphics chip. */
   private show(s: number): void {
-    if (this.shown) { for (const m of this.shown.meshes) m.frustumCulled = !this.shown.room.many; this.shown.fresh = false; this.shown = null; }
+    if (this.shown) { for (const m of this.shown.meshes) m.frustumCulled = !(m as THREE.Sprite).isSprite; this.shown.fresh = false; this.shown = null; }
     const next = this.toShow[0]; if (!next) return;
     let near = false; for (const p of this.standing.values()) if (p.slots?.includes(next) && p.at.s0 < s + 350) near = true;
     if (near) { for (const q of this.toShow) { q.root.visible = true; } this.toShow.length = 0; return; } // put here from somewhere else: all at once
@@ -197,6 +201,7 @@ export class Tokyo {
     const hole = endless?.tunnel(view.s), inside = !!hole && view.s > hole[0] && view.s < hole[1];
     if (endless) {
       night.tunnel.value.set(hole![0], hole![1]); const t = endless.tubeNear(view.s); if (t) night.tube.value.set(t[0], t[1], t[2]);
+      moonlit.value += ((endless.on(view.s).part.plan.look === 'pass' ? 1 : 0) - moonlit.value) * 0.02;
       (night.tones.array as THREE.Vector4[]).forEach((t, i) => { const p = endless.chain[i]; if (p) t.set(p.part.plan.lamp[0], p.part.plan.lamp[1], p.part.plan.lamp[2], p.s0); else t.w = 1e9; });
     }
     cars[0].set(view.s, view.d, view.yaw - me.psi, brake ? 1 : 0.14); sizes[0].set(2.2, 0.92, 1.2, 1);

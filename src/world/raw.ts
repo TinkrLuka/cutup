@@ -9,7 +9,7 @@ export interface Raw {
   index: Uint32Array;
   /** middle and reach, to leave it out when it is behind you */
   ball: [number, number, number, number];
-  /** glows: how many */
+  /** glows and trees: how many */
   many?: number;
 }
 
@@ -20,7 +20,7 @@ const around = (p: ArrayLike<number>): Raw['ball'] => {
   return [mid[0], mid[1], mid[2], far];
 };
 
-export function raw(stuff: string, order: number, index: number[], attrs: Record<string, [number[], number]>): Raw {
+export function raw(stuff: string, order: number, index: number[], attrs: Record<string, [ArrayLike<number>, number]>): Raw {
   const out: Raw = { stuff, order, attrs: {}, index: new Uint32Array(index), ball: around(attrs.position[0]) };
   for (const k in attrs) out.attrs[k] = { a: new Float32Array(attrs[k][0]), n: attrs[k][1] };
   return out;

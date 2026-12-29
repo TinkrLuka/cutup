@@ -14,11 +14,15 @@ const GAP = 34;
 export class Part extends Route {
   readonly plan: PartPlan;
   readonly mouth: [number, number] | null;
+  /** every stretch with a roof and its own lamps */
+  readonly holes: [number, number][];
   constructor(plan: PartPlan) {
     const sum = plan.pieces.reduce((a, q) => a + q.len, 0), whole = Math.ceil(sum / GAP) * GAP;
     super([...plan.pieces, piece('highway', whole - sum, 0, DECK, 6.2)], true);
     this.plan = plan;
     this.mouth = plan.tunnel ?? null;
+    this.holes = this.mouth ? [this.mouth] : plan.holes ?? [];
+    this.brisk = () => plan.brisk ?? 1;
   }
 }
 
@@ -48,7 +52,8 @@ export class Endless extends Road {
 
   private put(part: Part, s0: number, x: number, z: number, psi: number): void {
     const p = { part, s0, x, z, psi }; this.chain.push(p); this.onPlace(p);
-    this.coming = this.next(psi + part.turned, !!part.plan.joiner); this.onPlan(this.coming);
+    const lean = psi + part.turned; // a spiral is a full circle more
+    this.coming = this.next(Math.atan2(Math.sin(lean), Math.cos(lean)), !!part.plan.joiner); this.onPlan(this.coming);
   }
   private from(t: Theme, lean: number): Part { if (!t.joiner) this.been.push(t.name); return new Part(t.make(this.rnd, lean)); }
 
@@ -80,17 +85,18 @@ export class Endless extends Road {
   override edge(s: number): number { const p = this.on(s); return p.part.edge(s - p.s0); }
   override height(s: number): number { const p = this.on(s); return p.part.height(s - p.s0); }
   override slope(s: number): number { const p = this.on(s); return p.part.slope(s - p.s0); }
+  override brisk(s: number): number { return this.on(s).part.plan.brisk ?? 1; }
   override bank(s: number): number { const p = this.on(s); return p.part.bank(s - p.s0); }
   /** metres of the tunnel closest to a place, or nowhere */
   tunnel(s: number): [number, number] {
     let best: [number, number] = [-1e6, -1e6], near = 1e9;
-    for (const p of this.chain) if (p.part.mouth) { const a = p.s0 + p.part.mouth[0], b = p.s0 + p.part.mouth[1], far = Math.max(a - s, s - b, 0); if (far < near) { near = far; best = [a, b]; } }
+    for (const p of this.chain) for (const h of p.part.holes) { const a = p.s0 + h[0], b = p.s0 + h[1], far = Math.max(a - s, s - b, 0); if (far < near) { near = far; best = [a, b]; } }
     return best;
   }
 
   /** colour of the lamps in the tunnel closest to a place */
   tubeNear(s: number): number[] | undefined {
-    const [a] = this.tunnel(s); return this.chain.find((p) => p.part.mouth && p.s0 + p.part.mouth[0] === a)?.part.plan.tube;
+    const [a] = this.tunnel(s); return this.chain.find((p) => p.part.holes.some((h) => p.s0 + h[0] === a))?.part.plan.tube;
   }
 
   override at(s: number, out: RoadPoint): RoadPoint {

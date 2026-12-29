@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Raw } from './raw.ts';
 import { need, pick, type Room } from './room.ts';
+import { MOLDS } from './passShape.ts';
 
 // Meshes that are used again and again. New road is poured into meshes that already exist, because making a new
 // mesh costs the graphics chip a pause and pouring numbers into an old one does not.
@@ -13,6 +14,13 @@ export interface Slot {
 }
 /** a small square, for glows */
 const SQUARE = { position: [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], uv: [0, 0, 1, 0, 1, 1, 0, 1], index: [0, 1, 2, 0, 2, 3] };
+
+/** trees: one shape, shared by every mesh that shows many of it */
+const molds = new Map<string, { index: THREE.BufferAttribute; at: Record<string, THREE.BufferAttribute> }>();
+function mold(stuff: string): { index: THREE.BufferAttribute; at: Record<string, THREE.BufferAttribute> } | undefined {
+  if (!molds.has(stuff) && MOLDS[stuff]) { const r = MOLDS[stuff](); molds.set(stuff, { index: new THREE.BufferAttribute(r.index, 1), at: Object.fromEntries(Object.entries(r.attrs).map(([k, v]) => [k, new THREE.BufferAttribute(v.a, v.n)])) }); }
+  return molds.get(stuff);
+}
 
 export class Pool {
   readonly slots: Slot[] = [];
@@ -28,12 +36,13 @@ export class Pool {
       const n = room.attrs[k], still = room.many && (k === 'position' || k === 'uv');
       geo.setAttribute(k, still ? new THREE.BufferAttribute(new Float32Array(SQUARE[k as 'uv']), n) : room.many ? new THREE.InstancedBufferAttribute(new Float32Array(room.corners * n), n) : new THREE.BufferAttribute(new Float32Array(room.corners * n), n));
     }
-    geo.setIndex(new THREE.BufferAttribute(room.many ? new Uint32Array(SQUARE.index) : new Uint32Array(room.faces), 1));
+    const one = room.many ? mold(room.stuff) : undefined; if (one) for (const k in one.at) geo.setAttribute(k, one.at[k]);
+    geo.setIndex(one ? one.index : new THREE.BufferAttribute(room.many ? new Uint32Array(SQUARE.index) : new Uint32Array(room.faces), 1));
     geo.boundingSphere = new THREE.Sphere();
     if (room.many) (geo as THREE.InstancedBufferGeometry).instanceCount = 1; else geo.setDrawRange(0, 3); // empty until something is poured in
     const root = new THREE.Group(); root.matrixAutoUpdate = false; root.visible = false;
     const meshes = this.make(room.stuff, geo);
-    for (const m of meshes) { m.renderOrder = room.order; m.matrixAutoUpdate = false; if (room.many) m.frustumCulled = false; root.add(m); }
+    for (const m of meshes) { m.renderOrder = room.order; m.matrixAutoUpdate = false; if (room.many && !one) m.frustumCulled = false; root.add(m); }
     this.into.add(root);
     const slot: Slot = { root, meshes, geo, room, busy: false, fresh: true };
     this.slots.push(slot); return slot;
@@ -49,8 +58,9 @@ export class Pool {
       at.needsUpdate = true;
     };
     for (const k in r.attrs) if (!r.many || (k !== 'position' && k !== 'uv')) put(geo.getAttribute(k) as THREE.BufferAttribute, r.attrs[k].a);
+    geo.boundingSphere!.set(new THREE.Vector3(r.ball[0], r.ball[1], r.ball[2]), r.ball[3]);
     if (r.many) (geo as THREE.InstancedBufferGeometry).instanceCount = r.many;
-    else { put(geo.index!, r.index); geo.setDrawRange(0, r.index.length); geo.boundingSphere!.set(new THREE.Vector3(r.ball[0], r.ball[1], r.ball[2]), r.ball[3]); }
+    else { put(geo.index!, r.index); geo.setDrawRange(0, r.index.length); }
     return slot;
   }
   free(s: Slot): void { s.busy = false; s.root.visible = false; }

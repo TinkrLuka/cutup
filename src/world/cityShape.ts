@@ -24,12 +24,15 @@ export interface City { meshes: Raw[]; lots: Lot[] }
 
 export interface Plot { seed: number; rows: [number, number][]; rings: number; far: boolean;
   /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean;
-  /** what houses; and the sides of the road they stand on */ mood?: Mood; sides?: number[] }
+  /** what houses; and the sides of the road they stand on */ mood?: Mood; sides?: number[];
+  /** metres between the road and the nearest houses, share of houses with lit boards */ gap?: [number, number]; neon?: number;
+  /** other roads to keep free, and houses that stand there already */ keep?: { x: number; z: number; w: number; y: number }[]; first?: Lot[] }
 
 export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
-  const rng = new Rng(plot.seed), lots: Lot[] = [], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+  const rng = new Rng(plot.seed), lots: Lot[] = [...plot.first ?? []], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const path: { x: number; z: number; w: number; y: number; s: number }[] = [];
   for (let s = 0; s < road.length; s += 3) { road.at(s, pt); path.push({ x: pt.x, z: pt.z, w: road.edge(s), y: road.height(s), s }); }
+  for (const k of plot.keep ?? []) path.push({ ...k, s: -1 });
 
   const inside = (b: Lot, x: number, z: number, grow: number): boolean => {
     const dx = x - b.x, dz = z - b.z, c = Math.cos(b.a), s = Math.sin(b.a);
@@ -71,7 +74,7 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
     for (let s = from; s < to;) {
       const l = rng.range(9, 24), w = rng.range(11, 19), y = road.height(s), half = road.edge(s);
       const tall = rng.next(), h = Math.max(8, y + (tall < low ? rng.range(-7, 2) : tall < low + mid ? rng.range(5, 19) : rng.range(20, top)));
-      const gap = rng.range(2.4, 6) + (rng.next() < 0.14 ? 9 : 0);
+      const gap = rng.range(...(plot.gap ?? [2.4, 6])) + (rng.next() < 0.14 ? 9 : 0);
       add(s + l / 2, side * (half + gap + w / 2), w, l, h, h > 46 ? 1 : rng.next() < flats ? 0 : rng.next() < 0.55 ? 2 : 1, rng.range(-0.05, 0.05));
       s += l + (rng.next() < 0.22 ? rng.range(4, 12) : rng.range(0.3, 1.4));
     }
@@ -94,7 +97,7 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
     lots.push({ x: px, z: pz, a: Math.floor(px / 300) * 0.35 + 0.2, w: rng.range(20, 36), l: rng.range(20, 36), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
 
-  return dress(road, lots, sheet);
+  return dress(road, lots, sheet, plot.neon);
 }
 
 /** Towers all around, far enough away that they may travel with you. */
@@ -107,7 +110,7 @@ export function skyline(road: Route, sheet: Sheet): City {
   return dress(road, lots, sheet);
 }
 
-function dress(road: Route, lots: Lot[], sheet: Sheet): City {
+function dress(road: Route, lots: Lot[], sheet: Sheet, neon = 0.3): City {
   const pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const walls = new Boxes(), ads = new Boxes();
   const paint = [[0.42, 0.4, 0.37], [0.3, 0.27, 0.24], [0.5, 0.48, 0.45], [0.24, 0.2, 0.17], [0.36, 0.37, 0.39], [0.44, 0.37, 0.29], [0.2, 0.21, 0.23]];
@@ -165,12 +168,12 @@ function dress(road: Route, lots: Lot[], sheet: Sheet): City {
       for (let i = 0; i < 2 + (long > 14 ? 1 : 0); i++) stick(r.range(-0.47, 0.47) * long, 0.11, 0.11, lo - 3, hi, 8, r.next() < 0.5 ? grey : tint, 0.05);
       if (b.kind !== 0 && r.next() < 0.6) { const u = r.range(-0.3, 0.3) * long; stick(u, 0.55, 0.4, lo - 3, b.h + 0.9, 8, [0.36, 0.37, 0.37], 0.06); } // air duct
     }
-    if (b.h > deck + 1 && b.h < deck + 17 && r.next() < 0.3) {
+    if (b.h > deck + 1 && b.h < deck + 17 && r.next() < neon) {
       const s = sheet.wide[Math.floor(r.next() * sheet.wide.length)], w = Math.min(b.w - 1, 11), h = w / 2, y = b.h + 1.6, v = b.l / 2 - 0.8;
       board(b, [at(b, -w / 2, v, y), at(b, w / 2, v, y), at(b, w / 2, v, y + h), at(b, -w / 2, v, y + h)], [-Math.sin(b.a), 0, Math.cos(b.a)], s, r.range(0.9, 1.7), r.next());
       block(b, 0, v - 0.35, w + 0.3, 0.5, y - 0.15, y + h + 0.15, 8, r.next(), [0.1, 0.1, 0.1]);
     }
-    if (r.next() < 0.34 && b.h > deck + 4) {
+    if (r.next() < neon * 1.14 && b.h > deck + 4 && Math.abs(b.d) - b.w / 2 - road.edge(b.s) > 1.95) {
       const s = sheet.tall[Math.floor(r.next() * sheet.tall.length)], h = 5.2, w = 1.25, y = Math.min(b.h - h - 0.4, deck + r.range(0.6, 5)), u0 = -side * (b.w / 2 + 0.15), u1 = u0 - side * w;
       const [a, c] = u0 < u1 ? [u0, u1] : [u1, u0], v = b.l / 2 - 0.5;
       board(b, [at(b, a, v, y), at(b, c, v, y), at(b, c, v, y + h), at(b, a, v, y + h)], [-Math.sin(b.a), 0, Math.cos(b.a)], s, r.range(1, 2), r.next());

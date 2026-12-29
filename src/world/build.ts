@@ -1,10 +1,13 @@
 import type { Route } from '../sim/route.ts';
 import type { Part } from '../sim/endless.ts';
+import type { LoopPlan, PassPlan } from '../sim/winding.ts';
 import { Rng } from '../sim/rng.ts';
 import { bridge } from './bridgeShape.ts';
 import { buildCity, type City, type Plot } from './cityShape.ts';
 import { harbour } from './harbourShape.ts';
 import { DOT, LAMP, spot, type Sheet } from './measures.ts';
+import { buildLoop, type Built } from './loopShape.ts';
+import { buildPass } from './passShape.ts';
 import { raw, split, type Raw } from './raw.ts';
 import { Shape } from './shape.ts';
 import { tunnel } from './tunnelShape.ts';
@@ -24,10 +27,25 @@ export interface Span { from: number; to: number; screens: number; share: number
 /** One part of the endless road. */
 export function buildPart(part: Part, sheet: Sheet): Raw[] {
   const { plan, mouth, length: n } = part;
+  if (plan.look === 'loop') return ready(part, buildLoop(part, plan as LoopPlan, sheet));
+  if (plan.look === 'pass') return ready(part, buildPass(part, plan as PassPlan, sheet));
   return build(part, sheet, { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.deck ?? null, shore: plan.shore, seed: plan.seed },
     { seed: plan.seed, rows: plan.deck ? [[0, plan.deck[0] - 70], [plan.deck[1] + 70, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, mood: plan.mood, sides: plan.shore ? [-plan.shore] : undefined });
 }
 export const build = (route: Route, sheet: Sheet, span: Span, plot?: Plot): Raw[] => new Builder(route, sheet, span, plot).out.flatMap((r) => split(r));
+
+/** a place that comes finished from its own file: only the road itself is added */
+const ready = (route: Route, b: Built): Raw[] => [surface(route), ...b.meshes, glows(b.halo.at, b.halo.tint, b.halo.big)].flatMap((r) => split(r));
+function surface(route: Route): Raw {
+  const s = new Shape(route);
+  s.sweep(0, route.length, 1.5, (at) => { const w = route.edge(at); return [[-w, 0], [-w / 3, 0], [w / 3, 0], [w, 0]]; });
+  return s.raw('asphalt', -3);
+}
+/** glow in the damp air around every lamp */
+function glows(at: number[], tint: number[], big: number[]): Raw {
+  const glow = raw('halo', 3, [0, 1, 2, 0, 2, 3], { position: [[-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3], uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2], spot: [at, 3], glow: [tint, 3], wide: [big, 1] });
+  glow.many = at.length / 3; return glow;
+}
 
 class Builder {
   readonly out: Raw[] = [];
@@ -37,15 +55,9 @@ class Builder {
   constructor(route: Route, sheet: Sheet, span: Span, plot?: Plot) {
     this.route = route; this.sheet = sheet; this.span = span; this.city = buildCity(route, sheet, plot);
     this.out.push(...this.city.meshes);
-    this.roads(); this.walls(); this.lamps(); this.gantries();
+    this.out.push(surface(route)); this.walls(); this.lamps(); this.gantries();
   }
   keep(s: Shape, stuff: string, order = 0): void { if (s.count) this.out.push(s.raw(stuff, order)); }
-
-  private roads(): void {
-    const { route } = this, s = new Shape(route);
-    s.sweep(0, route.length, 1.5, (at) => { const w = route.edge(at); return [[-w, 0], [-w / 3, 0], [w / 3, 0], [w, 0]]; });
-    this.keep(s, 'asphalt', -3);
-  }
 
   private walls(): void {
     const { route } = this, c = new Shape(route), m = new Shape(route), l = new Shape(route), { from, to, screens, share, streets, mouth } = this.span, open: [number, number][] = mouth ? [[from, mouth[0]], [mouth[1], to]] : [[from, to]];
@@ -135,10 +147,7 @@ class Builder {
       tint.push(...c); big.push(rnd.range(1.4, 3.4));
     }
     for (const f of this.far) { at.push(f[0], f[1], f[2]); tint.push(f[3], f[4], f[5]); big.push(f[6]); }
-    const n = at.length / 3;
-    // glow in the damp air around every lamp
-    const glow = raw('halo', 3, [0, 1, 2, 0, 2, 3], { position: [[-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3], uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2], spot: [at, 3], glow: [tint, 3], wide: [big, 1] });
-    glow.many = n; this.out.push(glow);
+    this.out.push(glows(at, tint, big));
   }
 
   /** Green signs on a steel frame across the road. */

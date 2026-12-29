@@ -1,11 +1,12 @@
 import { Rng } from './rng.ts';
 import { bend, piece, type Piece } from './route.ts';
+import { LOOP, PASS } from './winding.ts';
 
 // Every kind of place the endless road can lead through. Each is a recipe, not a finished road: asked twice it
 // gives two different ones, with other bends, other lengths, other buildings and other lamps.
 
 export const DECK = 12;
-export type Look = 'highway' | 'tunnel' | 'bridge';
+export type Look = 'highway' | 'tunnel' | 'bridge' | 'loop' | 'pass';
 /** what kind of houses stand along the road */
 export interface Mood { /** share of houses that stay below the road, share that end just above it; the rest are high */ low: number; mid: number; /** how high the high ones go */ top: number; /** share of blocks of flats */ flats: number; /** share of towers in the rows behind */ towers: number }
 export interface PartPlan {
@@ -16,6 +17,10 @@ export interface PartPlan {
   deck?: [number, number];
   /** where the tunnel mouth and its end are, and the colour of the lamps inside */
   tunnel?: [number, number]; tube?: number[];
+  /** short underpasses instead, first to last metre */
+  holes?: [number, number][];
+  /** how much harder than usual the others take the bends */
+  brisk?: number;
   /** open water along one side: -1 left, 1 right */
   shore?: number;
   /** road signs across the road, and the share of sound walls */
@@ -79,6 +84,7 @@ export const THEMES: Theme[] = [
     const pieces = [go(40), ...wind(rng, lean, rng.range(700, 1200), { radius: [165, 260], angle: [24, 58], straight: [30, 90], high: [10, 14] }), go(40)];
     return { name: 'old town', look: 'highway', pieces, lamp: SODIUM, screens: 0.1, mood: { low: 0.66, mid: 0.3, top: 24, flats: 0.75, towers: 0.05 }, seed: seed(rng) };
   } },
+  LOOP, PASS,
   // short pieces of city highway that lead from one to the next
   { name: 'highway', joiner: true, make(rng, lean) {
     const pieces = [go(rng.range(30, 60)), ...wind(rng, lean, rng.range(170, 300), { radius: [180, 340], angle: [16, 38], straight: [30, 70], high: [11, 14] }), go(rng.range(30, 60))];

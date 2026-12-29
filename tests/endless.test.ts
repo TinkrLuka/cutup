@@ -9,18 +9,18 @@ import rooms from '../src/world/rooms.json' with { type: 'json' };
 
 test('endless road: parts fit without a step, and the road never crosses itself', () => {
   for (const seed of [1, 2, 3, 4]) {
-    const road = new Endless(seed), a = { x: 0, z: 0, psi: 0, k: 0 }, b = { ...a }, trail: number[][] = [], names = new Set<string>(); let plain = 0;
-    for (let s = 0; s < 20000; s += 1) {
+    const road = new Endless(seed), a = { x: 0, z: 0, psi: 0, k: 0 }, b = { ...a }, trail: [number, number, number, Part][] = [], names = new Set<string>(); let plain = 0;
+    for (let s = 0; s < 30000; s += 1) {
       road.ensure(s + 2400);
       road.at(s, a); road.at(s + 1, b);
       assert.ok(Math.abs(Math.hypot(b.x - a.x, b.z - a.z) - 1) < 0.03, `gap at ${s}`);
-      assert.ok(Math.abs(b.psi - a.psi) < 0.02 && Math.abs(b.k - a.k) < 0.002, `kink at ${s}`);
+      assert.ok(Math.abs(b.psi - a.psi) < 0.036 && Math.abs(b.k - a.k) < 0.002, `kink at ${s}`);
       assert.ok(Math.abs(road.height(s + 1) - road.height(s)) < 0.12 && Math.abs(road.bank(s + 1) - road.bank(s)) < 0.006, `step at ${s}`);
       names.add(road.on(s).part.plan.name);
       if (road.on(s).part.plan.joiner) plain++;
-      if (s % 20 === 0) { for (const [x, z] of trail.slice(0, -12)) assert.ok(Math.hypot(x - a.x, z - a.z) > 60, `meets itself at ${s}`); trail.push([a.x, a.z]); }
+      if (s % 20 === 0) { const { part } = road.on(s), y = road.height(s); for (const [x, z, h, of] of trail.slice(0, -12)) assert.ok(Math.hypot(x - a.x, z - a.z) > (of === part ? 18 : 60) || (of === part && Math.abs(h - y) > 11.9), `meets itself at ${s}`); trail.push([a.x, a.z, y, part]); }
     }
-    assert.ok(plain / 20000 < 0.3, `too much plain highway: ${plain} m`);
+    assert.ok(plain / 30000 < 0.3, `too much plain highway: ${plain} m`);
     assert.equal(names.size, THEMES.length, 'every kind of place comes up');
     for (const p of THEMES.map((t) => new Part(t.make(new Rng(seed), 0)))) { assert.ok(Math.abs(p.height(0) - DECK) < 0.01 && Math.abs(p.height(p.length) - DECK) < 0.01, p.plan.name); assert.equal(p.length % 34, 0); }
   }
@@ -35,8 +35,8 @@ test('half an hour flat out: no piece of road comes back, and kinds of places ta
     const places = all.filter((p) => !p.part.plan.joiner).map((p) => p.part.plan.name);
     places.forEach((n, i) => assert.ok(!places.slice(Math.max(0, i - 3), i).includes(n), `${n} comes back too soon`));
     assert.ok(places.length > 35, `${places.length} places`);
-    const a = { x: 0, z: 0, psi: 0, k: 0 }, cells = new Map<string, number>();
-    for (const p of all) for (let s = 0; s < p.part.length; s += 20) { p.part.at(s, a); const c = Math.cos(p.psi), n = Math.sin(p.psi), x = p.x + a.x * c - a.z * n, z = p.z + a.x * n + a.z * c, key = `${Math.round(x / 60)},${Math.round(z / 60)}`, was = cells.get(key); assert.ok(was === undefined || p.s0 + s - was < 260, `meets itself at ${p.s0 + s}`); cells.set(key, p.s0 + s); }
+    const a = { x: 0, z: 0, psi: 0, k: 0 }, cells = new Map<string, [number, Part]>();
+    for (const p of all) for (let s = 0; s < p.part.length; s += 20) { p.part.at(s, a); const c = Math.cos(p.psi), n = Math.sin(p.psi), x = p.x + a.x * c - a.z * n, z = p.z + a.x * n + a.z * c, key = `${Math.round(x / 60)},${Math.round(z / 60)}`, was = cells.get(key); assert.ok(was === undefined || was[1] === p.part || p.s0 + s - was[0] < 260, `meets itself at ${p.s0 + s}`); cells.set(key, [p.s0 + s, p.part]); }
   }
 });
 
