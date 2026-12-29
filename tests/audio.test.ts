@@ -97,7 +97,7 @@ const sharp = (x: Float32Array): number => { let d = 0, e = 0; for (let i = 1; i
 
 test('every action has its own sound: audible alone, ends by itself, never twice the same', (t) => {
   const seen: string[] = [];
-  for (const [type, tail] of [['gear', 0.5], ['lever', 0.6], ['release', 0.5], ['land', 1.2], ['part', 2.6], ['hit', 1.5], ['glass', 2], ['chirp', 0.8], ['pop', 1.8], ['blow', 1.2]] as const) {
+  for (const [type, tail] of [['gear', 0.5], ['lever', 0.6], ['release', 0.5], ['land', 1.2], ['part', 2.6], ['hit', 2.7], ['glass', 2], ['chirp', 0.8], ['pop', 1.8], ['blow', 1.2]] as const) {
     const s = new Synth(SR), still = V({ rpm: 0, load: 0 }); if (type === 'pop' || type === 'blow') still[0] = 2500; render(s, 1.5, still);
     const base = render(s, 0.3, still).rms, one = (): Float32Array => { s.event({ type, amount: 1, pan: 0, tone: 0.5, length: 0 }); return render(s, tail, still).data; };
     const a = one(), end = render(s, 0.4, still), b = one(); let peak = 0, ab = 0, aa = 0, bb = 0; a.forEach((x, i) => { peak = Math.max(peak, Math.abs(x)); ab += x * b[i]; aa += x * x; bb += b[i] ** 2; });
@@ -155,20 +155,19 @@ test('knocks and crashes never ring like a string, louder pops when faster', (t)
 
 test('exhaust pops are separate bangs, more of them and louder when faster; one for a gear change', (t) => {
   const seen: string[] = [];
-  for (const kind of [0, 1, 2]) {
+  for (const seed of [0, 1, 2]) {
     const count = (amount: number, tone: number): { bangs: number; top: number } => {
-      const s = new Synth(SR); s.popKind = kind; const quiet = V({ rpm: 0 }); render(s, 1, quiet); s.event({ type: 'pop', amount, pan: 0, tone, length: 0 }); const { data, peak } = render(s, 1.8, quiet);
+      const s = new Synth(SR); const quiet = V({ rpm: 0 }); render(s, 1 + seed * 0.1, quiet); s.event({ type: 'pop', amount, pan: 0, tone, length: 0 }); const { data, peak } = render(s, 1.8, quiet);
       let bangs = 0, wait = 0, env = 0; for (const v of data) { const a = Math.abs(v); wait--; if (a > 0.05 && a > 2.5 * env && wait < 0) { bangs++; wait = SR * 0.014; } env = Math.max(a, env * (1 - 1 / (SR * 0.006))); } return { bangs, top: peak };
     };
-    const slow = count(0.45, 0), fast = count(1.35, 0), shift = count(1, 1); seen.push(`${'ABC'[kind]}: slow ${slow.bangs}, fast ${fast.bangs}, shift ${shift.bangs}`);
+    const slow = count(0.45, 0), fast = count(1.35, 0), shift = count(1, 1); seen.push(`run ${seed + 1}: slow ${slow.bangs}, fast ${fast.bangs}, shift ${shift.bangs}`);
     assert.ok(slow.bangs >= 2 && fast.bangs >= 3 && fast.top > 1.4 * slow.top && shift.bangs >= 1 && shift.bangs <= 3, seen.at(-1));
   }
   t.diagnostic(`bangs you can count: ${seen.join('; ')}`);
 });
 
-test('every version of nitro and crash is safe and soft on the ears', () => {
-  for (const kind of [0, 1, 2]) {
-    const s = new Synth(SR); s.nitroKind = kind; s.crashKind = kind; const on = render(s, 2, V({ rpm: 0, nitro: 1 })); assert.ok(sharp(on.data) < 0.2 && on.rms > 0.005, `nitro ${kind}: ${sharp(on.data).toFixed(2)}`);
-    s.event({ type: 'hit', amount: 1, pan: 0, tone: 0, length: 0 }); const hit = render(s, 0.5, V({ rpm: 0 })); assert.ok(hit.peak > 0.4 && hit.peak <= 1);
-  }
+test('nitro is soft on the ears; the crash is deep, keeps going for a second and fades', () => {
+  const s = new Synth(SR), on = render(s, 2, V({ rpm: 0, nitro: 1 })); assert.ok(sharp(on.data) < 0.2 && on.rms > 0.005, `nitro ${sharp(on.data).toFixed(2)}`);
+  const c = new Synth(SR), q = V({ rpm: 0 }); render(c, 1, q); c.event({ type: 'hit', amount: 1, pan: 0, tone: 0, length: 0 }); const bang = render(c, 0.12, q), tail = render(c, 0.7, q), end = (render(c, 2, q), render(c, 0.3, q));
+  assert.ok(bang.peak > 0.5 && bang.peak <= 1 && tail.rms < bang.rms * 0.3 && tail.rms > bang.rms * 0.01 && end.rms < 0.002, [bang.rms, tail.rms, end.rms].map((v) => v.toFixed(3)).join(' '));
 });

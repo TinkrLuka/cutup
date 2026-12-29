@@ -1,6 +1,6 @@
 import { PHONE } from '../device.ts';
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, int, min, mix, mod, mx_noise_float, normalWorldGeometry, positionWorld, reflect, renderGroup, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cameraPosition, cubeTexture, dot, equirectUV, float, fwidth, int, min, mix, mod, modelWorldMatrix, mx_noise_float, normalGeometry, normalWorldGeometry, positionGeometry, positionWorld, reflect, renderGroup, sin, smoothstep, texture, uniform, uniformArray, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { paint } from './rx7Paint.ts';
 import { HALF_WIDTH, LANE_WIDTH } from '../sim/road.ts';
 
@@ -58,14 +58,17 @@ export const daylight = uniform(1);
 const POSTS = 24, WALL = 0.86;
 
 
+/** The normal read inside the triangle. With several samples per pixel the usual one is guessed past the edge of a panel, and every seam sparkles. */
+export const smoothNormal: N = varying(modelWorldMatrix.mul(vec4(normalGeometry, 0)).xyz).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID).normalize();
+/** 0 on calm panels, 1 on lips and seams that turn within a pixel or two: those cannot show a sharp lamp, only blink */
+export const sharpBend: N = smoothstep(0.03, 0.3, fwidth(smoothNormal).length());
+/** the spot, read the same way */
+const smoothSpot: N = varying(modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID);
+
 const seenAtNight = (): N => Fn(() => {
-  const nor: N = normalWorldGeometry, eye: N = positionWorld.sub(cameraPosition).normalize();
-  // rain drops: small bumps that each catch their own bit of light
-  const p: N = attribute('position', 'vec3').mul(38), id: N = p.floor(), jit: N = (k: number) => sin(dot(id, vec3(12.99 + k, 78.23 - k, 37.72 + k * 2))).mul(43758.5).fract();
-  const q: N = p.fract().sub(0.5).sub(vec3(jit(0), jit(1), jit(2)).sub(0.5).mul(0.5)), big: N = jit(3).mul(0.2).add(0.06);
-  const drop: N = smoothstep(big, big.mul(0.6), q.length()).mul(smoothstep(0.42, 0.5, jit(4))).mul(smoothstep(16, 6, positionWorld.sub(cameraPosition).length()));
-  const n0: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), n: N = n0.add(q.mul(drop).mul(3.4)).normalize(), r: N = reflect(eye, n).toVar();
-  const sharp: N = mirrored(r, 0.4).min(40), wide: N = mirrored(r, 3.6).min(12);
+  const nor: N = smoothNormal, eye: N = smoothSpot.sub(cameraPosition).normalize();
+  const n: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), r: N = reflect(eye, n).toVar();
+  const bend: N = sharpBend.toVar(), sharp: N = mirrored(r, mix(float(0.4), float(4), bend)).min(mix(float(40), float(1.1), bend)), wide: N = mirrored(r, 3.6).min(mix(float(12), float(1.1), bend));
   const c: N = sharp.mul(0.8).add(wide.mul(0.45));
   return vec4(c, float(1).sub(dot(n, eye.negate()).clamp(0, 1)).pow(5));
 })();
@@ -116,9 +119,13 @@ const seen = (env: THREE.Texture): N => Fn(() => {
   return vec4(col.mul(street.sky).add(vec3(1, 0.95, 0.86).mul(glare)), edge.pow(5));
 })();
 
+const GLINT = 1.3;
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
 export function coat(env: THREE.Texture, under: N, strength: N, alpha: N, warm = false, worn: N = float(0)): N {
   const s: N = live.cube ? seenAtNight() : seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
   const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow).mul(float(1).sub(worn.mul(0.8)));
-  return vec4(under.mul(float(1).sub(f)).add(s.xyz.mul(warm ? paint.mirror : vec3(1)).mul(f)), alpha);
+  // At night a mirrored lamp is a hundred times brighter than black paint: one sliver of it on a thin edge would light the whole pixel.
+  // Held just above white it still looks like a lamp, and thin edges stay lines instead of rows of dots.
+  const lit: N = s.xyz.mul(warm ? paint.mirror : vec3(1)).mul(f), peak: N = lit.x.max(lit.y).max(lit.z), held: N = live.cube ? lit.div(peak.div(GLINT).add(1)) : lit;
+  return vec4((live.cube ? under.min(vec3(GLINT)) : under).mul(float(1).sub(f)).add(held), alpha);
 }

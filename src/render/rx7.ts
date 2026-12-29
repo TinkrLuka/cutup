@@ -65,6 +65,22 @@ function unpack(g: THREE.BufferGeometry): void {
   }
 }
 
+/** Rolled lips and chamfers of a panel are a few millimetres wide: less than a pixel from behind the wheel, yet each one mirrors a lamp and
+ *  the seam turns into a row of dots. They count as nearly closed gaps, so they stay calm dark lines. */
+function lips(g: THREE.BufferGeometry): void {
+  const p = g.getAttribute('position') as THREE.BufferAttribute, ao = g.getAttribute('_ao') as THREE.BufferAttribute | undefined, index = g.index;
+  if (!ao || !index) return;
+  const wide = new Float32Array(p.count), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < index.count; i += 3) {
+    const x = index.getX(i), y = index.getX(i + 1), z = index.getX(i + 2);
+    a.fromBufferAttribute(p, x); b.fromBufferAttribute(p, y); c.fromBufferAttribute(p, z);
+    const long = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)), tall = b.sub(a).cross(c.sub(a)).length() / Math.max(long, 1e-9);
+    for (const v of [x, y, z]) if (tall > wide[v]) wide[v] = tall;
+  }
+  for (let v = 0; v < p.count; v++) if (wide[v] < LIP) ao.setX(v, ao.getX(v) * 0.12);
+}
+const LIP = 0.007;
+
 /** On a phone the inside of the undamaged car is one plain painted piece, seen through tinted glass. */
 function simpleCabin(mats: Record<string, THREE.Material>): THREE.Material {
   const m = mats.plastic.clone() as THREE.MeshPhysicalNodeMaterial;
@@ -179,12 +195,13 @@ export function assembleRx7(car: THREE.Object3D, mats: Record<string, THREE.Mate
   const lip = mats.black.clone();
   lip.side = THREE.FrontSide;
 
-  const named = new Map<string, THREE.Object3D>();
+  const named = new Map<string, THREE.Object3D>(), done = new Set<THREE.BufferGeometry>();
   car.traverse((o) => {
     if (o.name) named.set(o.name, o);
     if (!(o instanceof THREE.Mesh)) return;
     const name = (o.material as THREE.Material).name;
     unpack(o.geometry);
+    if (!done.has(o.geometry) && /^(orange|orangeshade|black|hoodblack|gloss|frit|redlens|reverse|dark|plastic)$/.test((o.material as THREE.Material).name)) { done.add(o.geometry); lips(o.geometry); }
     let lamp = false, rear = false;
     for (let p: THREE.Object3D | null = o; p; p = p.parent) { if (p.name.startsWith('light_tail')) lamp = true; if (p.name === 'bumper_rear') rear = true; }
     const m = lamp && name === 'redlens' ? brakeLamp : rear && name === 'black' ? lip : mats[name];
