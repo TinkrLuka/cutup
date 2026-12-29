@@ -4,8 +4,8 @@
 
 const TAU = Math.PI * 2;
 /** How the car is voiced. All 1 = as built; the sliders in "Sound of your car" change these. */
-export interface Voice { exhaust: number; intake: number; turbo: number; blow: number; pops: number; rough: number; deep: number; bright: number; mech: number; space: number }
-export const PLAIN: Voice = { exhaust: 1, intake: 1, turbo: 1, blow: 1, pops: 1, rough: 1, deep: 1, bright: 1, mech: 1, space: 1 };
+export interface Voice { exhaust: number; intake: number; turbo: number; blow: number; pops: number; rough: number; deep: number; bright: number; mech: number; space: number; duck: number; rasp: number }
+export const PLAIN: Voice = { exhaust: 1, intake: 1, turbo: 1, blow: 1, pops: 1, rough: 1, deep: 1, bright: 1, mech: 1, space: 1, duck: 1, rasp: 1 };
 
 export class Random {
   private s = 1234567;
@@ -52,9 +52,15 @@ export class Engine {
   private lp = 0; private slowP = 0; private breath = new Filter(); private honk = new Filter(); private hiss = new Filter();
   private whine = 0; private whine2 = 0; private spin = 0; private shake = 0; private air = new Filter(); private dump = new Filter();
   private vent = 0; private flutter = 0; private gears = 0; private fizz = 0; private unburnt = 0; private popLeft = 0; private popAmp = 0;
+  private churn = 0; private churn2 = 0;
   private dc = 0; private dcIn = 0;
 
   constructor(sr: number, rnd: Random) { this.sr = sr; this.rnd = rnd; this.short = new Float32Array(256); this.exhaust = new Pipe(Math.ceil(sr * 0.03)); this.can = new Pipe(Math.ceil(sr * 0.008)); }
+
+  /** 0 = healthy, 1 = barely running: bursts go missing and the rest are uneven */
+  sick = 0; private miss = 0;
+  /** pressure of the bursts right now */
+  pulse = 0;
 
   /** shift or lift bang, 0..1 */
   bang(amount: number): void { this.unburnt = Math.max(this.unburnt, amount); }
@@ -74,22 +80,26 @@ export class Engine {
       const face = FACES[b];
       // at idle and off the gas burnt gas stays in the chamber and many bursts are weak or missing: the "brap"
       const weak = rnd.unit() < (0.34 * (1 - calm) + 0.05 * (1 - load)) * voice.rough ? 0.35 + 0.3 * rnd.unit() : 1;
-      const cut = limiter > 0.5 && rnd.unit() < 0.8 ? 0.1 : 1;
-      this.strength = (0.38 + 0.42 * load + 0.2 * boost * load + 0.1 * revs) * (1 + face * voice.rough) * (1 + (0.05 + 0.17 * (1 - calm)) * rnd.bell() * voice.rough) * weak * cut;
+      // a hurt engine drops whole beats in clumps, then catches again
+      if (this.sick > 0.01) { if (this.miss > 0) this.miss--; else if (rnd.unit() < 0.16 * this.sick) this.miss = 1 + Math.floor(3 * rnd.unit()); }
+      const lame = this.sick > 0.01 ? (this.miss > 0 ? 0.12 : 1 - 0.3 * this.sick * rnd.unit()) : 1;
+      if (this.miss === 1 && rnd.unit() < 0.35) { this.popLeft = 1; this.popAmp = 0.35 + 0.4 * rnd.unit(); }
+      const cut = limiter > 0.5 && rnd.unit() < 0.985 ? 0.05 : 1;
+      this.strength = (0.38 + 0.42 * load + 0.2 * boost * load + 0.1 * revs) * (1 + face * voice.rough) * (1 + (0.06 + 0.16 * (1 - calm)) * rnd.bell() * voice.rough) * weak * cut * lame;
       this.fall[rotor] += this.strength * Math.exp(-late / 0.0024); this.rise[rotor] += this.strength;
       this.rush[rotor] = this.strength;
-      this.nextAt += 0.5 + (0.004 + 0.02 * (1 - calm)) * rnd.bell() * voice.rough;
+      this.nextAt += 0.5 + (0.006 + 0.018 * (1 - calm)) * rnd.bell() * voice.rough;
       if (this.turn > 64) { this.turn -= 64; this.nextAt -= 64; }
       if (this.nextAt < this.turn) this.nextAt = this.turn + 0.3;
       // unburnt fuel lights up in the hot pipe
-      if (cut < 1 && rnd.unit() < 0.1) { this.popLeft = 1; this.popAmp = 0.3 + 0.35 * rnd.unit(); }
+      if (cut < 1 && rnd.unit() < 0.05) { this.popLeft = 1; this.popAmp = 0.3 + 0.35 * rnd.unit(); }
       if (this.unburnt > 0.02) {
-        if (rnd.unit() < 0.3 * this.unburnt * voice.pops) { this.popLeft = 1; this.popAmp = this.unburnt * (0.35 + 0.65 * rnd.unit()); }
+        if (rnd.unit() < 0.3 * this.unburnt * voice.pops) { this.popLeft = 1; this.popAmp = this.unburnt * (0.4 + 0.6 * rnd.unit()) * (0.75 + 0.95 * revs * revs); }
         this.unburnt *= 0.93 - 0.02 * (1 - revs);
       }
     }
     // opening is sharper with more pressure behind it; the emptying takes milliseconds, not degrees
-    const open = 1 - dt / (0.00042 - 0.00024 * load), empty = 1 - dt / (0.0034 - 0.0016 * revs);
+    const open = 1 - dt / (0.0009 - 0.00035 * load), empty = 1 - dt / (0.0034 - 0.0016 * revs);
     let sum = 0, gas = 0;
     for (let r = 0; r < 2; r++) {
       this.rise[r] *= open; this.fall[r] *= empty; this.rush[r] *= empty;
@@ -98,6 +108,7 @@ export class Engine {
         const i = this.shortAt; this.short[i] = p; sum += this.short[(i + 256 - Math.round(sr * 0.0004)) & 255] * 0.94; this.shortAt = (i + 1) & 255;
       } else sum += p;
     }
+    this.pulse = gas;
     const white = rnd.next(), white2 = rnd.next();
     // gas tearing through the port and the turbine
     this.fizz += (white - this.fizz) * 0.45;
@@ -106,16 +117,18 @@ export class Engine {
 
     // ---- turbine, long pipe, silencer, tail
     this.slowP += (sum - this.slowP) * 0.0012; // only the changes travel on as sound
-    const drive = 1.7 + 0.8 * load + 0.4 * boost;
+    const drive = 1.4 + 0.5 * load + 0.25 * boost;
     let x = (sum - this.slowP) * drive; x = x / (1 + Math.abs(x) * 0.42) + 0.12 * x * x / (1 + x * x); // strong waves steepen: harder edges when it works hard
     const hot = 0.92 + 0.14 * load; // hot gas carries sound faster
-    x = this.exhaust.run(x, (sr * 0.0118 * voice.deep) / hot, -0.42, 0.3);
+    // the gas in the pipe is never still, which smears the regular overtones that would buzz
+    this.churn += (white2 - this.churn) * 0.012; this.churn2 += (this.churn - this.churn2) * 0.012;
+    x = this.exhaust.run(x, ((sr * 0.0118 * voice.deep) / hot) * (1 + this.churn2 * (0.35 + 0.5 * load)), -0.42 + 0.24 * revs, 0.3);
     x = this.can.run(x, sr * 0.0023, 0.3, 0.5);
     this.lp += (x - this.lp) * Math.min(0.9, (TAU * 190) / sr);
-    let tail = this.lp * 0.62 + (x - this.lp) * (0.62 + 0.3 * load); // an open pipe end throws out the high part better
-    this.sheet.run(tail, tune(118 * (2 - voice.deep) + 40 * revs, sr), 0.5); this.bark.run(tail, tune(560 + 260 * revs, sr), 0.55);
-    tail += this.sheet.band * 0.5 + this.bark.band * (0.25 + 0.55 * load);
-    const top = tune((1400 + 1900 * revs + 5200 * load * (0.45 + 0.55 * revs)) * voice.bright, sr);
+    let tail = this.lp * 0.74 + (x - this.lp) * (0.52 + 0.1 * load) * voice.rasp; // an open pipe end throws out the high part better
+    this.sheet.run(tail, tune(118 * (2 - voice.deep) + 120 * revs, sr), 0.5); this.bark.run(tail, tune(560 + 260 * revs, sr), 0.55);
+    tail += this.sheet.band * 0.5 + this.bark.band * (0.2 + 0.24 * load) * voice.rasp;
+    const top = tune((1350 + 1300 * revs + 2500 * load * (0.45 + 0.55 * revs)) * voice.bright, sr);
     this.edge.run(tail, top, 1.15); this.edge2.run(this.edge.low, top, 1.25);
     const out = this.edge2.low * (0.42 - 0.02 * load - 0.08 * revs) * voice.exhaust;
 

@@ -1,5 +1,5 @@
 import { K } from './knobs.ts';
-import type { CarSpec, Tune } from './params.ts';
+import type { CarNumbers, CarSpec, Tune } from './params.ts';
 import { type Road, type RoadPoint, type RoadPos } from './road.ts';
 
 export const STEP = 1 / 120;
@@ -46,6 +46,11 @@ function copyPose(from: Pose, to: Pose): void {
   to.spin.set(from.spin);
 }
 
+/** Extra tire grip while you hold the steer key: this share at any speed, and that much more when fast. The car's own numbers stay real. */
+const STEER_HELP = 0.38, STEER_HELP_FAST = 0.22;
+/** share of front braking given up for turning */
+const BRAKE_TURN = 0.2;
+
 export class Car {
   readonly pose = newPose();
   readonly prev = newPose();
@@ -68,10 +73,14 @@ export class Car {
   /** Shift drift, 0..1, and seconds of help left to straighten out after it */
   drift = 0; private back = 0;
   /** how much this bend asks of the tires while you steer into it, 0..1, and how far over the limit you are */
-  private bend = 0; private over = 0; private ease = 0;
+  private hold = 0; private bend = 0; private over = 0; private ease = 0;
   /** turbo pressure, 1 = full (10 psi). Two turbos take turns: the first builds early, the second joins near 4,500 rpm */
   boost = 0;
   downshifts = 0;
+  /** nitrous flowing, 0..1. Nothing in the game turns it on yet; the sound follows it */
+  nitro = 0;
+  /** handbrake as pulled right now, 0..1 */
+  lever = 0;
 
   steerInput = 0;
   throttle = 0;
@@ -130,6 +139,9 @@ export class Car {
     this.tune = tune;
     this.setSpec(spec, tune);
   }
+
+  /** Drive on these numbers from now on. Call it again after changing any of them. */
+  use(numbers: CarNumbers): void { this.setSpec(numbers, numbers); }
 
   setSpec(spec: CarSpec, tune: Tune): void {
     this.spec = spec;
@@ -202,7 +214,7 @@ export class Car {
     const speedU = Math.max(Math.abs(this.u), 1);
     const forward = this.u > 3;
     const beta = forward ? Math.atan2(this.v, this.u) : 0;
-    this.beta = beta;
+    this.beta = beta; this.lever = input.handbrake;
     const slide = forward ? smooth(Math.abs(beta), K.slideFrom, K.slideFull) : 0;
     const awake = this.dazed > 0 ? 0.12 : 1;
 
@@ -240,10 +252,13 @@ export class Car {
     }
     const need = speedU * speedU * Math.abs(bendK), into = clamp(this.steerInput * Math.sign(bendK) * 2.5, 0, 1) * (1 - slide);
     this.bend += (smooth(need / K.gravity, 0.15, 0.7) * into - this.bend) * (1 - Math.exp(-(into > this.bend ? 14 : 4) * dt));
-    const agile = 1 + K.fastGrip * fast + this.bend * (K.bendGrip + K.bendBite * Math.max(this.brake, 1 - this.throttle)); // a little extra bite at speed, so lane changes stay quick
-    const cap = tune.grip * agile * (K.gravity + press / mass); // rough cornering limit, m/s^2
+    // Holding the steer key always turns the car: the tires get help for as long as you hold it, more at speed.
+    const held = Math.abs(this.steerInput); this.hold += (held - this.hold) * (1 - Math.exp(-(held > this.hold ? 25 : 5) * dt));
+    const aid = STEER_HELP + STEER_HELP_FAST * smooth(speedU, 20, 75), helped = 1 + aid * this.hold, bite = K.bendGrip + K.bendBite * Math.max(this.brake, 1 - this.throttle);
+    const agile = helped * (1 + K.fastGrip * fast + this.bend * bite); // a little extra bite at speed, so lane changes stay quick
+    const cap = ((tune.grip * agile) / helped) * (1 + aid) * (K.gravity + press / mass); // rough cornering limit, m/s^2
     // faster than the bend allows: the car eases off by itself instead of ploughing into the wall
-    const most = tune.grip * (1 + K.fastGrip * fast + K.bendGrip) * (K.gravity + press / mass) * K.bendEdge;
+    const most = tune.grip * (1 + aid) * (1 + K.fastGrip * fast + K.bendGrip) * (K.gravity + press / mass) * K.bendEdge;
     const past = bendK && !this.drift && !input.handbrake && slide < 0.5 ? clamp((need / most - 1) * 4 + 0.7, 0, 1) : 0; // the gas goes first, on its own
     this.ease += (past - this.ease) * (1 - Math.exp(-10 * dt));
     this.over = this.ease * Math.min(1, this.bend * 2.5); // real slowing only while you steer into it
@@ -333,6 +348,7 @@ export class Car {
     const half = spec.track / 2;
     if (this.loose > 0) this.loose = Math.max(0, this.loose - dt);
     const tail = (this.loose > 0 ? 1 - 0.3 * K.afterSlide * Math.min(1, this.loose * 2) : 1) * (1 - K.shiftLoose * drift); // tail still loose after a crash, or let go on purpose
+    const loosen = 1 - (1 - 1 / helped) * input.handbrake; // the handbrake is for sliding: no steering help for the rear then
     let sumX = 0;
     let sumY = 0;
 
@@ -355,7 +371,7 @@ export class Car {
         const wt = front ? -cl * sn + ct * cs : ct;
         const Fz = load[i];
         const vref = Math.max(Math.abs(wl), 3);
-        const mu = tune.grip * agile * (front ? 1 : tune.rearGrip * tail)
+        const mu = tune.grip * agile * (front ? 1 : tune.rearGrip * tail * loosen)
           * (1 - spec.loadSensitivity * clamp(Fz / nominal - 1, -1, 1.5));
         const peak = mu * Fz;
         const ap = front ? spec.alphaFront : spec.alphaRear;
@@ -377,7 +393,7 @@ export class Car {
         }
         const I = spec.wheelInertia + (share > 0 ? engineI * share * 0.5 : 0);
         let stop = brakeForce * (front ? spec.brakeFront : 1 - spec.brakeFront) * 0.5 * R;
-        stop = Math.min(stop, peak * R * K.abs * spare); // ABS
+        stop = Math.min(stop, peak * R * K.abs * spare * (front ? 1 - BRAKE_TURN * this.hold : 1)); // ABS, and it leaves the front tires room to steer
         if (!front) stop += input.handbrake * tune.handbrake * mass * K.handbrakeForce * R;
 
         // Solve wheel speed implicitly so stiff tires can never blow up.

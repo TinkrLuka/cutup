@@ -87,8 +87,12 @@ export const GROUPS = {
     nearGap: ['Near miss within (m)', 1.15, 0.2, 3], nearSpeed: ['Near miss needs (m/s)', 9, 0, 40],
   },
   'Sound of your car': {
-    sndExhaust: ['Exhaust', 1, 0, 2.5], sndDeep: ['Deeper (longer pipe)', 1, 0.6, 1.6], sndBright: ['Sharper', 1, 0.4, 2], sndRough: ['Uneven beat (brap)', 1, 0, 2.5], volPop: ['Exhaust pops', 1, 0, 2],
+    sndExhaust: ['Exhaust', 1, 0, 2.5], sndDeep: ['Deeper (longer pipe)', 1, 0.6, 1.6], sndBright: ['Sharper', 1, 0.4, 2], sndRasp: ['Buzz and rasp', 1, 0, 3], sndRough: ['Uneven beat (brap)', 1, 0, 2.5], volPop: ['Exhaust pops', 1, 0, 2],
     sndIntake: ['Air being sucked in', 1, 0, 3], sndTurbo: ['Turbo whistle', 1, 0, 4], sndBlow: ['Blow-off when you lift', 1, 0, 3], sndMech: ['Gear whine', 1, 0, 4], sndSpace: ['Echo from the street', 1, 0, 2.5],
+  },
+  'Sounds one by one': {
+    sndDrift: ['Drift and wheelspin', 1, 0, 2.5], sndLock: ['Brake skid', 1, 0, 2.5], sndPads: ['Brakes rubbing', 1, 0, 3], sndMoves: ['Gear lever, handbrake, starter', 1, 0, 3], sndLand: ['Landing after a flight', 1, 0, 2],
+    sndPart: ['Parts hitting the road', 1, 0, 2.5], sndHurt: ['Damaged engine', 1, 0, 3], sndOther: ['Other cars skidding', 1, 0, 2.5], sndNitro: ['Nitro', 1, 0, 2.5], sndDuck: ['Engine steps back for loud moments', 1, 0, 1.8],
   },
   'Camera detail': {
     camSwingMax: ['Swing limit (rad)', 1.2, 0, 3], camTurn: ['Turn follow', 6.5, 0.5, 25], camTurnFast: ['Turn follow added at speed', 5, 0, 25], camTurnCrash: ['Turn follow in crashes', 2.2, 0, 15], camPush: ['Push and pull amount', 0.062, 0, 0.4], camPushHz: ['Push spring speed', 1.15, 0.2, 6], camPushDamp: ['Push spring calm', 0.72, 0.05, 0.99],

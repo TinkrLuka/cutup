@@ -4,6 +4,7 @@ import { PLAIN, type Voice } from './engine.ts';
 import { Feed, voiceNow } from './feed.ts';
 import { K } from '../sim/knobs.ts';
 import type { Car } from '../sim/car.ts';
+import type { Sim } from '../sim/sim.ts';
 
 export class Sound {
   muted = false;
@@ -12,7 +13,7 @@ export class Sound {
   private params: AudioParam[] = [];
   private msg: SoundEvent = { type: 'pop', amount: 0, pan: 0, tone: 0, length: 0 };
   private feed = new Feed(); private values = new Float32Array(PARAMS.length); private voice: Voice = { ...PLAIN };
-  private shot = (type: SoundEvent['type'], amount: number): void => this.play(type, amount);
+  private shot = (type: SoundEvent['type'], amount: number, pan = 0): void => this.play(type, amount, pan);
 
   /** Slow part, done while loading: about a tenth of a second that would otherwise freeze the first key press. */
   async prepare(): Promise<void> {
@@ -29,7 +30,11 @@ export class Sound {
   }
 
   /** Must be called from a key press or click. */
-  async start(): Promise<void> { await this.ctx?.resume().catch(() => {}); }
+  async start(): Promise<void> {
+    await this.ctx?.resume().catch(() => {});
+    if (!this.started) { this.started = true; this.play('start', 0.8); }
+  }
+  private started = false;
 
   get state(): string { return this.ctx?.state ?? 'none'; }
 
@@ -40,11 +45,14 @@ export class Sound {
 
   play(type: SoundEvent['type'], amount: number, pan = 0, tone = 0, length = 0): void {
     if (!this.node) return;
-    amount *= type === 'hit' ? K.volHit : type === 'glass' ? K.volGlass : type === 'horn' ? K.volHorn : type === 'whoosh' ? K.volWhoosh : 1;
+    amount *= type === 'hit' ? K.volHit : type === 'glass' ? K.volGlass : type === 'horn' ? K.volHorn : type === 'whoosh' ? K.volWhoosh : type === 'part' ? K.sndPart : type === 'land' ? K.sndLand : type === 'gear' || type === 'lever' || type === 'release' || type === 'start' ? K.sndMoves : 1;
     if (amount <= 0) return;
     this.msg.type = type; this.msg.amount = amount; this.msg.pan = pan; this.msg.tone = tone; this.msg.length = length;
     this.node.port.postMessage(this.msg);
   }
+
+  /** Everything around the car: other cars sliding, metal on the road, coming down after a flight. Every step of the world. */
+  world(sim: Sim): void { this.feed.world(sim, this.shot); }
 
   /** `wet`: 1 on a rainy road */
   update(car: Car, volume: number, dt: number, wet = 0): void {
