@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, abs, attribute, cos, float, floor, fract, fwidth, mix, mod, positionLocal, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
-import { hash1, hazed, night, type N } from './night.ts';
+import { hash1, hazed, inFront, night, type N } from './night.ts';
 import { FISH, NEWS, SCREENS, SLIDES, SLIDE_HIGH } from './shibuyaSheet.ts';
 import { shibuyaSigns } from './shibuyaSigns.ts';
 import { RAIL, type ShibuyaStuff } from './shibuyaShape.ts';
@@ -8,14 +8,14 @@ import { RAIL, type ShibuyaStuff } from './shibuyaShape.ts';
 // How Shibuya looks: three materials, shared by all visits. Its shapes are in shibuyaShape.ts, its layouts in sim/shibuyaPlan.ts.
 
 /** Lit signs. data: brightness, seed. */
-function signLook(sheet: THREE.Texture): THREE.Material {
+function signLook(sheet: THREE.Texture): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
   m.colorNode = Fn(() => { const k: N = attribute('data', 'vec4'), c: N = (texture(sheet, uv()) as N).rgb; return hazed(c.mul(0.97).add(0.008).mul(k.x)); })() as N;
   return m;
 }
 
 /** Moving pictures. uv: metres from the lower left corner. data: seed, width, height, kind (0 adverts, 1 goldfish, 2 running news, 3 waves of colour). */
-function screenLook(sheet: THREE.Texture): THREE.Material {
+function screenLook(sheet: THREE.Texture): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial(), t: N = night.time;
   m.colorNode = Fn(() => {
     const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), q: N = p.div(k.yz).toVar(), seed: N = k.x, is = (n: number): N => step(abs(k.w.sub(n)), 0.5);
@@ -63,4 +63,4 @@ function trainLook(): THREE.Material {
 }
 
 /** Made once; the two sheets are drawn once with them. */
-export const shibuyaMaterials = (): Record<ShibuyaStuff, THREE.Material> => { const { signs, screens } = shibuyaSigns(); return { 'shibuya-sign': signLook(signs), 'shibuya-screen': screenLook(screens), 'shibuya-train': trainLook() }; };
+export const shibuyaMaterials = (): Record<ShibuyaStuff, THREE.Material> => { const { signs, screens } = shibuyaSigns(); return { 'shibuya-sign': inFront(signLook(signs)), 'shibuya-screen': inFront(screenLook(screens)), 'shibuya-train': trainLook() }; };

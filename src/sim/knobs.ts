@@ -90,6 +90,7 @@ export const GROUPS = {
     rageMany: ['Road rage: how many (0 off)', 0.35, 0, 1], rageSigns: ['Road rage: share with a devil sign', 0.4, 0, 1], kamikaze: ['Road rage: full speed charge when you stop (0 off, 1 on)', 1, 0, 1], kamikazeRun: ['Road rage: run-up (m)', 62, 25, 200], kamikazePull: ['Road rage: charge power (m/s2)', 11, 3, 15], rageAnger: ['Road rage: how angry (0 off)', 0.5, 0, 1], rageTime: ['Road rage: gives up after (s)', 80, 5, 600], rageTop: ['Road rage: top speed (m/s)', 70, 20, 95],
     rageFar: ['Road rage: loses you after (m)', 240, 60, 250], rageWeak: ['Road rage: how easily they break', 1, 0, 4], rageGlow: ['Road rage: sign brightness', 1, 0, 3], ragePsycho: ['Road rage: share of psychos who ram you', 0.3, 0, 1],
     dumbMany: ['Dumb drivers: how many (0 off)', 0.14, 0, 1], dumbness: ['Dumb drivers: how dumb (0 off)', 0.5, 0, 1], dumbWarn: ['Dumb drivers: hint before they move (s)', 1.3, 0.8, 4],
+    sirenFrom: ['Siren: heard from (m)', 150, 20, 190], sirenConfused: ['Siren: share who go the wrong way', 0.14, 0, 1],
     nearGap: ['Near miss within (m)', 1.15, 0.2, 3], nearSpeed: ['Near miss needs (m/s)', 9, 0, 40],
   },
   'Sound of your car': {
