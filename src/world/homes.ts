@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, snowed, type N } from './night.ts';
-import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, LITSTONE, THATCH, EARTH, ISLE, SAND, TIN } from './homesShape.ts';
+import { BLOCKS, BOARDS, CLAY, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, LITSTONE, THATCH, EARTH, ISLE, SAND, TIN } from './homesShape.ts';
 import { fronts, indoors, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
@@ -66,7 +66,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       // bays between posts: lattice with light behind it, sliding doors, clay walls
       const n1: N = floor(k.z.div(1.9)).max(1), bay: N = k.z.div(n1), b: N = floor(p.x.div(bay)), x: N = p.x.sub(b.mul(bay)), id: N = hash1(b.add(seed.mul(71))), id2: N = fract(id.mul(37.7)), upper: N = step(3.02, p.y), y: N = mix(p.y, p.y.sub(3.02), upper), high: N = mix(float(2.72), k.w.sub(3.02), upper);
       const post: N = cover(min(x, bay.sub(x)), 0.075, wx), beam: N = max(max(cover(abs(p.y.sub(2.86)), 0.15, wy), step(k.w.sub(0.16), p.y)), step(p.y, 0.16)), dark: N = wood.mul(1.5).add(vec3(0.03, 0.017, 0.01));
-      const clay: N = mix(vec3(0.44, 0.33, 0.19), vec3(0.62, 0.58, 0.5), step(0.5, fract(seed.mul(17)))).mul(conc.x.mul(0.35).add(0.7)).mul(conc.y.mul(-0.4).add(1));
+      const clay: N = mix(vec3(0.42, 0.335, 0.225), vec3(0.6, 0.56, 0.48), step(0.5, fract(seed.mul(17)))).mul(conc.x.mul(0.3).add(0.72)).mul(conc.y.mul(-0.1).add(1)).mul(wide2(p, seed).mul(0.3).add(0.84)).mul(smoothstep(0.9, 0, p.y).mul(-0.22).add(1));
       // slats: thin and close; from afar an even tone
       const slats = (gap: number, w: number, v: N, wv: N): N => mix(cover(abs(fract(v.div(gap)).sub(0.5)).mul(gap), w / 2, wv), float(w / gap), smoothstep(gap * 0.3, gap * 0.8, wv));
       const home: N = step(fract(id.mul(131.3)), mix(float(0.52), float(0.36), upper)), tall: N = high.sub(0.6), inY: N = y.sub(0.28).div(tall), which: N = floor(id2.mul(8));
@@ -80,6 +80,9 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       c.assign(mix(c, clay.mul(vec3(0.62, 0.56, 0.5)), isWall)); shine.mulAssign(isWall.oneMinus());
       const frame: N = max(post, beam); c.assign(mix(c, dark, frame)); shine.mulAssign(frame.oneMinus());
     }).ElseIf(is(BOARDS), () => { c.assign(wood.mul(1.6).add(vec3(0.024, 0.014, 0.009)).mul(wear.x.mul(0.6).add(0.7))); })
+    .ElseIf(is(CLAY), () => { // polished black clay gone cloudy and pale in the rain; white and grey lime
+      const black: N = vec3(0.05, 0.05, 0.053).mul(conc.x.mul(0.9).add(0.55)).add(vec3(0.075, 0.075, 0.077).mul(smoothstep(0.4, 0.95, wide2(p, seed).mul(0.6).add(wear.y.mul(0.35)).add(conc.y.mul(0.12))).mul(0.7))), lime: N = mix(vec3(0.62, 0.61, 0.58), vec3(0.24, 0.24, 0.235), step(0.86, fract(seed.mul(13.3)))).mul(wide2(p, seed).mul(0.3).add(0.74)).mul(smoothstep(0.5, 0.95, conc.y.mul(0.3).add(wear.z.mul(0.65))).mul(-0.16).add(1).mul(smoothstep(1.4, 0, p.y).mul(-0.2).add(1)));
+      const pale: N = step(0.7, fract(seed.mul(13.3))); c.assign(mix(black, lime, pale)); gloss.assign(pale.oneMinus().mul(0.35)); })
     .ElseIf(is(PLASTER), () => { // white lime between dark posts, a beam halfway up, stained at the foot
       const v: N = cover(abs(mod(p.x, 1.82).sub(0.91)).sub(0.91).abs(), 0.065, wx), beams: N = max(cover(abs(p.y.sub(0.08)), 0.1, wy), cover(abs(p.y.sub(2.75)), 0.075, wy)), lime: N = vec3(0.66, 0.645, 0.6).mul(wide2(p, seed).mul(0.22).add(0.78)).mul(smoothstep(0.9, 0.1, p.y).mul(-0.28).add(1));
       c.assign(mix(lime, wood.mul(0.9).add(0.008), max(v, beams))); })
