@@ -87,7 +87,7 @@ const inside = (p: Spot[], x: number, y: number): boolean => { let on = false; f
 /** how far the ground of a temple reaches around its buildings, metres */
 const GROUNDS: Record<string, number> = { thunder: 13, treasure: 44, hall: 48, pagoda: 20 };
 export function buildTown(map: AreaMap, field: Field): TownMade {
-  const net = netOf(map), rim = rimOf(field, 0.04), rnd = new Rng(map.houses.length * 31 + 7), f = (x: number, y: number): number => depth(field, x, y);
+  const net = netOf(map), rim = rimOf(field, 0.03, true), rnd = new Rng(map.houses.length * 31 + 7), f = (x: number, y: number): number => depth(field, x, y);
   const floor = new Pile('area-floor', -3), paint = new Pile('area-paint', -2), metal = new Pile('metal', -4), stone = new Pile('area-kerb', -4), glow = new Pile('glow', -4), shop = new Pile('area-shop', -4), sign = new Pile('shibuya-sign', -3), screen = new Pile('shibuya-screen', -3), signal = new Pile('area-signal', -3), concrete = new Pile('concrete', -4), glass = new Pile('area-glass', -4), snow = new Pile('area-snow', -4), ads = new Pile('area-ads', -3), walls = new Walls(), home = new Pile('area-home', -4), front1 = new Pile('area-wall', -4), retro = map.style === 'retro', style = retro ? 'suburb' : map.style ?? 'neon', quiet = style === 'wood' || style === 'post' || style === 'suburb';
   const lamps: TownLamp[] = [], halo: number[][] = [], sources: TownLamp[] = [];
   const homes: Homes = { front1, home, metal, glow, sources, halo, rnd, sign, pots: [] };
@@ -215,7 +215,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   for (const l of map.trams ?? []) { let run = 0; const side = l.map((_p, i): Spot => { const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], w = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / w, -(b[0] - a[0]) / w]; }); for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue; const steps = Math.max(1, Math.ceil(L / 6)), at = (t: number, k: number): V => [a[0] + (b[0] - a[0]) * t + (side[i - 1][0] * (1 - t) + side[i][0] * t) * k, a[1] + (b[1] - a[1]) * t + (side[i - 1][1] * (1 - t) + side[i][1] * t) * k, 0.006]; for (let s = 0; s < steps; s++) { const u = s / steps, v = (s + 1) / steps, q = at((u + v) / 2, 0); if (f(q[0], q[1]) < 0.2 || gone(q[0], q[1], 0)) continue; paint.at(a[0], a[1]).quad(at(u, -1.25), at(u, 1.25), at(v, 1.25), at(v, -1.25), [0, 0, 1], [-1.25, run + u * L, 1.25, run + v * L], [TRAM]); } run += L; } }
   // edge line, half a metre from the kerb
   const seen: number[][] = []; contour(field, 0.5, (a, b, c, d) => { seen.push([a, b, c, d]); });
-  { const f2: Field = { ...field, v: field.v.map((v) => v - 0.5) }; for (const loop of rimOf(f2, 0.03)) for (let i = 1; i < loop.length; i++) { const p = loop[i - 1], q = loop[i], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2; if (!gone(x, y, 0) && !crossing(x, y, -1) && !(quiet && lane(x, y)) && !(precinct.length && holy(x, y)) && !parking(x, y)) paint.strip(p, q, 0.13, 0.008, [PAINT]); } }
+  { const f2: Field = { ...field, v: field.v.map((v) => v - 0.5) }; for (const loop of rimOf(f2, 0.02, true)) for (let i = 1; i < loop.length; i++) { const p = loop[i - 1], q = loop[i], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2; if (!gone(x, y, 0) && !crossing(x, y, -1) && !(quiet && lane(x, y)) && !(precinct.length && holy(x, y)) && !parking(x, y)) paint.strip(p, q, 0.13, 0.008, [PAINT]); } }
   void seen;
 
   // ---- paint: lane lines, stop lines, crossings, arrows
@@ -431,9 +431,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
 
   // ---- light on the ground
   for (const l of lamps) sources.push(l);
+  if (map.scramble) for (const [x, y] of [[0, 0], [15, 0], [-15, 0], [0, 15], [0, -15]]) sources.push({ x: map.scramble[0] + x, y: map.scramble[1] + y, h: 15, c: [0.93, 0.95, 1], power: 0.62 }); // the screens around light up the whole crossing
   const W = Math.ceil(field.nx / 2), H = Math.ceil(field.ny / 2), sum = new Float32Array(W * H * 3);
   for (const s of sources) { const r = s.h > 5 ? 34 : 20, u = (s.x - field.x0) / 2, v = (s.y - field.y0) / 2; for (let j = Math.max(0, Math.floor(v - r / 2)); j <= Math.min(H - 1, v + r / 2); j++) for (let i = Math.max(0, Math.floor(u - r / 2)); i <= Math.min(W - 1, u + r / 2); i++) { const dx = (i - u) * 2, dy = (j - v) * 2, q = dx * dx + dy * dy, e = s.power * 52 * s.h / Math.pow(q + s.h * s.h, 1.5) * s.h ** 0.35 * Math.max(0, 1 - q / (r * r)); const k = (j * W + i) * 3; sum[k] += e * s.c[0]; sum[k + 1] += e * s.c[1]; sum[k + 2] += e * s.c[2]; } }
-  const light = new Uint16Array(W * H * 4); for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) light[i * 4 + c] = halfOf(sum[i * 3 + c] + (quiet ? [0.05, 0.05, 0.058][c] : style === 'port' ? [0.075, 0.072, 0.066][c] : 0)); // gardens far from every lamp are dark, not black
+  const light = new Uint16Array(W * H * 4); for (let i = 0; i < W * H; i++) { for (let c = 0; c < 3; c++) light[i * 4 + c] = halfOf(sum[i * 3 + c] + (quiet ? [0.05, 0.05, 0.058][c] : style === 'port' ? [0.075, 0.072, 0.066][c] : style === 'neon' || style === 'canal' ? [0.075, 0.072, 0.078][c] : [0.04, 0.039, 0.042][c])); // gardens far from every lamp are dark, not black
     light[i * 4 + 3] = lanes[i] === 128 ? 14336 : lanes[i] === 1 ? 48128 : lanes[i] ? 15360 : 0; }
   // woods: cedars around the mountain towns, broad trees in the parks of the cities. A calm wave decides where they stand close
   const wave = (x: number, y: number): number => Math.sin(x * 0.021 + 1.3) * Math.cos(y * 0.017 - 0.4) + 0.5 * Math.sin(x * 0.053 + y * 0.041), roomFor = (x: number, y: number, r: number): boolean => !gone(x, y, -10) && ![[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => houseAt(x + a, y + b, map.houses[0])) && (!open || wet(x, y) > r);

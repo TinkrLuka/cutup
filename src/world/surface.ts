@@ -122,12 +122,13 @@ export function concrete(mirror?: Mirror): THREE.MeshBasicNodeMaterial {
   m.colorNode = Fn(() => {
     const at: N = roadPlace().toVar(), n: N = roadNormal(), up: N = at.z;
     const top: N = smoothstep(0.6, 0.9, n.z);
-    const uv: N = mix(vec2(at.x, up), vec2(at.x, at.y), top);
+    const flat: N = smoothstep(0.6, 0.9, abs(n.z)), run0: N = mix(at.x, at.y, step(abs(n.y), abs(n.x).sub(0.01))).toVar(); // along the wall, whichever way it faces
+    const uv: N = mix(vec2(run0, up), vec2(at.x, at.y), flat);
     const a: N = map4(grime.concrete, uv.mul(vec2(1, -1)).div(4)).toVar(), b: N = map4(grime.concrete, uv.mul(vec2(1, -1)).div(vec2(23, 9)).add(0.4)).toVar(), w: N = map4(grime.wear, uv.div(5)).toVar();
-    const panel: N = floor(at.x.div(10)), joint: N = cover(abs(mod(at.x, 10).sub(5)), 0.012, max(fwidth(at.x), 0.0008));
+    const panel: N = floor(run0.div(10)), joint: N = cover(abs(mod(run0, 10).sub(5)), 0.012, max(fwidth(run0), 0.0008));
     let c: N = mix(vec3(0.2, 0.193, 0.18), vec3(0.36, 0.35, 0.325), a.x.mul(0.6).add(b.x.mul(0.5))).mul(hash1(panel.add(0.3)).mul(0.22).add(0.88));
     // black streaks from the top, moss-dark foot, white salt
-    const run: N = smoothstep(0.25, 0.9, a.y.mul(0.55).add(b.y.mul(0.65))).mul(float(1).sub(top));
+    const run: N = smoothstep(0.25, 0.9, a.y.mul(0.55).add(b.y.mul(0.65))).mul(float(1).sub(flat.mul(0.75))).mul(float(1).sub(top));
     c = c.mul(float(1).sub(run.mul(0.62)));
     c = mix(c, vec3(0.055, 0.052, 0.045), smoothstep(0.32, 0, up.add(w.y.sub(0.5).mul(0.3))).mul(0.8).mul(float(1).sub(top)));
     c = mix(c, c.mul(0.45), top.mul(w.z));

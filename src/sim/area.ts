@@ -99,13 +99,24 @@ export const depth = (f: Field, x: number, y: number): number => {
   return (v[k] * (1 - a) + v[k + 1] * a) * (1 - b) + (v[k + f.nx] * (1 - a) + v[k + f.nx + 1] * a) * b;
 };
 
+/** Takes the small wobble of the grid out of a line and sets one more corner between every two, so that a bend looks round. */
+function soften(l: Spot[]): void {
+  const n = l.length - 1, closed = Math.hypot(l[0][0] - l[n][0], l[0][1] - l[n][1]) < 1e-3, at = (p: Spot[], i: number): Spot => closed ? p[((i % n) + n) % n] : p[Math.max(0, Math.min(n, i))];
+  // even steps first: the grid leaves long and very short pieces side by side
+  let p: Spot[] = l.map((q) => [q[0], q[1]]);
+  for (let k = 0; k < 8; k++) { const w = k % 2 ? -0.53 : 0.5; p = p.map((q, i): Spot => { if (!closed && (i === 0 || i === n)) return q; const a = at(p, i - 1), b = at(p, i + 1), la = Math.hypot(q[0] - a[0], q[1] - a[1]) + 1e-3, lb = Math.hypot(b[0] - q[0], b[1] - q[1]) + 1e-3, s = la + lb; return [q[0] + ((a[0] * lb + b[0] * la) / s - q[0]) * w, q[1] + ((a[1] * lb + b[1] * la) / s - q[1]) * w]; }); }
+  l.length = 0;
+  for (let i = 0; i < n; i++) { const a = at(p, i - 1), b = at(p, i), c = at(p, i + 1), d = at(p, i + 2); l.push(b, [(b[0] + c[0]) * 0.5625 - (a[0] + d[0]) * 0.0625, (b[1] + c[1]) * 0.5625 - (a[1] + d[1]) * 0.0625]); }
+  l.push(closed ? l[0] : p[n]);
+}
 /** The edge of the road as closed lines of few corners, the road on their left. */
-export function rimOf(f: Field, fine = 0.05): Spot[][] {
+export function rimOf(f: Field, fine = 0.05, round = false): Spot[][] {
   const next = new Map<string, Spot[]>(), key = (x: number, y: number): string => `${x.toFixed(3)},${y.toFixed(3)}`, out: Spot[][] = [];
   contour(f, 0, (a, b, c, d) => { const k = key(a, b), l = next.get(k); if (l) l.push([c, d]); else next.set(k, [[c, d]]); });
   for (const [k0, l0] of next) while (l0.length) {
     const loop: Spot[] = [k0.split(',').map(Number) as Spot]; let q: Spot | undefined = l0.pop();
     while (q) { loop.push(q); const k = key(q[0], q[1]); if (k === k0) break; q = next.get(k)?.pop(); }
+    if (round && loop.length > 12) soften(loop);
     // leave out corners that lie on a line
     const keep = new Uint8Array(loop.length); keep[0] = keep[loop.length - 1] = 1; const half = loop.length >> 1; keep[half] = 1; const todo = [[0, half], [half, loop.length - 1]];
     while (todo.length) { const [a, b] = todo.pop()!; let far = fine, at = -1; for (let i = a + 1; i < b; i++) { const d = toLine(loop[i][0], loop[i][1], loop[a][0], loop[a][1], loop[b][0], loop[b][1]); if (d > far) { far = d; at = i; } } if (at > 0) { keep[at] = 1; todo.push([a, at], [at, b]); } }
