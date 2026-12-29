@@ -1,23 +1,10 @@
 import * as THREE from 'three/webgpu';
 import type { Sign } from './signs.ts';
+import { BOARD, H, W } from './windingBoards.ts';
 
 // The sign sheet of the winding places. All place names are made up.
 
-const W = 2048, H = 1024;
 const FONT = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", sans-serif';
-/** where each picture sits in the sheet: known without drawing anything */
-export const BOARD = {
-  green: [{ x: 0, y: 0, w: 512, h: 256 }, { x: 512, y: 0, w: 512, h: 256 }] as Sign[],
-  warn: { x: 1024, y: 0, w: 512, h: 256 } as Sign,
-  limit: { x: 1536, y: 0, w: 256, h: 256 } as Sign,
-  led: [{ x: 0, y: 256, w: 1024, h: 192 }, { x: 1024, y: 256, w: 1024, h: 192 }] as Sign[],
-  /** fronts of the drinks machines */
-  drinks: [{ x: 160, y: 448, w: 256, h: 304 }, { x: 416, y: 448, w: 256, h: 304 }] as Sign[],
-  /** painted on the road, white on black */
-  paint: { x: 0, y: 448, w: 160, h: 576 } as Sign,
-};
-export const cut = (s: Sign): [number, number, number, number] => [(s.x + 1) / W, (s.y + 1) / H, (s.w - 2) / W, (s.h - 2) / H];
-
 let sheet: THREE.Texture | null = null;
 export function windingSigns(): THREE.Texture {
   if (sheet) return sheet;

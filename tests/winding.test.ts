@@ -70,3 +70,8 @@ for (const seed of [1, 2, 3]) test(`mountain pass, layout ${seed}: full traffic 
   o.diagnostic(`nearest to a wall ${r.wall.toFixed(2)} m, ${r.overlaps} overlaps, mean ${r.mph.toFixed(0)} mph, crawling ${(r.slow * 100).toFixed(1)}% of looks`);
   assert.ok(r.wall > 0 && r.slow < 0.04 && r.mph > 24); assert.equal(r.overlaps, 0);
 });
+
+test('winding places can be worked out in a worker: no page, no drawing code of our own in plans and shapes', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const f of ['sim/winding', 'world/loopShape', 'world/passShape', 'world/windingBoards']) { const text = await readFile(new URL(`../src/${f}.ts`, import.meta.url), 'utf8'); assert.ok(!/from '(three|\.\/night|\.\/surface)|document\.|window\./.test(text), f); }
+});

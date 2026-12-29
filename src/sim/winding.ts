@@ -36,16 +36,19 @@ export function sound(road: Route, clear = CLEAR, apart = 19): boolean {
   return true;
 }
 
+/** heading at the end, in degrees: about the way it came in, back toward the main course if the road has strayed (`lean`, radians) */
+const away = (r: Rng, lean: number): number => Math.max(-34, Math.min(34, r.range(-16, 16) - lean * 32));
+
 /** A night expressway through the middle of the city: S-bends, a spiral, a dip under the houses, a second deck on top. */
-export function loopPlan(seed: number, most = 400): LoopPlan {
+export function loopPlan(seed: number, lean = 0, most = 400): LoopPlan {
   for (let go = 0; ; go++) {
-    const plan = tryLoop(new Rng(seed * 7919 + go * 104729 + 17));
+    const plan = tryLoop(new Rng(seed * 7919 + go * 104729 + 17), lean);
     const long = plan.pieces.reduce((a, q) => a + q.len, 0);
     if (go >= most || (long < 2750 && sound(new Route(plan.pieces, true)))) return plan;
   }
 }
 
-function tryLoop(r: Rng): LoopPlan {
+function tryLoop(r: Rng, lean: number): LoopPlan {
   const pieces: Piece[] = []; let at = 0, h = DECK, psi = 0, side = r.next() < 0.5 ? -1 : 1;
   const add = (q: Piece): Span => { pieces.push(q); at += q.len; h = q.to; psi += q.turn % 360; return [at - q.len, at]; };
   const go = (len: number, to = h): Span => add(piece('highway', len, 0, to, HALF));
@@ -84,7 +87,7 @@ function tryLoop(r: Rng): LoopPlan {
   order.forEach((k, i) => { parts[k](); if (i < 2 && r.next() < 0.5) snake(1, h + r.range(-3, 3)); });
   reach(DECK);
   // the last bend brings it back to about the way it came in
-  const turn = r.range(-16, 16) - psi, len = Math.max(bend(r.range(100, 130), turn), 40); add(piece('highway', len, turn, DECK, HALF)); go(40);
+  const turn = away(r, lean) - psi, len = Math.max(bend(r.range(100, 130), turn), 40); add(piece('highway', len, turn, DECK, HALF)); go(40);
   // tunnels stand on whole steps of their lamps
   const step = 3.4, on = (v: number): number => Math.round(v / step) * step;
   return {
@@ -103,9 +106,9 @@ export interface PassPlan extends PartPlan {
 }
 
 /** A mountain road: up from the highway through the forest, hairpins, an old tunnel, a view of the city, and down again. */
-export function passPlan(seed: number, most = 600): PassPlan {
+export function passPlan(seed: number, lean = 0, most = 600): PassPlan {
   for (let go = 0; ; go++) {
-    const plan = tryPass(new Rng(seed * 6007 + go * 91283 + 5)), long = plan.pieces.reduce((a, q) => a + q.len, 0);
+    const plan = tryPass(new Rng(seed * 6007 + go * 91283 + 5), lean), long = plan.pieces.reduce((a, q) => a + q.len, 0);
     if (go >= most || (long < 3150 && sound(new Route(plan.pieces, true), 99, 44) && roomy(plan.pieces, long))) return plan;
   }
 }
@@ -117,7 +120,7 @@ function roomy(pieces: Piece[], long: number): boolean {
   return true;
 }
 
-function tryPass(r: Rng): PassPlan {
+function tryPass(r: Rng, lean: number): PassPlan {
   const pieces: Piece[] = [], STEEP = 0.078; let at = 0, h = DECK, psi = 0, side = r.next() < 0.5 ? -1 : 1;
   const add = (len: number, turn: number, to: number): Span => { const now = h + Math.max(-len * STEEP, Math.min(len * STEEP, to - h)); pieces.push(piece('highway', len, turn, now, HALF)); at += len; h = now; psi += turn; return [at - len, at]; };
   const go = (len: number, to = h): Span => add(len, 0, to);
@@ -149,8 +152,12 @@ function tryPass(r: Rng): PassPlan {
   if (first) { sweeps(2, top, mix(['shrine', ''])); hairpins(top); crest(); sweeps(3, DECK, mix(['gorge', 'cherry', ''])); }
   else { sweeps(3, top, mix(['shrine', 'cherry', ''])); for (let i = 0; i < 4 && h < top - 14; i++) swing(r.range(80, 120), 46, top); crest(); sweeps(1, h - 6, ['gorge']); hairpins(DECK); }
   for (let i = 0; i < 6 && Math.abs(h - DECK) > 0.2; i++) swing(r.range(80, 120), 46, DECK);
-  aim(r.range(100, 140), r.range(-16, 16), DECK); go(50);
+  aim(r.range(100, 140), away(r, lean), DECK); go(50);
   shrine = Math.max(shrine, 176); cherry[0] = Math.max(cherry[0], 158, gorge[1] < cherry[1] ? gorge[1] + 6 : 0); cherry[1] = Math.max(cherry[1], cherry[0] + 96);
   const on = (v: number): number => Math.round(v / 3.4) * 3.4;
   return { name: 'pass', look: 'pass', brisk: 1.45, pieces, seed: Math.floor(r.next() * 1e6) + 1, lamp: [[0.62, 0.36, 0.15], [0.6, 0.45, 0.28], [0.42, 0.5, 0.52]][Math.floor(r.next() * 3)], holes: [[on(hole[0]), on(hole[1])]], tube: [1, 0.55, 0.18], hill, lookout, cherry, gorge, shrine };
 }
+
+/** Both places as the endless road asks for them: a new layout from every throw of the dice. */
+export const LOOP = { name: 'loop', look: 'loop' as const, make: (r: Rng, lean: number): PartPlan => loopPlan(Math.floor(r.next() * 1e9) + 1, lean) };
+export const PASS = { name: 'pass', look: 'pass' as const, make: (r: Rng, lean: number): PartPlan => passPlan(Math.floor(r.next() * 1e9) + 1, lean) };
