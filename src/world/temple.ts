@@ -13,7 +13,7 @@ const RED = 0, WHITE = 1, GREEN = 2, GOLD = 3, STONE = 4;
 const paint = (tone: number, flood: number): number[] => [LACQUER, 0.4, tone, flood];
 
 /** a curved sheet of n by m pieces that faces towards `out` */
-function sheet(s: Pile, at: (u: number, v: number) => V, n: number, m: number, out: V, uv: (u: number, v: number) => Spot, data: number[]): void {
+export function sheet(s: Pile, at: (u: number, v: number) => V, n: number, m: number, out: V, uv: (u: number, v: number) => Spot, data: number[]): void {
   const p0 = at(0.5, 0.5); s.at(p0[0], p0[1]);
   const dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], normal = (u: number, v: number): V => { const e = 0.01, a = at(Math.max(0, u - e), v), b = at(Math.min(1, u + e), v), c = at(u, Math.max(0, v - e)), d = at(u, Math.min(1, v + e)), p: V = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], q: V = [d[0] - c[0], d[1] - c[1], d[2] - c[2]], r: V = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], l = Math.hypot(...r) || 1; return [r[0] / l, r[1] / l, r[2] / l]; };
   const turn = dot(normal(0.5, 0.3), out) < 0, ids: number[][] = [];

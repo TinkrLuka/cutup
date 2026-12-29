@@ -230,11 +230,11 @@ export class Tokyo {
       const zebra: N = band(abs(da.sub(6.2)), 1.3).mul(band(db, 3.4)).mul(step(0.5, b.div(0.9).fract())).add(band(abs(db.sub(6.2)), 1.3).mul(band(da, 3.4)).mul(step(0.5, a.div(0.9).fract())));
       const lines: N = dash(da, q.y).mul(step(7, db)).add(dash(db, q.x).mul(step(7, da))).add(band(abs(da.sub(3.6)), 0.06).mul(step(7, db))).add(band(abs(db.sub(3.6)), 0.06).mul(step(7, da))).mul(float(1).sub(both)).add(zebra).clamp(0, 1).mul(far);
       const g1: N = map4(grime.wear, q.div(13)).toVar(), g2: N = map4(grime.concrete, q.div(5)).toVar();
-      let c: N = vec3(0.022, 0.021, 0.02).mul(g1.y.add(0.5)); // yards and roofs of sheds
+      let c: N = mix(vec3(0.022, 0.021, 0.02).mul(g1.y.add(0.5)), surface(SURFACE.setts, q, 2.6).mul(g2.x.mul(0.5).add(0.5)).mul(g1.y.mul(0.7).add(0.45)), smoothstep(2.4, 0.5, w)); // yards, up close with their stones
       c = mix(c, vec3(0.115, 0.108, 0.1).mul(g2.x.mul(0.5).add(0.6)), walk); c = mix(c, vec3(0.05, 0.049, 0.05).mul(g1.z.mul(0.7).add(0.6)), street); c = mix(c, vec3(0.42, 0.41, 0.38).mul(g2.y.mul(0.4).add(0.6)), lines);
       const d1 = (u: N, v: N): N => u.min(v);
       const pool = (d: N, t: N): N => exp(d.sub(4.8).pow(2).mul(-0.028)).mul(exp(t.div(26).fract().sub(0.5).mul(26).pow(2).mul(-0.022))), lamp: N = pool(da, q.y).add(pool(db, q.x.add(9)));
-      const town: N = c.mul(vec3(1, 0.79, 0.56).mul(lamp.mul(1.15).add(0.1))).toVar();
+      const town: N = c.mul(vec3(1, 0.79, 0.56).mul(lamp.mul(1.15).add(0.1).add(exp(da.min(db).mul(-0.03)).mul(0.5).mul(smoothstep(2.4, 0.5, w))))).toVar();
       If(night.rural.greaterThan(0.01), () => { // the country: gardens, meadows and gravel yards, narrow lanes with a lamp here and there
         const lane: N = max(band(da, 2.3), band(db, 2.3)), g3: N = map4(grime.wear, q.div(47)).toVar(), grass: N = surface(SURFACE.grass, q, 3.1).mul(mix(vec3(0.5, 0.56, 0.34), vec3(0.46, 0.4, 0.27), smoothstep(0.35, 0.7, g3.y))), gravel: N = vec3(0.15, 0.138, 0.12).mul(g2.x.mul(0.6).add(0.6));
         const field: N = mix(mix(grass, gravel, smoothstep(0.52, 0.66, g1.w.mul(0.6).add(g3.z.mul(0.45)))).mul(night.snow.oneMinus()).add(vec3(0.36, 0.38, 0.425).mul(g1.z.mul(0.35).add(0.7)).mul(night.snow)), vec3(0.075, 0.074, 0.075).mul(g1.z.mul(0.7).add(0.6)), lane), spill: N = exp(d1(da, db).mul(-0.09));

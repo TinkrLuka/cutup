@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, night, roadNormal, roadPlace, snowed, type N } from './night.ts';
-import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, THATCH, EARTH, ISLE, SAND, TIN } from './homesShape.ts';
+import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, LITSTONE, THATCH, EARTH, ISLE, SAND, TIN } from './homesShape.ts';
 import { fronts, indoors, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
@@ -72,6 +72,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       const v: N = cover(abs(mod(p.x, 1.82).sub(0.91)).sub(0.91).abs(), 0.065, wx), beams: N = max(cover(abs(p.y.sub(0.08)), 0.1, wy), cover(abs(p.y.sub(2.75)), 0.075, wy)), lime: N = vec3(0.66, 0.645, 0.6).mul(wide2(p, seed).mul(0.22).add(0.78)).mul(smoothstep(0.9, 0.1, p.y).mul(-0.28).add(1));
       c.assign(mix(lime, wood.mul(0.9).add(0.008), max(v, beams))); })
     .ElseIf(is(STONEWALL), () => { const big: N = surface(SURFACE.stone, p, 5.2), one: N = surface(SURFACE.stone, p.add(3.3), 13); c.assign(big.mul(one.mul(0.8).add(0.55)).mul(0.95).mul(smoothstep(0.3, 0.8, wear.y).mul(-0.35).add(1))); })
+    .ElseIf(is(LITSTONE), () => { const big: N = surface(SURFACE.stone, p, 5.2), one: N = surface(SURFACE.stone, p.add(3.3), 13); c.assign(big.mul(one.mul(0.8).add(0.55)).mul(1.1)); shine.assign(c.mul(vec3(1, 0.9, 0.7)).mul(n.x.mul(-0.3).add(n.y.mul(-0.2)).add(0.75)).mul(0.62)); })
     .ElseIf(is(PAVE), () => { c.assign(surface(SURFACE.pavers, p, 2.2).mul(1.2).mul(wear.y.mul(0.5).add(0.7))); gloss.assign(0.6); })
     .ElseIf(is(TIN), () => { c.assign(mix(surface(SURFACE.tin, p, 2.1), surface(SURFACE.rust, p, 2.4), step(0.6, fract(seed.mul(41)))).mul(wear.x.mul(0.5).add(0.6))); gloss.assign(0.3); })
     .ElseIf(is(HOME), () => {
