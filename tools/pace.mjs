@@ -8,8 +8,9 @@ const server = await preview({ ...(process.env.OUT ? { build: { outDir: process.
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-unsafe-webgpu', '--enable-gpu', '--use-angle=metal', '--enable-dawn-features=allow_unsafe_apis', '--disable-dawn-features=timestamp_quantization'] });
 const page = await browser.newPage({ viewport: { width: 1470, height: 870 }, deviceScaleFactor: 2 }), log = new Set();
 page.on('console', (m) => { if (!['log', 'info'].includes(m.type())) log.add(`${m.type()}: ${m.text().slice(0, 300)}`); }); page.on('pageerror', (e) => log.add(`pageerror: ${String(e.stack ?? e).slice(0, 500)}`));
-let bytes = 0; page.on('response', async (r) => { try { bytes += (await r.body()).length; } catch { /* gone */ } });
+
 await page.addInitScript(() => {
+  performance.setResourceTimingBufferSize(2000);
   // the graphics chip's own clock, per pass
   const E = GPUCommandEncoder.prototype, D = GPUDevice.prototype, T = GPUTexture.prototype, begin = E.beginRenderPass, make = D.createCommandEncoder, view = T.createView, names = new WeakMap(), pool = []; let dev, now = null;
   D.createCommandEncoder = function (d) { dev ??= this; return make.call(this, d); };
@@ -23,7 +24,8 @@ await page.addInitScript(() => {
 const t0 = Date.now(); await page.goto(`http://127.0.0.1:${port}/?test&map=tokyo&seed=3`);
 await page.waitForFunction(() => window.cutup, null, { timeout: 80000 });
 const places = process.env.LONG ? [['long drive', 'yellow tunnel', 0, 0]] : [['tunnel', 'yellow tunnel', 0, 0], ['bridge', 'rainbow bridge', 0, 0], ['canyon', 'office canyon', 0, 0], ['canyon rain', 'office canyon', 1, 0], ['pile-up rain', 'long bends', 1, 1], ['pile-up dry', 'old town', 0, 1]].filter(([n]) => !process.env.ONLY || process.env.ONLY.split(',').some((o) => n.includes(o)));
-console.log(`loaded in ${((Date.now() - t0) / 1000).toFixed(1)} s, ${(bytes / 1e6).toFixed(1)} MB`);
+const took = Date.now() - t0, bytes = await page.evaluate(() => performance.getEntriesByType('resource').reduce((n, r) => n + r.encodedBodySize, 0));
+console.log(`loaded in ${(took / 1000).toFixed(1)} s, ${(bytes / 1e6).toFixed(1)} MB`);
 await page.evaluate((auto) => {
   const c = window.cutup, mid = window.mid = (a, p = 0.5) => a.length ? +[...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * p)].toFixed(1) : 0; void mid;
   if (!auto) { c.quality.auto = false; c.quality.scale = 1.75; c.renderer.setPixelRatio(1.75); }

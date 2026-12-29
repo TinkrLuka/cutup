@@ -27,7 +27,7 @@ Looking around is `Rig.look` in `src/render/rig.ts`. It notices when only the Ma
 
 ## The RX-7
 
-The player's car is the orange RX-7 from `~/Games/rx7-model` (its `rx7-game.glb`, copied to `public/rx7/car.glb`, textures beside it). The model is only the look, the handling is the same as before. The old plain car only appears if the file cannot be loaded. The hood camera is switched off for now; its code is still in `src/render/rig.ts`.
+The player's car is the orange RX-7 from `~/Games/rx7-model` (its `rx7-game.glb`, copied to `public/rx7/car.glb`, textures beside it, then `sh tools/pack.sh` makes both small). The model is only the look, the handling is the same as before. The old plain car only appears if the file cannot be loaded. The hood camera is switched off for now; its code is still in `src/render/rig.ts`.
 
 - `src/render/rx7.ts` loads it, scales it by 1.04 so its wheels sit where the driving model has them, and sets up wheels, steering, brake lamps and damage.
 - `src/render/rx7Materials.ts` is the paint, glass and metal. All of them share one small sky picture: reflection pictures must all be the same size, or materials rebuild and the game freezes.
