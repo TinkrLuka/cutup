@@ -49,7 +49,9 @@ export class Marks {
 
   private spot(h: Touch): { side: number; a: number; b: number; sa: number; sb: number } {
     const side = Marks.sideOf(h.dx, h.dy, h.dz);
-    return { side, a: side < 3 ? h.z : h.x, b: side === TOP ? h.x : h.y, sa: side < 3 ? h.sz : h.sx, sb: side === TOP ? h.sx : h.sy };
+    // contacts are found at the corners of a box, but the real nose and tail are rounded: the paint touches further in
+    const in1 = side < TOP ? this.half[2] - 0.6 : this.half[0] - 0.2, a = side < 3 ? h.z : h.x;
+    return { side, a: Math.max(-in1, Math.min(in1, a)), b: side === TOP ? h.x : h.y, sa: side < 3 ? h.sz : h.sx, sb: side === TOP ? h.sx : h.sy };
   }
 
   /** A blow. `strength` in m/s, `colour` of whatever hit. */

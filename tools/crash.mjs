@@ -50,7 +50,7 @@ await page.evaluate(() => {
     if (n < 0) { t.live.fill(0); for (let i = 0; i < crash.slots; i++) crash.release(i); car.place(road, at, 0, 0); car.dead = true; }
     else { crash.release(0); crash.release(n + 1); for (let i = 0; i < t.live.length; i++) if (i !== n) t.live[i] = 0; car.place(road, at - 14, 3.4, 0); t.s[n] = t.ps[n] = at; t.d[n] = t.pd[n] = 0; t.yaw[n] = t.pyaw[n] = 0; t.speed[n] = t.cruise[n] = 0; t.wreck[n] = 3; t.dive[n] = t.lean[n] = 0; }
   };
-  c.say = () => { const p = c.model.damage; return `me ${(car.speed * 2.237).toFixed(0)} mph hurt ${car.hurt.toFixed(2)} bend ${p.deepest.toFixed(2)} lost [${p.parts.filter((x) => x.gone).map((x) => x.object.name)}] | ` + c.trafficMesh.copies.filter((x) => x.owner >= 0).map((x) => `car ${x.owner}: ${(t.speed[x.owner] * 2.237).toFixed(0)} mph tint ${x.ride?.values[2].x.toFixed(2)}/${c.trafficMesh.colour(t, x.owner, x.kind)[0]} hurt ${t.hurt[x.owner].toFixed(2)} bend ${x.damage.deepest.toFixed(2)} lost [${x.damage.parts.filter((y) => y.gone).map((y) => y.object.name)}] glass ${x.damage.panes.map((y) => y.state).join('')}`).join(' | '); };
+  c.say = () => { const p = c.model.damage; return `marks ${c.model.marks?.total ?? 0} me ${(car.speed * 2.237).toFixed(0)} mph hurt ${car.hurt.toFixed(2)} bend ${p.deepest.toFixed(2)} lost [${p.parts.filter((x) => x.gone).map((x) => x.object.name)}] | ` + c.trafficMesh.copies.filter((x) => x.owner >= 0).map((x) => `car ${x.owner}: ${(t.speed[x.owner] * 2.237).toFixed(0)} mph tint ${x.ride?.values[2].x.toFixed(2)}/${c.trafficMesh.colour(t, x.owner, x.kind)[0]} hurt ${t.hurt[x.owner].toFixed(2)} bend ${x.damage.deepest.toFixed(2)} lost [${x.damage.parts.filter((y) => y.gone).map((y) => y.object.name)}] glass ${x.damage.panes.map((y) => y.state).join('')}`).join(' | '); };
 });
 const tiles = [];
 const snap = async () => { tiles.push((await page.screenshot({ type: 'jpeg', quality: 88 })).toString('base64')); };
@@ -88,6 +88,13 @@ const SCENES = {
     await stage(S, 3.4, 75, [], 9); await run(80); await views(); await say('wall scrape');
     await stage(S, -1.6, 66, [[-3.4, 0.9, 56, 2]], 7); await run(80); await views(); await say('side swipe');
     await sheet('mine', 4, 900);
+  },
+  // a light side swipe, seen from the touched side
+  async swipe() {
+    await stage(S, -1.6, 66, [[-3.4, 0.9, 56, 2]], 7);
+    await page.evaluate(() => { const c = window.cutup; window.st = []; const m = c.model.marks, a = m.add; m.add = function (...x) { if (window.st.length < 14) window.st.push([x[0], +x[1].toFixed(1), +x[2].toFixed(1), x[6], +x[5].toFixed(2), +x[4].toFixed(2)].join('/')); return a.apply(this, x); }; });
+    await run(80); console.log(await page.evaluate(() => window.st.join('  '))); await say('swipe');
+    await page.evaluate(() => window.cutup.park(-1, 2149)); await run(30); await look(-1, [2.4, 4, 1.1], [0, 0, 0.5], 46); await look(-1, [-3.6, 3, 1.3], [-0.6, 0, 0.5], 34); await sheet('swipe', 2, 960);
   },
   // point 2: what happens to a bumper
   async bumper() {
