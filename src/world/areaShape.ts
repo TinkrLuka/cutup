@@ -7,6 +7,7 @@ import { greatHall, pagoda, shopLanterns, skyTower, thunderGate, treasureGate } 
 import { arcades, bronzeGate, mountFuji } from './fujiTown.ts';
 import { noticeBoard, waterWheel } from './oldStreet.ts';
 import { clockTower, crab, glassBridge, mintGate, redGate } from './landmarks.ts';
+import { shopThings } from './pavement.ts';
 import { ADS, BOARDS, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPRIGHT, VENDING, type Cell } from './shibuyaSheet.ts';
 
 // The shapes of a town, worked out from its street plan: road, kerbs, paint, lights, houses with shops, signs, railways.
@@ -23,9 +24,9 @@ export const ROAD = 0, PAINT = 2, YELLOW = 3, STONE = 4;
 export class Pile {
   private tiles = new Map<string, { pos: number[]; nor: number[]; uv: number[]; place: number[]; lean: number[]; data: number[]; index: number[] }>();
   private t!: { pos: number[]; nor: number[]; uv: number[]; place: number[]; lean: number[]; data: number[]; index: number[] };
-  readonly stuff: string; readonly order: number;
-  constructor(stuff: string, order: number) { this.stuff = stuff; this.order = order; }
-  at(x: number, y: number): this { const k = `${Math.floor(x / TILE)},${Math.floor(y / TILE)}`; let t = this.tiles.get(k); if (!t) this.tiles.set(k, t = { pos: [], nor: [], uv: [], place: [], lean: [], data: [], index: [] }); this.t = t; return this; }
+  readonly stuff: string; readonly order: number; readonly tile: number;
+  constructor(stuff: string, order: number, tile = TILE) { this.stuff = stuff; this.order = order; this.tile = tile; }
+  at(x: number, y: number): this { const k = `${Math.floor(x / this.tile)},${Math.floor(y / this.tile)}`; let t = this.tiles.get(k); if (!t) this.tiles.set(k, t = { pos: [], nor: [], uv: [], place: [], lean: [], data: [], index: [] }); this.t = t; return this; }
   corner(p: V, n: V, u: number, v: number, d: number[]): number { const { t } = this; t.pos.push(p[0], p[2], -p[1]); t.nor.push(n[0], n[2], -n[1]); t.uv.push(u, v); t.place.push(p[1], p[0], p[2]); t.lean.push(n[1], n[0], n[2]); t.data.push(d[0] ?? 0, d[1] ?? 0, d[2] ?? 0, d[3] ?? 0); return t.pos.length / 3 - 1; }
   /** four corners, anticlockwise as you look at it */
   quad(a: V, b: V, c: V, d: V, n: V, uv: [number, number, number, number], data: number[]): void { const i = this.corner(a, n, uv[0], uv[1], data), j = this.corner(b, n, uv[2], uv[1], data), k = this.corner(c, n, uv[2], uv[3], data), l = this.corner(d, n, uv[0], uv[3], data); this.t.index.push(i, j, k, i, k, l); }
@@ -236,7 +237,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   };
 
   // ---- houses
-  const homes: Homes = { front1, home, metal, glow, sources, halo, rnd, sign, pots: [] }, small = (q: Spot[]): boolean => { let s = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; s += a[0] * b[1] - b[0] * a[1]; }); return s / 2 < (style === 'post' ? 1100 : 420); };
+  const trifle = new Pile('trifle', -4, 75), things = new Rng(map.houses.length * 17 + 3), put = (p: Spot, n: Spot, w: number, y0: number, hh: number, c: Cell, o: number, bright: number): void => board(sign, p, n, w, y0, hh, c, o, bright), homes: Homes = { front1, home, metal, glow, sources, halo, rnd, sign, pots: [] }, small = (q: Spot[]): boolean => { let s = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; s += a[0] * b[1] - b[0] * a[1]; }); return s / 2 < (style === 'post' ? 1100 : 420); };
   for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'castle') castle(homes, m[1], m[2], a); if (m[0] === 'tower') steelTower(homes, m[1], m[2], a, m[4], m[5]); if (m[0] === 'wheel') wheel(homes, m[1], m[2], a, m[4]);
     const name = (at: Spot, n: Spot, w: number, y0: number, c: Cell, o: number, bright: number): void => board(sign, at, n, w, y0, w / 4, c, o, bright);
     if (m[0] === 'redgate') redGate(homes, name, PLACES[0], m[1], m[2], a, m[4]); if (m[0] === 'mintgate') mintGate(homes, name, PLACES[1], m[1], m[2], a, m[4]); if (m[0] === 'clock') clockTower(homes, m[1], m[2], a, m[4]);
@@ -274,8 +275,9 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
         shop.at(A[0], A[1]).quad([A[0], A[1], 0], [B[0], B[1], 0], [B[0], B[1], high], [A[0], A[1], high], [nx, ny, 0], [0, 0, long, high], own);
         const c = [3, 4, 5, 7, 14].includes(trade.room) ? [1, 0.8, 0.56] : [0.97, 0.97, 0.95]; if (!shut) sources.push({ x: (A[0] + B[0]) / 2 + nx * 1.6, y: (A[1] + B[1]) / 2 + ny * 1.6, h: 2.2, c, power: 0.2 * lit * Math.min(1.4, long / 5) });
         // name of the shop above its window
-        const put = trade.name, w = Math.min(long - 0.3, 0.62 * put.wide), M: Spot = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; walls.wall(A, B, high, first, [info(l)[0], 8, fh, long], shut ? [0.08, 0.08, 0.085] : tint);
-        if (!shut && w > 2) board(sign, M, [nx, ny], w, high + 0.06, 0.6, put, 0.09, 0.85);
+        const name = trade.name, w = Math.min(long - 0.3, 0.62 * name.wide), M: Spot = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; walls.wall(A, B, high, first, [info(l)[0], 8, fh, long], shut ? [0.08, 0.08, 0.085] : tint);
+        if (!shut && w > 2) board(sign, M, [nx, ny], w, high + 0.06, 0.6, name, 0.09, 0.85);
+        if (!shut && near > -9.5) shopThings({ ...homes, metal: trifle, rnd: things }, trifle, put, A, B, [nx, ny], long, high, trade.room, -f(M[0], M[1]));
       }
       if (!front || near + Math.min(l, 14) * 0.2 > front.w) front = { a, b, l, n: [nx, ny], w: near + Math.min(l, 14) * 0.2 };
     });
@@ -387,7 +389,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const crowds: Raw[] = []; { const T = 100, bins = new Map<string, number[]>(); trees.forEach((q, i) => { const k = `${sorts[i] ?? 'leaf'},${Math.floor(q[0] / T)},${Math.floor(q[2] / T)}`; bins.set(k, [...(bins.get(k) ?? []), i]); });
     for (const [kind, ids] of bins) { const g = (a: number[][], n: number): { a: Float32Array<ArrayBuffer>; n: number } => ({ a: new Float32Array(a.flat()), n }), l = ids.map((i) => trees[i]), X = l.map((q) => q[0]), Z = l.map((q) => q[2]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z); crowds.push({ stuff: kind.split(',')[0], order: -1, index: new Uint32Array(0), many: l.length, attrs: { spot: g(l.map((q) => q.slice(0, 4)), 4), turn: g(l.map((q) => q.slice(4, 6)), 2), light: g(ids.map((i) => treeLight[i]), 4) }, ball: [(x0 + x1) / 2, 9, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 20] }); } }
   const haloRaw = raw('halo', 3, [0, 1, 2, 0, 2, 3], { position: [[-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3], uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2], spot: [halo.flatMap((h) => [h[0], h[2], -h[1]]), 3], glow: [halo.flatMap((h) => h.slice(3, 6)), 3], wide: [halo.map((h) => h[6]), 1] }); haloRaw.many = halo.length;
-  return { meshes: [...[floor, paint, metal, stone, glow, shop, sign, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
+  return { meshes: [...[floor, paint, metal, trifle, stone, glow, shop, sign, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
 }
 const gapTo = (a: Lane, b: Lane): number => { const p = onLane(a, a.long / 2, { x: 0, y: 0, psi: 0 }); let d = 9; for (let i = 0; i < b.x.length; i++) d = Math.min(d, Math.hypot(b.x[i] - p.x, b.y[i] - p.y)); const q = onLane(b, b.long / 2, { x: 0, y: 0, psi: 0 }); return Math.min(4.4, Math.max(2.6, Math.min(d, Math.abs((q.x - p.x) * Math.cos(p.psi) - (q.y - p.y) * Math.sin(p.psi))))); };
 const buf = new Float32Array(1), bits = new Uint32Array(buf.buffer);

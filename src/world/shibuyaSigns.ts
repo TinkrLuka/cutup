@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BANNERS, BOARDS, CLOSED, CURTAINS, FISH, GATE, LAMPSIGNS, LANTERNS, MORE, MOUNTAIN_PLATE, NAMES, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
+import { BANNERS, BOARDS, CLOSED, CURTAINS, FISH, FLAGS, GATE, LAMPSIGNS, LANTERNS, MORE, MOUNTAIN_PLATE, NAMES, NEWS, PLACES, PLAQUE, SCREENS, SIGNS, SMALL, TALL, UPRIGHT, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -89,6 +89,7 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   ([['そば', '#1d3557', '#e9e4d6'], ['茶屋', '#5a4a34', '#efe6d0'], ['お宿', '#2f5d62', '#ece8da'], ['酒', '#e6dfcd', '#22252e']] as const).forEach(([t, back, ink], i) => a.cell(CURTAINS[i], (g, w, h) => {
     fill(g, w, h, back); g.fillStyle = ink; const n = [...t]; n.forEach((l, j) => { g.font = `800 150px ${MINCHO}`; g.fillText(l, w * (n.length > 1 ? 0.25 + j * 0.5 : 0.5), h * 0.56); });
     for (let x = 0; x < w; x += 4) { g.fillStyle = `rgba(${x % 8 ? '0,0,0' : '255,255,255'},.05)`; g.fillRect(x, 0, 2, h); } for (let k = 0; k < 4; k++) { const f = g.createLinearGradient(w * k / 4, 0, w * (k + 1) / 4, 0); f.addColorStop(0, 'rgba(0,0,0,.4)'); f.addColorStop(0.3, 'rgba(255,255,255,.1)'); f.addColorStop(1, 'rgba(0,0,0,.28)'); g.fillStyle = f; g.fillRect(w * k / 4, 0, w / 4, h); if (k) { g.fillStyle = '#080706'; g.fillRect(w * k / 4 - 2, h * 0.16, 5, h); } } }));
+  ([['ラーメン', '#c3201b', '#fff3d6', '#f2c230'], ['生ビール', '#f4b41a', '#7a1410', '#ffffff'], ['日替定食', '#f3ead6', '#a01c14', '#a01c14'], ['自家焙煎', '#3a2417', '#ecdcc0', '#b98a4e'], ['特売日', '#f7df1e', '#c5140f', '#c5140f'], ['新鮮野菜', '#1f7a35', '#ffffff', '#f3d43a'], ['営業中', '#1f3f86', '#ffffff', '#ffffff'], ['大売出し', '#d3211c', '#ffe94d', '#ffffff']] as const).forEach(([t, back, ink, edge], i) => a.cell(FLAGS[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = edge; g.fillRect(0, 0, w, 9); g.fillRect(0, h - 9, w, 9); g.fillStyle = ink; down(g, t, w / 2, h * 0.5, h * 0.88, 56); for (let k = 1; k < 5; k++) { g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, h * k / 5, w, 4); } }));
   ([['五平餅', '#8c1c16', '#f6ead2'], ['手焼せんべい', '#f0e6cf', '#8c1c16'], ['栗きんとん', '#23406e', '#f4efe0']] as const).forEach(([t, back, ink], i) => a.cell(BANNERS[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; down(g, t, w / 2, h * 0.5, h * 0.88, 96, MINCHO); for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(0, h * k / 6 + 14, w, 9); } }));
   ['馬籠宿', '御食事', '御休処', '祇園', '甘味処'].forEach((t, i) => a.cell(LAMPSIGNS[i], (g, w, h) => { const f = g.createRadialGradient(w / 2, h * 0.52, 10, w / 2, h / 2, h * 0.6); f.addColorStop(0, '#ffe9bd'); f.addColorStop(1, '#d79a55'); g.fillStyle = f; g.fillRect(0, 0, w, h); g.fillStyle = '#16100c'; down(g, t, w / 2, h * 0.5, h * 0.86, w * 0.69, MINCHO); g.strokeStyle = '#2a1a10'; g.lineWidth = 9; g.strokeRect(0, 0, w, h); }));
 

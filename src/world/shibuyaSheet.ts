@@ -30,3 +30,5 @@ export const LANTERNS = many(2, (i) => [i * 1024, 2304, 1024, 768]), PLAQUE = ce
 export const MOUNTAIN_PLATE = cell(SIGNS, 3296, 2808, 168, 264);
 /** old streets: split curtains, two to one; tall cloth banners and lit paper signs, one to nearly four */
 export const CURTAINS = many(4, (i) => [3088 + (i % 2) * 504, 2304 + (i >> 1) * 252, 504, 252]), BANNERS = many(3, (i) => [2048 + i * 128, 2576, 128, 496]), LAMPSIGNS = many(5, (i) => i < 3 ? [2432 + i * 128, 2576, 128, 340] : [3088 + (i - 3) * 100, 2808, 100, 264]);
+/** banners before the shops of today: noodles, beer, lunch, coffee, bargains, vegetables, open, sale */
+export const FLAGS = many(8, (i) => [3472 + i * 76, 2808, 72, 264]);
