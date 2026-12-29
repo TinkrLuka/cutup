@@ -666,7 +666,7 @@ async function boot(): Promise<void> {
     const undo = showAll(), jobs = [tokyo.prepare(renderer, scene, camera, notInPaint)];
     shatter(); jobs.push(tokyo.prepare(renderer, scene, camera, notInPaint));
     undo(); model.damage.repair(); for (const c of samples) c.damage.repair();
-    await Promise.all(jobs);
+    await atMost(12000, Promise.all(jobs).catch(() => {})); // whatever is missing is made when it is first drawn, below
   }
   let look = 0;
   warming = true;
