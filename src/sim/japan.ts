@@ -25,6 +25,7 @@ export const PLACES: Record<string, Place> = {
   magome: { title: 'Magome', part: 'Kiso valley', about: 'Post town from the age of the samurai', at: [137.568, 35.5265], spot: [-118, -51, 40], busy: [0.06, 0.2] },
   gion: { title: 'Kyoto', part: 'Kansai', about: 'Gion, wooden houses and lanterns', at: [135.775, 35.0037], spot: [5, -60, 180], busy: [0.25, 0.6] },
   dotonbori: { title: 'Osaka', part: 'Kansai', about: 'Dotonbori, along the canal', at: [135.5013, 34.6687], spot: [-80, 180, 180], busy: [0.6, 1.05] },
+  kawagoe: { title: 'Kawagoe', part: 'Saitama', about: 'Black warehouses and an old bell tower', at: [139.4828, 35.9237], spot: [-1, -200, 3], busy: [0.3, 0.7] },
   matsumoto: { title: 'Matsumoto', part: 'Japanese Alps', about: 'Black castle in its moat', at: [137.9695, 36.236], spot: [-216, 320, 95], busy: [0.15, 0.45] },
   himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [-47, -70, 15], busy: [0.25, 0.6] },
   onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
@@ -83,6 +84,8 @@ export const LINKS: Link[] = [
   { a: 'magome', ga: 'Tokyo', b: 'matsumoto', gb: 'Kiso', busy: WILD, via: [stop('white tunnel', 'Torii Tunnel', 137.79, 35.95)] },
   { a: 'matsumoto', ga: 'Nagano', b: 'kanazawa', gb: 'Tokyo', busy: WILD, via: [stop('pass', 'Hakuba', 137.86, 36.7)] },
   { a: 'matsumoto', ga: 'Nagano', b: 'kabukicho', gb: 'Nagano', busy: LAND, via: [stop('yellow tunnel', 'Usui Tunnel', 138.65, 36.35)] },
+  { a: 'kawagoe', ga: 'Tokyo', b: 'kabukicho', gb: 'Nagano', busy: LAND, via: [stop('loop', 'Nerima', 139.62, 35.76)] },
+  { a: 'kawagoe', ga: 'Nagano', b: 'matsumoto', gb: 'Nagano', busy: WILD, via: [stop('white tunnel', 'Wada Tunnel', 138.15, 36.2)] },
   // the snow country behind the mountains
   { a: 'magome', ga: 'Kyoto', b: 'shirakawa', gb: 'Takayama', busy: WILD, via: [stop('pass', 'Takayama', 137.25, 36.13), stop('white tunnel', 'Hida Tunnel', 137.0, 36.2)] },
   { a: 'shirakawa', ga: 'Kanazawa', b: 'kanazawa', gb: 'Shirakawa', busy: WILD, via: [stop('white tunnel', 'Gokayama Tunnel', 136.87, 36.42)] },
