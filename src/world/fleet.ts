@@ -111,9 +111,9 @@ const minivan: Kind = {
     s.fill([[1.18, 1.12], [1.66, 1.62], [1.98, 1.7], [2.02, 1.7], [2.02, 1.12]], 'glass', '#0a0c0e', '#000', 0.03); s.box(2.1, 1.12, 1.08, 0.6, 'glass', '#060708', '#000', 0.05); s.fill([[3.27, 1.13], [3.27, 1.72], [4.25, 1.7], [4.42, 1.18]], 'glass', '#060708', '#000', 0.05);
     s.line([[1.05, 1.08], [1.12, 0.3], [2.04, 0.27], [2.06, 1.74]], 0.01, SEAM); s.line([[2.06, 0.27], [3.18, 0.3], [3.22, 1.75]], 0.01, SEAM); s.line([[2.4, 0.98], [4.3, 1.02]], 0.022, 'rgba(0,0,0,.8)');
     s.box(1.76, 0.94, 0.18, 0.03, 'plain', '#7d7f82', '#000', 0.01); s.box(2.14, 0.94, 0.18, 0.03, 'plain', '#7d7f82', '#000', 0.01); s.fill([[0, 0.76], [0.4, 0.84], [0.5, 0.96], [0, 0.92]], 'lamp', HEAD, '#8a8372');
-    s.fill([[4.52, 1.0], [4.75, 1.0], [4.75, 1.5], [4.58, 1.5]], 'tail', RED, REDGLOW, 0.02); s.box(1.0, 1.13, 0.17, 0.2, 'plain', '#1a1b1c', '#000', 0.04);
+    s.fill([[4.38, 0.8], [4.75, 0.74], [4.75, 0.98], [4.42, 0.98]], 'tail', RED, REDGLOW, 0.02); s.box(1.0, 1.13, 0.17, 0.2, 'plain', '#1a1b1c', '#000', 0.04);
     r.fill([[-0.68, 1.16], [-0.63, 1.7], [0.63, 1.7], [0.68, 1.16]], 'glass', '#07080a', '#000', 0.07); r.box(-0.2, 1.74, 0.4, 0.025, 'tail', RED, '#100');
-    r.both(0.7, 0.98, 0.14, 0.52, 'tail', RED, REDGLOW, 0.03); r.both(0.71, 1.0, 0.12, 0.09, 'plain', '#b9b6ae', '#141210', 0.01); r.line([[-0.66, 0.44], [-0.69, 1.72], [0.69, 1.72], [0.66, 0.44], [-0.66, 0.44]], 0.01, SEAM);
+    r.both(0.46, 0.74, 0.44, 0.24, 'tail', RED, REDGLOW, 0.02); r.both(0.48, 0.76, 0.15, 0.07, 'plain', '#b9b6ae', '#141210', 0.01); r.line([[-0.66, 0.44], [-0.69, 1.72], [0.69, 1.72], [0.66, 0.44], [-0.66, 0.44]], 0.01, SEAM);
     r.box(-0.34, 0.99, 0.68, 0.05, 'plain', '#85888b', '#000', 0.01); r.plate(0.74); r.box(-0.9, 0, 1.8, 0.3, 'plain', TRIM); r.both(0.58, 0.38, 0.16, 0.05, 'plain', '#4c0a08'); r.line([[0.0, 1.2], [0.5, 1.24]], 0.014, '#000');
     f.fill([[-0.7, 1.16], [-0.6, 1.72], [0.6, 1.72], [0.7, 1.16]], 'glass', '#090b0d', '#000', 0.04); f.both(0.46, 0.78, 0.36, 0.14, 'lamp', HEAD, HEADGLOW, 0.03);
     f.box(-0.5, 0.5, 1.0, 0.4, 'plain', '#0d0e0f', '#000', 0.04); for (let i = 0; i < 6; i++) f.box(-0.48, 0.55 + i * 0.055, 0.96, 0.014, 'plain', '#8e9194'); f.box(-0.62, 0.22, 1.24, 0.17, 'plain', '#090909', '#000', 0.04); f.plate(0.4); f.box(-0.9, 0, 1.8, 0.18, 'plain', TRIM);
@@ -259,7 +259,7 @@ export function coreLook(): THREE.MeshBasicNodeMaterial {
   return dark;
 }
 
-export interface Ride { ride: N; spot: N; /** paint, and how red it glows (angry drivers) */ tint: N; /** width of a car that is not scaled to 1 */ wide?: number; /** has a separate amber glass, so the red part stays red */ amber?: boolean }
+export interface Ride { ride: N; spot: N; /** paint */ tint: N; /** width of a car that is not scaled to 1 */ wide?: number; /** has a separate amber glass, so the red part stays red */ amber?: boolean }
 export const instancedRide = (n: number): Ride & { data: THREE.InstancedBufferAttribute[] } => { const data = [4, 4, 4].map((s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); return a; }); return { ride: instancedBufferAttribute(data[0]), spot: instancedBufferAttribute(data[1]), tint: instancedBufferAttribute(data[2]), data }; };
 export const singleRide = (): Ride & { values: [THREE.Vector4, THREE.Vector4, THREE.Vector4] } => { const v: [THREE.Vector4, THREE.Vector4, THREE.Vector4] = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(0.5, 0.5, 0.5, 0)]; return { ride: uniform(v[0]), spot: uniform(v[1]), tint: uniform(v[2]), values: v }; };
 
@@ -299,7 +299,6 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     const amber: N = lens.mul(sig.greaterThan(1.5).or(sig.mul(px).greaterThan(0.01)).select(1, 0)).toVar();
     shine.assign(mix(shine, vec3(1, 0.36, 0.02).mul(0.55), amber)); mask.mulAssign(vec3(1, 1, float(1).sub(amber)));
     base = mix(base, vec3(0.07, 0.062, 0.052), dirt.mul(float(1).sub(mask.g.mul(0.7))));
-    base = mix(base, vec3(0.5, 0.008, 0.006).mul(pic.g), r.tint.w.min(1).mul(mask.r).mul(0.9)); // an angry driver's paint goes deep red
     const gutter: N = smoothstep(0.02, 0.5, off.y).mul(0.75).add(0.25);
     const light: N = lampLight(at, nr).mul(0.9).add(carLight(at, nr).xyz.mul(0.8)).add(vec3(0.035, 0.03, 0.03).mul(nr.z.mul(0.5).add(0.6)));
     const f: N = float(1).sub(max(dot(n, eye.negate()), 0)).pow(5), gloss: N = max(mask.r, mask.g), ray: N = reflect(eye, n);
@@ -307,8 +306,7 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     // straight highlight of the nearest lamps, so far cars still catch the light
     const coat: N = f.mul(0.9).add(mix(float(0.045), float(0.07), mask.g)).mul(gloss).mul(gutter).mul(float(1).sub(dirt));
     const brake: N = r.ride.w, on: N = mix(float(1), brake.mul(5).add(0.75), mask.b);
-    const face: N = hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1)))
-      .add(vec3(1, 0.018, 0.01).mul(r.tint.w).mul(mask.r).mul(pic.g.mul(0.16).add(float(1).sub(max(dot(n, eye.negate()), 0)).pow(3).mul(0.9)))));
+    const face: N = hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1))));
     // the back of a torn or bent panel is bare dark metal, never the paint again
     return both ? mix(vec3(0.011, 0.0105, 0.01), face, float(frontFacing as N)) : face;
   })() as N;

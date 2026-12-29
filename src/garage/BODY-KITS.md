@@ -12,7 +12,7 @@ then remove its `later` line.
 
 Every part must fit how the car is built now:
 
-- metres, front is -Z, up is +Y, ground at 0, same origin as `public/rx7/car.glb`
+- metres, front is -Z, up is +Y, ground at 0, same origin as `public/rx7/car.glb.packed` (a gzip file)
 - the same names as today (`bumper_front`, `fender_L`, ...), one object per part, pivot where the part hangs, so it dents and falls off
 - the materials the game knows: `orange` (takes the paint colour), `black`, `gloss`, `carbon`, `plastic`, `mesh`; baked shading in `_AO`
 - closed on the inside where a panel can bend open, and no maker names or logos

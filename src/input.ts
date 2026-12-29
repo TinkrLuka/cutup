@@ -1,7 +1,7 @@
 import type { Controls } from './sim/car.ts';
 import type { Touch } from './touch.ts';
 
-const WATCHED = ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE'];
+const WATCHED = ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyB'];
 
 /** Keyboard and gamepad. Read once per frame, right before physics runs. */
 export class Input {
@@ -10,6 +10,9 @@ export class Input {
   onAction: (code: string) => void = () => {};
   /** first key press or click: the browser allows sound from here on */
   onFirst: () => void = () => {};
+
+  /** held to look behind */
+  behind = false;
 
   touch: Touch | null = null;
 
@@ -73,6 +76,7 @@ export class Input {
     c.drift = this.key('ShiftLeft', 'ShiftRight');
     c.nitro = this.key('KeyE', 'KeyE');
     c.analog = false;
+    this.behind = this.key('KeyB', 'KeyB') === 1;
     this.touch?.read(c);
     if (this.pads > 0) this.readPad(c);
   }
@@ -88,6 +92,7 @@ export class Input {
     const right = pad.buttons[7]?.value ?? 0;
     const left = pad.buttons[6]?.value ?? 0;
     const hand = pad.buttons[0]?.pressed || pad.buttons[5]?.pressed ? 1 : 0;
+    if (pad.buttons[11]?.pressed) this.behind = true; // right stick pushed in
     if (mag > 0.05 || right > 0.05 || left > 0.05 || hand) this.padActive = true;
     if (this.padActive) {
       c.steer = Math.sign(x) * Math.pow(Math.min(1, mag), 1.15);

@@ -107,6 +107,8 @@ export class CrashWorld {
   private onGround = false; // touching nothing but the road
   /** the player's car may still be put back on its wheels */
   canRight = true;
+  /** this car goes over in its next hit, rolling left (-1) or right (1) */
+  readonly eager = new Int8Array(64);
   /** seconds in which nothing holds the car level, so it can roll */
   readonly loose: Float64Array;
   /** how far it has rolled since it crashed, in full turns */
@@ -174,6 +176,7 @@ export class CrashWorld {
     const body = this.bodies[slot];
     body.setEnabled(true);
     body.setAdditionalMassProperties(m, vec(), { x: (m * (l * l * 4 + h * h)) / 13 / K.roll, y: (m * (l * l * 4 + w * w * 4)) / 12 / K.twist, z: (m * (w * w * 4 + h * h)) / 11 / K.roll }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    body.recomputeMassPropertiesFromColliders(); // else a push in this very step still counts with the weight of whoever used this body last
     body.setTranslation({ x: x - this.ox, y: c, z: z - this.oz }, true);
     body.setRotation({ x: 0, y: Math.sin(-yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
     body.setLinvel({ x: vx, y: 0, z: vz }, true);
@@ -197,6 +200,7 @@ export class CrashWorld {
   }
 
   release(slot: number): void {
+    this.eager[slot] = 0;
     if (!this.active[slot]) return;
     this.active[slot] = 0;
     this.count--;
@@ -411,16 +415,17 @@ export class CrashWorld {
   private flip(i: number, strength: number): void {
     if (this.onGround) return;
     const big = this.shapes[i].truck || this.shapes[i].height > 2.3, from = (i ? K.flipAtNpc : K.flipAt) * (big ? 1.5 : 1); // nobody tosses a truck
-    if (strength < from || this.upright[i] < 0.5 || this.loose[i] > K.flipLoose - 0.4) return;
+    const sure = this.eager[i]; if (sure && strength > 3) this.eager[i] = 0;
+    if ((sure ? strength < 3 : strength < from) || this.upright[i] < 0.5 || this.loose[i] > K.flipLoose - 0.4) return;
     this.loose[i] = K.flipLoose;
     const s = this.shapes[i], body = this.bodies[i];
     const yaw = this.yaw(i), fx = Math.sin(yaw), fz = -Math.cos(yaw);
     const side = Math.max(-1, Math.min(1, ((this.hx / this.hw - this.x[i]) * -fz + (this.hz / this.hw - this.z[i]) * fx) / s.halfWid));
     // where the push went, seen from the car: a shove from the left rolls it to the right
     const pr = ((this.vx[i] - this.bx[i]) * -fz + (this.vz[i] - this.bz[i]) * fx) / strength;
-    const off = Math.abs(pr) > 0.35 ? pr : -side;
+    const off = sure || (Math.abs(pr) > 0.35 ? pr : -side);
     const how = Math.max(0, (Math.abs(off) - K.flipSide) / (1 - Math.min(0.95, K.flipSide)));
-    const power = (strength - from + 3) * (big ? K.flipTruck : 1);
+    const power = Math.max(sure ? 9 : 0, strength - from + 3) * (big ? K.flipTruck : 1);
     let rate = Math.min(K.flipRollMax, power * K.flipRoll) * how * Math.sign(off);
     let up = Math.min(K.flipLiftMax, power * K.flipLift) * (0.35 + 0.65 * how);
     let nose = -Math.min(3, power * K.flipNose * Math.max(0, 1 - how * 2)); // square hits only lift the tail
@@ -458,6 +463,9 @@ export class CrashWorld {
     this.stuck[i] = 0; this.loose[i] = 1.2;
   }
 
+  /** Lying or sliding on its roof, not just spinning through the air. */
+  roofed(i: number): boolean { return this.active[i] === 1 && this.upright[i] < -0.5 && this.y[i] < this.shapes[i].height + 0.25; }
+
   /** Playable crashes: turn a car towards where it is going, and lean it back onto its wheels. */
   private help(i: number, much: number, s: Shape, bx: number, by: number, bz: number, w: V): void {
     const speed = Math.hypot(this.vx[i], this.vz[i]);
@@ -472,7 +480,7 @@ export class CrashWorld {
     const roll = w.x * bx + w.y * by + w.z * bz;
     const tilt = this.lean;
     const lift = Math.max(-K.levelMax, Math.min(K.levelMax, -tilt * K.level - roll * K.levelCalm)) * much * ((s.mass * (s.halfWid ** 2 * 4 + s.height ** 2)) / 11 / K.roll);
-    if (this.loose[i] > 0) return;
+    if (this.loose[i] > 0 || this.upright[i] < 0.3) return; // over is over: nothing pulls it back up from its side or roof
     this.f.x += bx * lift; this.f.y += by * lift; this.f.z += bz * lift;
   }
 

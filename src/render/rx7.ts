@@ -31,20 +31,28 @@ const CASTS = /^(orange|white|black|hoodblack|rubber|frit|underside)$/;
 /** What differs from the RX-7 when another car is built the same way. */
 export interface Sort { base: string; bytes: number; look: Other; middle: number; /** lamp glass that lights up when braking */ lamp: string; /** nothing of these in the game */ drop: RegExp; /** small things that share a material: every material is one more thing to draw */ same: Record<string, string> }
 
+/** A gzip file, half the size on the way here and exactly the same after. `sofar` hears how many unpacked bytes are in. */
+async function unpacked(url: string, sofar: (bytes: number) => void): Promise<ArrayBuffer> {
+  const answer = await fetch(url);
+  if (!answer.ok || !answer.body) throw new Error(`${url}: ${answer.status}`);
+  let n = 0;
+  return new Response(answer.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform(part, out) { n += part.length; sofar(n); out.enqueue(part); } }))).arrayBuffer();
+}
+
 export async function loadRx7(sun: THREE.Light | THREE.Light[], progress: (part: number) => void = () => {}, sort: Sort | null = null): Promise<CarModel> {
   const base = `${import.meta.env.BASE_URL}rx7/`;
   const sheet = new MarkSheet();
-  const [file, mats] = await Promise.all([new GLTFLoader().loadAsync(`${sort?.base ?? base}car.glb`, (e) => progress(Math.min(1, e.loaded / (sort?.bytes ?? 5_229_012)))), rx7Materials(base, sun, sheet.target.texture, sort?.look)]);
+  const [file, mats] = await Promise.all([unpacked(`${sort?.base ?? base}car.glb.packed`, (n) => progress(Math.min(1, n / (sort?.bytes ?? 5_229_012)))).then((b) => new GLTFLoader().parseAsync(b, '')), rx7Materials(base, sun, sheet.target.texture, sort?.look)]);
   const model = assembleRx7(file.scene, mats, sort);
   model.sheet = sheet.target;
   model.paintMarks = (renderer) => sheet.flush(renderer, model.marks!);
   // crack pictures, drawn by tools/glass-maps.mjs
-  const [web, cells] = await Promise.all(['glass_web', 'glass_cells'].map((n) => new THREE.TextureLoader().loadAsync(`${base}tex/${n}${PHONE ? '_s' : ''}.png`)));
+  const [web, cells] = await Promise.all(['glass_web', 'glass_cells'].map((n) => new THREE.TextureLoader().loadAsync(`${base}tex/${n}${PHONE ? '_s' : ''}.webp`)));
   for (const t of [web, cells]) { t.anisotropy = 8; t.flipY = false; t.wrapS = t.wrapT = t === web ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping; }
   model.later = [web, cells];
   model.glass = rx7Glass(model.damage, web, cells, (mats.glass_front as THREE.MeshPhysicalNodeMaterial).envMap);
   // soft dark patch where the car meets the road, baked from the model
-  const map = await new THREE.TextureLoader().loadAsync(`${sort?.base ?? base}tex/ground_ao.png`);
+  const map = await new THREE.TextureLoader().loadAsync(`${sort?.base ?? base}tex/ground_ao.webp`);
   const shade = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   shade.opacityNode = texture(map, uv()).r.oneMinus().mul(0.88);
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 7.2), shade);

@@ -21,17 +21,26 @@ test('cars flip in the worst crashes, sometimes more than once, and not in small
   assert.ok(others >= 4 && more >= 2 && big >= 1 && big < n);
 });
 
-test('a car that can still drive comes back onto its wheels', async (t) => {
+test('a car that lands on its roof is finished, and nothing lifts it back up', async (t) => {
   // easy flips, unbreakable car: every one of these goes over
   Object.assign(K, { flipAt: 6, flipRoll: 2.5, flipSide: 0, lifeYou: 1e6 });
-  let over = 0, back = 0;
+  let over = 0, dead = 0;
   for (const offset of [-1.3, -0.7, 0.7, 1.3]) for (const mph of [110, 140]) {
     const r = await flip({ mph, offset, npc: { mph: 55 }, seconds: 12 });
-    if (r.mine > 0.3) { over++; if (!r.tumbling && !r.dead) back++; }
+    if (r.mine > 0.6) { over++; if (r.dead) dead++; }
   }
   Object.assign(K, K_START);
-  t.diagnostic(`${over} went over, ${back} got control back`);
-  assert.ok(over >= 5 && back === over);
+  t.diagnostic(`${over} went over, ${dead} finished`);
+  assert.ok(over >= 4 && dead >= over * 0.6); // the rest turned right over in the air and came down on their wheels
+  // put down on its roof without a scratch: it stays there
+  const road = new Road(1, true); road.ensure(2000); const sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip }), { car, crash, traffic } = sim; traffic.setEnabled(false, car);
+  for (const roll of [150, 180, -150]) {
+    crash.release(0); car.repair(); car.dead = false; car.place(road, 200, 0, 3); car.wantsCrash = true; sim.step(idle());
+    const body = (crash as unknown as { bodies: { translation(): { x: number; y: number; z: number }; setRotation(q: object, w: boolean): void; setTranslation(p: object, w: boolean): void }[] }).bodies[0], p = body.translation(), a = roll / 114.6;
+    body.setRotation({ x: 0, y: 0, z: Math.sin(a), w: Math.cos(a) }, true); body.setTranslation({ x: p.x, y: p.y + 1, z: p.z }, true);
+    for (let i = 0; i < 120 * 8; i++) sim.step(idle());
+    assert.ok(car.dead && crash.upright[0] < 0.5, `${roll} degrees: dead ${car.dead}, upright ${crash.upright[0].toFixed(2)}`);
+  }
 });
 
 test('a scared driver can lose it, skid and usually drive on', async (t) => {
