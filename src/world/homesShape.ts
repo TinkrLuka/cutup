@@ -7,7 +7,7 @@ import type { Pile, TownLamp } from './areaShape.ts';
 
 type V = [number, number, number];
 /** what a face is made of, as the material reads it from data.x. data: kind, seed, width, height */
-export const KAWARA = 0, MACHIYA = 1, BOARDS = 2, PLASTER = 3, STONEWALL = 4, TIN = 5, HOME = 6, BLOCKS = 7, KEEP = 8, HILL = 9, PAVE = 10;
+export const KAWARA = 0, MACHIYA = 1, BOARDS = 2, PLASTER = 3, STONEWALL = 4, TIN = 5, HOME = 6, BLOCKS = 7, KEEP = 8, HILL = 9, PAVE = 10, PALACE = 11;
 /** the smallest box around a house. a: heading of its long side; w across it, l along it; fill: how much of the box the house takes */
 export interface Box { x: number; y: number; a: number; w: number; l: number; fill: number }
 export function boxOf(p: Spot[]): Box {
@@ -29,7 +29,7 @@ export const placer = (b: { x: number; y: number; a: number }): At => { const c 
 const way = (a: number, u: number, v: number, z: number): V => { const c = Math.cos(a), s = Math.sin(a), l = Math.hypot(u, v, z) || 1; return [(u * c + v * s) / l, (-u * s + v * c) / l, z / l]; };
 
 /** A roof over a box: two slopes, or four if hip > 0 (metres the ridge is shorter at each end). out: how far the eaves stand out. */
-export function roof(s: Pile, b: Box, eaves: number, rise: number, out: number, hip: number, seed: number, kind = KAWARA, gable = PLASTER): void {
+export function roof(s: Pile, b: Box, eaves: number, rise: number, out: number, hip: number, seed: number, kind = KAWARA, gable = PLASTER, front1?: Pile, layer = 0): void {
   const P = placer(b), W = b.w / 2 + out, L = b.l / 2 + out * 0.7, pitch = rise / (b.w / 2), low = eaves - out * pitch, top = eaves + rise, R = Math.max(0, L - (hip > 0 ? Math.min(hip, L) : 0)), run = Math.hypot(W, top - low), T = 0.16; s.at(b.x, b.y);
   for (const k of [-1, 1]) {
     const n = way(b.a, k * (top - low), 0, W), A = P(k * W, -k * L, low), B = P(k * W, k * L, low), C = P(0, k * R, top), D = P(0, -k * R, top);
@@ -39,7 +39,7 @@ export function roof(s: Pile, b: Box, eaves: number, rise: number, out: number, 
     const d: V = [-n[0], -n[1], -n[2]], back = P(k * b.w / 2, k * L, eaves - T), back2 = P(k * b.w / 2, -k * L, eaves - T); s.quad(P(k * W, k * L, low - T), P(k * W, -k * L, low - T), back2, back, d, [0, 0, 2 * L, out], [BOARDS, seed, 1, 1]);
     if (hip > 0) { const n2 = way(b.a, 0, k * (top - low), L - R), e = Math.hypot(L - R, top - low), q = s.corner(P(k * W, k * L, low), n2, 0, 0, [kind, seed, 2 * W, e]), r = s.corner(P(-k * W, k * L, low), n2, 2 * W, 0, [kind, seed, 2 * W, e]), t = s.corner(P(0, k * R, top), n2, W, e, [kind, seed, 2 * W, e]); s.tri(q, r, t); s.quad(P(k * W, k * L, low - T), P(-k * W, k * L, low - T), P(-k * W, k * L, low), P(k * W, k * L, low), way(b.a, 0, k, 0), [0, 0, 2 * W, T], [BOARDS, seed, 1, 1]); }
     else { // the gable, and the boards along its edge
-      const n2 = way(b.a, 0, k, 0), v = k * b.l / 2, q = s.corner(P(k * b.w / 2, v, eaves), n2, 0, 0, [gable, seed, b.w, rise]), r = s.corner(P(-k * b.w / 2, v, eaves), n2, b.w, 0, [gable, seed, b.w, rise]), t = s.corner(P(0, v, top - 0.05), n2, b.w / 2, rise, [gable, seed, b.w, rise]); s.tri(q, r, t);
+      const n2 = way(b.a, 0, k, 0), v = k * b.l / 2; if (front1) gablePiece(front1, P(k * b.w / 2, v, eaves), P(-k * b.w / 2, v, eaves), P(0, v, top - 0.05), n2, seed, layer); else { const q = s.corner(P(k * b.w / 2, v, eaves), n2, 0, 0, [gable, seed, b.w, rise]), r = s.corner(P(-k * b.w / 2, v, eaves), n2, b.w, 0, [gable, seed, b.w, rise]), t = s.corner(P(0, v, top - 0.05), n2, b.w / 2, rise, [gable, seed, b.w, rise]); s.tri(q, r, t); }
       for (const e of [-1, 1]) { const a = P(e * W, k * L, low - T), c = P(0, k * L, top - T - 0.04), a1 = P(e * W, k * L, low), c1 = P(0, k * L, top); if (e * k > 0) s.quad(a, c, c1, a1, n2, [0, 0, run, 0.2], [BOARDS, seed, 1, 1]); else s.quad(c, a, a1, c1, n2, [0, 0, run, 0.2], [BOARDS, seed, 1, 1]); }
     }
   }
@@ -57,24 +57,49 @@ export function lantern(glow: Pile, x: number, y: number, h: number, r: number, 
   for (let j = 0; j <= rows; j++) { const t = -0.42 + 0.84 * j / rows, w = r * Math.sqrt(1 - (t * 2) ** 2 * 0.72), now: number[] = [], k = 0.55 + 0.75 * (1 - Math.abs(t) * 2); for (let i = 0; i <= sides; i++) { const a = i / sides * Math.PI * 2, n: V = [Math.cos(a), Math.sin(a), 0]; now.push(glow.corner([x + n[0] * w, y + n[1] * w, h + t * r * 2.6], n, i / sides, j / rows, [c[0], c[1], c[2], c[3] * k])); } if (last.length) for (let i = 0; i < sides; i++) { glow.tri(last[i], last[i + 1], now[i + 1]); glow.tri(last[i], now[i + 1], now[i]); } last = now; }
 }
 
-export interface Ground { home: Pile; metal: Pile; glow: Pile; sources: TownLamp[]; halo: number[][]; rnd: Rng }
+/** A wall of a family house from the pictures 8 to 13 (see fronts.ts). Only the front has the door; the sides show the other bays. */
+export function houseWall(front1: Pile, a: Spot, b: Spot, n: Spot, h0: number, h1: number, seed: number, layer: number, side: number, door: boolean): void {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), bays = Math.max(1, Math.round(l / 1.82)), v = h1 - h0 > 4.1 ? 2 : 1, white = layer === 12, P = (t: number, z: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z]; front1.at(a[0], a[1]);
+  for (let i = 0, from = door ? 0 : white ? 2 : 1 + side % 2; i < bays; from = white ? 2 : 1) { const m = Math.min(bays - i, 4 - from), u = (side * 4 + i) * 4 + from; front1.quad(P(i / bays, h0), P((i + m) / bays, h0), P((i + m) / bays, h1), P(i / bays, h1), [n[0], n[1], 0], [u, 0, u + m, v], [seed, layer, 4, 2]); i += m; }
+}
+/** a gable of the same stuff, put together from the plain part of the picture. a, b: its lower corners; t: its top */
+function gablePiece(front1: Pile, a: V, b: V, t: V, n: V, seed: number, layer: number): void {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), rise = t[2] - a[2], W = 1.5, H = 1.45, mid = l / 2; front1.at(a[0], a[1]);
+  const cut = (p: Spot[], f: (q: Spot) => number): Spot[] => p.flatMap((q, i) => { const r = p[(i + 1) % p.length], d = f(q), e = f(r), out: Spot[] = d >= 0 ? [q] : []; if (d * e < 0) out.push([q[0] + (r[0] - q[0]) * d / (d - e), q[1] + (r[1] - q[1]) * d / (d - e)]); return out; });
+  for (let x = 0; x < l; x += W) for (let y = 0; y < rise; y += H) { let p: Spot[] = [[0, 0], [l, 0], [mid, rise]]; p = cut(p, (q) => q[0] - x); p = cut(p, (q) => x + W - q[0]); p = cut(p, (q) => q[1] - y); p = cut(p, (q) => y + H - q[1]); if (p.length < 3) continue;
+    const id = p.map(([u, v]) => front1.corner([a[0] + (b[0] - a[0]) * u / l, a[1] + (b[1] - a[1]) * u / l, a[2] + v], n, 3.09 + (u - x) / 1.82, 1.44 + (v - y) / 2.75, [seed, layer, 4, 2])); for (let i = 1; i + 1 < id.length; i++) front1.tri(id[0], id[i], id[i + 1]); }
+}
+
+export interface Ground { front1: Pile; home: Pile; metal: Pile; glow: Pile; sources: TownLamp[]; halo: number[][]; rnd: Rng }
+/** What stands out from the front of a family house: a little roof over the door, a lamp, a balcony with washing on it. */
+function porch(g: Ground, a: Spot, b: Spot, n: Spot, l: number, eaves: number, seed: number, layer: number, near: (x: number, y: number) => boolean): void {
+  const { metal, glow, home } = g, bay = l / Math.max(1, Math.round(l / 1.82)), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, A = Math.atan2(ux, uy), at = (t: number, o: number): [number, number] => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o], luck = seed * 31.7 % 1, white = layer === 12, door = (white ? 1.62 : 0.5) * bay, high = eaves > 4.1 ? eaves / 2 : eaves, frame = layer === 9 ? [0.05, 0.05, 0.055, 0.3] : layer === 8 || layer === 11 ? [0.1, 0.07, 0.05, 0.3] : [0.42, 0.42, 0.42, 0.4];
+  // no wall of a neighbour, nor the street itself, may be in the way
+  const free = (o: number): boolean => [0.1, 0.5, 0.9].every((t) => near(a[0] + ux * l * t + n[0] * (o - 0.2), a[1] + uy * l * t + n[1] * (o - 0.2))); if (!free(1.2)) return;
+  metal.box(...at(door, 0.45), high * 0.86, A, 0.9, 1.6, 0.07, frame, true); if (luck < 0.7) { glow.box(...at(door + 0.62, 0.08), high * 0.66, A, 0.12, 0.14, 0.2, [1, 0.78, 0.5, 2.4], true); g.sources.push({ x: at(door, 0.9)[0], y: at(door, 0.9)[1], h: 2, c: [1, 0.76, 0.46], power: 0.07 }); }
+  if (eaves < 4.6 || luck > 0.72) return; const from = bay * (white ? 0.02 : 1.02), to = bay * (white ? 2 : 2.02), mid = (from + to) / 2, wide = to - from + 0.3, D = 0.95, z = eaves / 2 + 0.12;
+  home.box(...at(mid, D / 2), z, A, D, wide, 0.16, [HOME, seed, wide, 0.16], true); for (const [t, o, w, len] of [[mid, D, 0.05, wide], [from - 0.12, D / 2, D, 0.05], [to + 0.12, D / 2, D, 0.05]]) { metal.box(...at(t, o), z + 1.02, A, w + 0.03, len, 0.06, frame); if (luck < 0.3) metal.box(...at(t, o), z + 0.16, A, w * 0.6, len, 0.8, [0.36, 0.35, 0.33, 0.3], true); }
+  if (luck >= 0.3) for (let t = from - 0.12; t <= to + 0.13; t += 0.13) metal.box(...at(t, D), z + 0.16, A, 0.02, 0.025, 0.86, frame);
+  // washing on a pole
+  if (luck > 0.2 && luck < 0.6) { const [x0, y0] = at(from, D * 0.62), [x1, y1] = at(to, D * 0.62); metal.pipe([x0, y0, z + 1.72], [x1, y1, z + 1.72], 0.016, 5, [0.6, 0.6, 0.6, 0.6]); let t = from + 0.2, i = 0; while (t < to - 0.4) { const w = 0.3 + (seed * 97 * (i + 3)) % 0.4, h = 0.45 + (seed * 53 * (i + 2)) % 0.45, c = [[0.62, 0.61, 0.58], [0.16, 0.22, 0.34], [0.5, 0.42, 0.36], [0.55, 0.57, 0.6], [0.35, 0.12, 0.11]][Math.floor(seed * 211 + i * 1.7) % 5]; glow.box(...at(t + w / 2, D * 0.62), z + 1.7 - h, A, 0.03, w, h, [...c, 0.2], true); t += w + 0.07; i++; } }
+}
 /** One wooden town house or one house of the quiet quarters. front: which wall looks at the street */
 export function oldHouse(g: Ground, p: Spot[], high: number, seed: number, style: string, front: { a: Spot; b: Spot; n: Spot; l: number } | null, near: (x: number, y: number) => boolean): boolean {
   const { home, glow, rnd } = g; let b = boxOf(p); if (b.fill < 0.66 || b.w < 2.4) return false;
   const wood = style === 'wood' || style === 'post', eaves = wood ? Math.min(5.6, Math.max(3.1, high * 0.66)) : Math.min(5.9, Math.max(3, high * 0.7)), pick = seed * 7.3 % 1;
   // old houses turn their long roof to the street
   if (front && wood) { const along = Math.atan2(front.b[0] - front.a[0], front.b[1] - front.a[1]); if (Math.abs(Math.cos(along - b.a)) < 0.7) b = turned(b); }
-  const rise = Math.min(3.4, b.w / 2 * (style === 'post' ? 0.34 : 0.46)), tin = !wood && pick < 0.22 || style === 'post' && pick < 0.3, wall = wood ? BOARDS : pick > 0.78 ? BOARDS : pick < 0.1 ? TIN : HOME;
+  const rise = Math.min(3.4, b.w / 2 * (style === 'post' ? 0.34 : 0.46)), tin = !wood && pick < 0.22 || style === 'post' && pick < 0.3, layer = pick > 0.85 ? 11 : pick < 0.1 ? 13 : [12, 8, 10, 9, 12, 8, 10][Math.floor(pick * 71) % 7];
   p.forEach((q, i) => {
     const r = p[(i + 1) % p.length], l = Math.hypot(r[0] - q[0], r[1] - q[1]); if (l < 0.2) return; const n: Spot = [(r[1] - q[1]) / l, -(r[0] - q[0]) / l], street = near((q[0] + r[0]) / 2 + n[0] * 1.5, (q[1] + r[1]) / 2 + n[1] * 1.5);
-    const kind = wood && street && l > 2.2 ? MACHIYA : wall; home.at(q[0], q[1]).quad([q[0], q[1], 0], [r[0], r[1], 0], [r[0], r[1], eaves], [q[0], q[1], eaves], [n[0], n[1], 0], [0, 0, l, eaves], [kind, seed, l, eaves]);
+    const kind = wood && street && l > 2.2 ? MACHIYA : BOARDS; if (!wood) { const face = !!front && front.a === q; houseWall(g.front1, q, r, n, 0, eaves, seed, layer, i, face && l > 2.6); if (face && l > 4.4) porch(g, q, r, n, l, eaves, seed, layer, near); return; } home.at(q[0], q[1]).quad([q[0], q[1], 0], [r[0], r[1], 0], [r[0], r[1], eaves], [q[0], q[1], eaves], [n[0], n[1], 0], [0, 0, l, eaves], [kind, seed, l, eaves]);
     if (wood && street && l > 2.2) {
       if (eaves > 4.4) canopy(home, q, r, n, 3.05, 0.95, seed, tin ? TIN : KAWARA);
       g.sources.push({ x: (q[0] + r[0]) / 2 + n[0] * 1.7, y: (q[1] + r[1]) / 2 + n[1] * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) });
       if (rnd.next() < (style === 'post' ? 0.3 : 0.62)) { const t = rnd.range(0.15, 0.85) * l, x = q[0] + (r[0] - q[0]) * t / l + n[0] * 0.62, y = q[1] + (r[1] - q[1]) * t / l + n[1] * 0.62; if (style === 'post') { glow.box(x - n[0] * 0.3, y - n[1] * 0.3, 2.35, Math.atan2(n[0], n[1]), 0.26, 0.26, 0.5, [1, 0.72, 0.4, 2.1], true); } else lantern(glow, x, y, 2.12, 0.2, [1, 0.09, 0.025, 1.7]); g.halo.push([x, y, 2.2, 1, style === 'post' ? 0.6 : 0.24, style === 'post' ? 0.3 : 0.1, 0.8]); g.sources.push({ x: x + n[0] * 0.5, y: y + n[1] * 0.5, h: 2, c: [1, 0.42, 0.2], power: 0.05 }); }
     }
   });
-  roof(home, b, eaves, rise, wood ? 0.75 : 0.55, !wood && seed * 13.7 % 1 < 0.4 ? b.w / 2 : 0, seed, tin ? TIN : KAWARA, wood ? PLASTER : wall);
+  roof(home, b, eaves, rise, wood ? 0.75 : 0.55, !wood && seed * 13.7 % 1 < 0.4 ? b.w / 2 : 0, seed, tin ? TIN : KAWARA, PLASTER, wood ? undefined : g.front1, layer);
   return true;
 }
 

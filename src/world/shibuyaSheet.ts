@@ -14,9 +14,13 @@ export const MORE = many(8, (i) => [(i % 4) * 1024, 2048 + (i >> 2) * 128, 1024,
 /** every shop: its name, and which of the rooms behind the glass is its own (rooms.webp) */
 export const SHOPS: { name: Cell; room: number }[] = [...NAMES.map((name, i) => ({ name, room: [3, 2, 5, 0, 7, 11, 4, 8, 15, 10, 13, 14][i] })), ...MORE.map((name, i) => ({ name, room: [1, 9, 6, 12, 14, 13, 5, 3][i] }))];
 export const SMALL = many(14, (i) => [i * 256, 1664, 256, 256]);
-export const VENDING = cell(SIGNS, 3584, 1664, 192, 384), GATE = cell(SIGNS, 0, 1920, 1536, 128), CLOSED = cell(SIGNS, 1536, 1920, 512, 128);
+export const GATE = cell(SIGNS, 0, 1920, 1536, 128), CLOSED = cell(SIGNS, 1536, 1920, 512, 128);
 export const NEWS = cell(SCREENS, 0, 8, 2048, 96), FISH = cell(SCREENS, 0, 120, 512, 248);
 /** Photographed adverts lie in a picture of their own (ads.webp). Two added to u says so to the material. */
 const PHOTOS = [4096, 4096], photo = (c: Cell): Cell => ({ ...c, u: c.u + 2 });
 export const ADS = many(16, (i) => [(i % 4) * 1024, (i >> 2) * 512, 1024, 512], PHOTOS).map(photo);
 export const POSTERS = many(16, (i) => [(i % 8) * 512, 2048 + (i >> 3) * 1024, 512, 1024], PHOTOS).map(photo);
+/** Two drinks machines, in the picture with the paper windows (street.webp). Four added to u. */
+export const VENDING = many(2, (i) => [1024 + i * 512, 0, 512, 1024], [2048, 1024]).map((c): Cell => ({ ...c, u: c.u + 4 }));
+/** names on gates and landmarks, 4 to 1 */
+export const PLACES = many(6, (i) => i < 2 ? [3584, 1664 + i * 128, 512, 128] : [2048 + (i - 2) * 512, 1920, 512, 128]);

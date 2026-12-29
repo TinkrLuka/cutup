@@ -14,6 +14,12 @@ const ways = osm.elements.filter((e) => e.type === 'way');
 const LANES = { trunk: 3, primary: 2, secondary: 2, tertiary: 1, trunk_link: 1, secondary_link: 1, tertiary_link: 1, unclassified: 1, residential: 1, living_street: 1, pedestrian: 1, service: 1 };
 const skip = new Set(R.skip ?? []), also = new Set(R.also ?? []);
 const drive = ways.filter((w) => { const t = w.tags ?? {}, h = t.highway; return h && !skip.has(w.id) && !skip.has(t.name) && !skip.has(t['name:en']) && (also.has(w.id) || (LANES[h] && !(R.walk ? ['service'] : ['pedestrian', 'service']).includes(h))) && !(Number(t.layer) < 0) && t.area !== 'yes' && !(h.startsWith('motorway')); });
+// streets the map does not know as such: {name, p: [[x, y], …]}, tied to the closest known spot at both ends
+for (const [k, a] of (R.add ?? []).entries()) {
+  const ends = [a.p[0], a.p.at(-1)].map((e) => { let best = 1e9, id = 0, g = null; for (const w of drive) w.nodes.forEach((n, i) => { const d = dist(at(w.geometry[i]), e); if (d < best) { best = d; id = n; g = w.geometry[i]; } }); if (best > 4) throw new Error(`${a.name} ends ${best.toFixed(1)} m from a street`); return { id, g }; });
+  const back = ([x, y]) => { const X = x * Math.cos(turn) + y * Math.sin(turn), Y = -x * Math.sin(turn) + y * Math.cos(turn); return { lon: lon0 + X / kx, lat: lat0 + Y / ky }; };
+  drive.push({ type: 'way', id: `add${k}`, tags: { highway: 'residential', 'name:en': a.name }, nodes: [ends[0].id, ...a.p.slice(1, -1).map((_, i) => `add${k}-${i}`), ends[1].id], geometry: [ends[0].g, ...a.p.slice(1, -1).map(back), ends[1].g] });
+}
 const used = new Map(); for (const w of drive) for (const n of w.nodes) used.set(n, (used.get(n) ?? 0) + 1);
 const pos = new Map(); for (const w of drive) w.nodes.forEach((n, i) => pos.set(n, at(w.geometry[i])));
 let links = [];
@@ -81,7 +87,7 @@ const walks = ways.filter((w) => w.tags?.footway === 'crossing' && !/unmarked/.t
 const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
 const houses = [], MORE = R.more ?? 60;
 for (const w of ways) {
-  const t = w.tags ?? {}; if (!t.building || skip.has(w.id)) continue;
+  const t = w.tags ?? {}; if (!t.building || skip.has(w.id) || t.location === 'underground' || Number(t.layer) < 0) continue;
   let p = w.geometry.map(at); if (dist(p[0], p.at(-1)) < 0.05) p.pop();
   const mid = p.reduce((m, q) => [m[0] + q[0] / p.length, m[1] + q[1] / p.length], [0, 0]); if (!inside(mid, MORE)) continue;
   if (area(p) < 0) p.reverse(); const big = area(p); if (big < 14) continue;
@@ -91,6 +97,21 @@ for (const w of ways) {
   const levels = Number(t['building:levels']), high = parseFloat(t.height) || (levels ? levels * 3.6 + 1.5 : 0) || Math.min(46, (big > 300 ? 24 : big > 90 ? 17 : 9) * (0.7 + rnd * 0.9) * (R.tall ?? 1), R.low ?? 99);
   const low = parseFloat(t.min_height) || 0;
   houses.push({ p: p.map((q) => q.map(r1)), h: r1(Math.max(3, high)), ...(low ? { y: r1(low) } : {}), ...(t.building === 'train_station' || t.building === 'roof' || t.bridge ? { over: 1 } : {}), ...(R.kinds?.[w.id] ? { k: R.kinds[w.id] } : {}), id: w.id, d: n?.d });
+}
+// The map does not know every house. fill: put one on every free plot along the streets: [rows deep, metres wide, metres deep, lowest, highest]
+if (R.fill) {
+  const [rows, wide, deep, low, high] = R.fill, hit = (p, q) => ((q[1] > p[1]) !== (q[3] > p[1])) && p[0] < (q[2] - q[0]) * (p[1] - q[1]) / (q[3] - q[1]) + q[0], within = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) if (hit(p, [...poly[i], ...poly[j]])) c = !c; return c; }, toLine = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); };
+  const box = (p) => [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))], taken = houses.map((h) => ({ p: h.p, b: box(h.p) })), keep = ways.filter((w) => { const t = w.tags ?? {}; return t.natural === 'water' || ['wood', 'scrub', 'beach', 'sand'].includes(t.natural) || ['park', 'garden', 'pitch', 'playground'].includes(t.leisure) || ['cemetery', 'forest', 'religious', 'grass'].includes(t.landuse) || t.amenity === 'grave_yard' || t.amenity === 'place_of_worship'; }).map((w) => w.geometry.map(at)).filter((p) => p.length > 3).map((p) => ({ p, b: box(p) }));
+  const lines0 = ways.filter((w) => { const t = w.tags ?? {}; return (t.railway === 'rail' || t.waterway || t.natural === 'coastline' || /^(motorway|trunk|primary|secondary)/.test(t.highway ?? '')) && !(Number(t.layer) < 0); }).map((w) => ({ p: w.geometry.map(at), r: w.tags.natural ? 12 : w.tags.waterway ? 5 : 7 })), sea = ways.filter((w) => w.tags?.natural === 'coastline').map((w) => w.geometry.map(at));
+  /** land lies on the left of a coast line */
+  const dry = (p) => { let best = 1e9, land = true; for (const c of sea) for (let i = 1; i < c.length; i++) { const d = toLine(p, c[i - 1], c[i]); if (d < best) { best = d; land = (c[i][0] - c[i - 1][0]) * (p[1] - c[i - 1][1]) - (c[i][1] - c[i - 1][1]) * (p[0] - c[i - 1][0]) > 0; } } return land; };
+  const free = (q) => { const b = box(q), m = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], tests = [...q, m, ...q.map((a, i) => [(a[0] + q[(i + 1) % 4][0]) / 2, (a[1] + q[(i + 1) % 4][1]) / 2])]; if (!inside(m, MORE - 10) || !dry(m)) return false;
+    for (const s of streets) for (let i = 1; i < s.p.length; i++) if (tests.some((t) => toLine(t, s.p[i - 1], s.p[i]) < s.w + 1.9)) return false; for (const l of lines0) for (let i = 1; i < l.p.length; i++) if (tests.some((t) => toLine(t, l.p[i - 1], l.p[i]) < l.r)) return false;
+    for (const g of gates) { const n = nodes[ids.get(g.node)] ?? null; if (n && tests.some((t) => dist(t, n) < 26)) return false; }
+    const over = (o, room) => o.b[0] - room < b[2] && o.b[2] + room > b[0] && o.b[1] - room < b[3] && o.b[3] + room > b[1] && (tests.some((t) => within(t, o.p)) || o.p.some((t) => within(t, q)) || o.p.some((a, i) => tests.some((t) => toLine(t, a, o.p[(i + 1) % o.p.length]) < room)) || o.p.some((a) => q.some((c, i) => toLine(a, c, q[(i + 1) % 4]) < room))); return !taken.some((o) => over(o, 0.9)) && !keep.some((o) => over(o, 0.5)); };
+  let k = 0, made = 0; const luck = () => (k++ * 0.6180339887) % 1;
+  for (let row = 0; row < rows; row++) for (const s of streets) for (const side of [-1, 1]) for (let i = 1, next = 3; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i], l = dist(a, b); for (; next < l; next += 2.2) { const W = wide * (0.8 + luck() * 0.45), D = deep * (0.85 + luck() * 0.35), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, o = s.w + 2 + luck() * 1.4 + D / 2 + row * (deep + 2.4), x = a[0] + ux * next + uy * o * side, y = a[1] + uy * next - ux * o * side, P = (u, v) => [r1(x + ux * u + uy * v), r1(y + uy * u - ux * v)]; let q = [P(-W / 2, -D / 2), P(W / 2, -D / 2), P(W / 2, D / 2), P(-W / 2, D / 2)]; if (area(q) < 0) q.reverse(); if (!free(q)) continue; taken.push({ p: q, b: box(q) }); houses.push({ p: q, h: r1(low + (high - low) * luck()), id: 0, d: nearest([x, y])?.d }); made++; next += W * 0.8; } next -= l; if (next < 0) next = 0; }
+  console.log('filled', made, 'plots');
 }
 houses.sort((a, b) => a.d - b.d); for (const h of houses) { delete h.d; if (!R.debug) delete h.id; }
 const lines = (test) => ways.filter((w) => test(w.tags ?? {})).map((w) => ({ p: w.geometry.map(at), t: w.tags })).filter((l) => l.p.some((q) => inside(q, MORE))).map((l) => ({ p: l.p.map((q) => q.map(r1)), layer: Number(l.t.layer) || 0, lanes: Number(l.t.lanes) || 0 }));

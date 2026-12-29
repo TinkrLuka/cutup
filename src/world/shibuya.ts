@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Discard, Fn, abs, attribute, cos, float, floor, fract, fwidth, mix, mod, positionLocal, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { hash1, hazed, inFront, night, type N } from './night.ts';
 import { ADS, FISH, NEWS } from './shibuyaSheet.ts';
-import { ads as photos } from './photos.ts';
+import { ads as photos, street } from './photos.ts';
 import { shibuyaSigns } from './shibuyaSigns.ts';
 import { RAIL, type ShibuyaStuff } from './shibuyaShape.ts';
 
@@ -11,7 +11,7 @@ import { RAIL, type ShibuyaStuff } from './shibuyaShape.ts';
 /** Lit signs. data: brightness, seed. A u above 2 means a photographed advert. */
 function signLook(sheet: THREE.Texture): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
-  m.colorNode = Fn(() => { const k: N = attribute('data', 'vec4'), at: N = uv(), c: N = mix((texture(sheet, at) as N).rgb, (texture(photos, at.sub(vec2(2, 0))) as N).rgb, step(1.5, at.x)); return hazed(c.mul(0.97).add(0.008).mul(k.x)); })() as N;
+  m.colorNode = Fn(() => { const k: N = attribute('data', 'vec4'), at: N = uv(), c: N = mix((texture(sheet, at) as N).rgb, mix((texture(photos, at.sub(vec2(2, 0))) as N).rgb, (texture(street, at.sub(vec2(4, 0))) as N).rgb, step(3.5, at.x)), step(1.5, at.x)); return hazed(c.mul(0.97).add(0.008).mul(k.x)); })() as N;
   return m;
 }
 
