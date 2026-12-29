@@ -36,7 +36,7 @@ test('from the streets onto the highway, and into the next town, without a jump'
     if (road.inTown !== inTown) { swaps++; inTown = road.inTown; } if (!road.inTown) for (const q of road.chain) seen.add(q.part.plan.name);
     const o = road.at(p.s, { x: 0, z: 0, psi: 0, k: 0 }); worst = Math.max(worst, Math.hypot(o.x + Math.cos(o.psi) * p.d - p.x, o.z + Math.sin(o.psi) * p.d - p.z)); s.car.repair();
   });
-  assert.ok(swaps >= 2, `went through ${swaps} gates, last at ${sim.car.pose.s}, saw ${[...seen]}`); assert.ok(jump < 1.2, `jumped ${jump}`); assert.ok(worst < 0.2, `metres and place differ by ${worst}`); assert.ok(seen.has('rainbow bridge') && seen.has('ramp down'), [...seen].join());
+  assert.ok(swaps >= 2, `went through ${swaps} gates, last at ${sim.car.pose.s}, saw ${[...seen]}`); assert.ok(jump < 1.2, `jumped ${jump}`); assert.ok(worst < 0.2, `metres and place differ by ${worst}`); assert.ok(seen.has('office canyon') && seen.has('ramp down'), [...seen].join());
 });
 test('town traffic: follows its lanes, stops at red, does not drive into each other', async () => {
   const road = new Country(5), sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip }), { car, traffic: t } = sim, c = { steer: 0, throttle: 0, brake: 1 } as unknown as Controls;

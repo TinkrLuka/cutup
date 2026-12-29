@@ -60,6 +60,7 @@ export class Sim {
     if (w.strength > 0) crash.dent(0, car.pose.x, car.pose.z, car.pose.yaw, w.x, 0.55, w.z, w.nx, w.nz, w.strength, 0.8, WALL_HIT, -car.vx, -car.vz);
     if (car.scrape > 0 && !crash.active[0]) this.alongWall();
     traffic.damage = this.damage;
+    if (road instanceof Country && !road.inTown) traffic.density += (Math.min(1, road.full) - traffic.density) * 0.002;
     traffic.step(road, car);
     if (car.wantsCrash) {
       car.wantsCrash = false;

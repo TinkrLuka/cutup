@@ -36,6 +36,8 @@ import { SPECS, type PresetId } from './sim/params.ts';
 import { Road, useLanes } from './sim/road.ts';
 import { Route } from './sim/route.ts';
 import { Endless } from './sim/endless.ts';
+import { Chart } from './map/chart.ts';
+import { PLACES } from './sim/japan.ts';
 import { Country, TOWN } from './sim/country.ts';
 import { Tokyo } from './world/tokyo.ts';
 import { night } from './world/night.ts';
@@ -67,15 +69,15 @@ async function boot(): Promise<void> {
   let preset: PresetId = driving === 'cop' ? 'cop' : 'grip';
 
   // ---- simulation
-  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), seed0 = Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), land = map === 'tokyo' && !query.has('part') ? new Country(seed0, query.get('town') ?? undefined) : null, route = land ?? (map === 'tokyo' ? new Endless(Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), query.get('part') ?? undefined) : map === 'loop' ? new Route() : null);
+  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), seed0 = Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), land = map === 'tokyo' && !query.has('part') ? new Country(seed0, query.get('town') ?? localStorage.getItem('cutup.place') ?? undefined) : null, route = land ?? (map === 'tokyo' ? new Endless(Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), query.get('part') ?? undefined) : map === 'loop' ? new Route() : null);
   if (route) useLanes(3, 3.4, 1.1);
   const road = route ?? new Road(Number(query.get('seed')) || 7);
   const sim = await Sim.create(road, SPECS[preset], settings.tunes[preset]);
   const { car, traffic, crash } = sim;
   sim.damage = settings.damage; sim.forgive = settings.forgive;
-  traffic.density = settings.density;
+  traffic.density = land ? Math.min(1, land.full) : settings.density;
   traffic.limit = BUDGET.traffic; traffic.reach = BUDGET.trafficReach;
-  if (land) { const [x, y, a] = (query.get('spot') ?? '-70,2,95').split(',').map(Number), q = land.lane(TOWN + y, x, a * Math.PI / 180 + land.town!.psi); car.place(road, q.s, q.d, 0, q.yaw); } else car.place(road, Number(query.get('at')) || (route ? 12 : 60), 0, 0);
+  if (land) { const [x, y, a] = query.get('spot')?.split(',').map(Number) ?? PLACES[land.town!.name].spot, q = land.lane(TOWN + y, x, a * Math.PI / 180 + land.town!.psi); car.place(road, q.s, q.d, 0, q.yaw); } else car.place(road, Number(query.get('at')) || (route ? 12 : 60), 0, 0);
 
   // ---- drawing
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -160,20 +162,21 @@ async function boot(): Promise<void> {
   const applyTune = (): void => {
     crash.retune(); const fit = garage.build();
     if (!tokyo) { sun.intensity = K.sunLight; if (sky) sky.intensity = K.skyLight; model.sky?.(K.skyLight / K_START.skyLight); } renderer.toneMappingExposure = K.exposure * (tokyo && garage.open === 'garage' ? 2.6 : 1); // lamps on, to judge the paint
-    car.setSpec(fit.spec, fit.tune); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState();
+    car.setSpec(fit.spec, fit.tune); if (!land) traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState();
   };
   const panel = settings.dev ? new Panel(settings, preset, applyTune) : null;
   const bank = new Bank(localStorage), earner = new Earner(bank), dress = (w: Readonly<Wearing>): void => ride.dress(w);
   let busy = false; // was there traffic before the garage
   const room = studio(), indoors = (on: boolean): void => { if (roadMesh) { roadMesh.group.visible = skids.mesh.visible = !on; room.visible = on; } }; // the night map is its own backdrop
   flat.add(room);
+  const chart = land ? new Chart(land, () => car.pose) : undefined;
   const garage = new Garage({
-    bank, dress, retune: () => applyTune(), key: (code) => act(code),
+    chart, bank, dress, retune: () => applyTune(), key: (code) => act(code),
     base: () => ({ spec: SPECS[preset], tune: settings.tunes[preset], preset }),
     enter: () => { busy = traffic.enabled; reset(0); traffic.setEnabled(false, car); indoors(true); applyTune(); },
     leave: () => { indoors(false); applyTune(); reset(20); if (busy) traffic.setEnabled(true, car); showState(); },
     hush: (on) => { input.clear(); last = 0; sound.setPaused(on || document.hidden); },
-    words: () => ({ map: route ? 'Tokyo night' : 'Highway', sound: sound.muted ? 'Off' : 'On', fix: earner.repair(car.hurt) ? `$${earner.repair(car.hurt)}` : 'Free' }),
+    words: () => ({ map: land ? (land.inTown ? PLACES[land.town!.name].title : `On the way to ${PLACES[land.trip!.to].title}`) : route ? 'Tokyo night' : 'Highway', sound: sound.muted ? 'Off' : 'On', fix: earner.repair(car.hurt) ? `$${earner.repair(car.hurt)}` : 'Free' }),
   });
   earner.onEvent = (kind, amount) => hud.pay(kind, amount);
   dress(bank.wearing);
@@ -193,10 +196,9 @@ async function boot(): Promise<void> {
   };
   const showState = (): void => {
     hud.setLive('car', CAR_WORDS[driving]); hud.setLive('feel', /drift/.test(preset) ? 'Drift' : 'Grip'); hud.setLive('siren', ride.beacon ? (ride.beacon.on ? 'On' : 'Off') : '');
-    hud.setLive('traffic', traffic.enabled ? `On, ${Math.round(settings.density * 100)}%` : 'Off');
     hud.setLive('sound', sound.muted ? 'Off' : 'On');
     hud.setLive('rain', shower ? RAIN_WORDS[shower.weather.mode] : 'Off');
-    hud.setLive('map', route ? 'Tokyo night' : 'Highway');
+    hud.setLive('map', land ? '' : route ? 'Tokyo night' : 'Highway');
     input.touch?.label('car', SPECS[preset].name); input.touch?.label('sound', sound.muted ? 'Sound off' : 'Sound on');
   };
   let change: (id: CarId) => Promise<void> = async () => {}; // ready once everything is loaded
@@ -213,7 +215,7 @@ async function boot(): Promise<void> {
       case 'KeyF': if (ride.beacon) { ride.beacon.on = !ride.beacon.on; hud.toast(ride.beacon.on ? 'Siren on' : 'Siren off'); } else hud.toast('Only the police car has a siren. Press C'); break;
       case 'KeyV': if (shower) hud.toast(`Rain: ${RAIN_WORDS[shower.next()].toLowerCase()}`); break;
       case 'KeyH': hud.toggleHelp(); break;
-      case 'KeyN': localStorage.setItem('cutup.map', route ? 'highway' : 'tokyo'); location.search = ''; break;
+      case 'KeyN': if (chart) { garage.show('map'); break; } localStorage.setItem('cutup.map', route ? 'highway' : 'tokyo'); location.search = ''; break;
     }
     showState();
   };

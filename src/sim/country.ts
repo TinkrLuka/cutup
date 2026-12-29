@@ -1,7 +1,7 @@
 import { AREAS } from '../areas/index.ts';
 import { BEYOND, depth, fieldOf, gatesOf, netOf, onLane, rimOf, type LaneSpot, type Spot, type AreaMap, type Field, type Gate, type Net } from './area.ts';
 import { Endless, Part, type Placed } from './endless.ts';
-import { GROUND, LINKS, START, type Link } from './japan.ts';
+import { GROUND, LINKS, PLACES, START, type Link } from './japan.ts';
 import { rampDown, rampUp, themeOf, type PartPlan } from './places.ts';
 import { Rng } from './rng.ts';
 import type { RoadPoint, RoadPos } from './road.ts';
@@ -40,6 +40,9 @@ export class Country extends Endless {
   arrival: Placed[] = [];
   trip: Trip | null = null;
   private luck: Rng;
+  /** How full the streets or the road are tonight: by place, and by luck. Now and then a jam, now and then nobody. */
+  full = 1;
+  private fate(range: [number, number]): number { const r = this.luck.next(), v = range[0] + (range[1] - range[0]) * this.luck.next(); return r < 0.12 ? v * 0.45 : r > 0.88 ? v * 1.3 : v; }
   /** a town is needed soon: work out its meshes; and it is set down now */
   onSoon: (name: string) => void = () => {};
   onTown: (t: Town) => void = () => {};
@@ -51,7 +54,7 @@ export class Country extends Endless {
   constructor(seed = 3, first = START) {
     super(seed, undefined, false);
     this.luck = new Rng(seed + 31);
-    this.settle(AREAS[first] ? first : START, 0, 0, 0); this.inTown = true;
+    this.settle(AREAS[first] ? first : START, 0, 0, 0); this.inTown = true; this.full = this.fate(PLACES[this.town!.name].busy);
   }
 
   /** Put a town into the world. */
@@ -153,13 +156,13 @@ export class Country extends Endless {
     each((q) => { this.at(q.s, p); old.push({ x: p.x + Math.cos(p.psi) * q.d, z: p.z + Math.sin(p.psi) * q.d, psi: p.psi + q.yaw, k: 0 }); spots.push(q); });
     if (!this.inTown) { // onto the streets
       if (this.arriving) { this.arrival = this.chain.splice(0); this.cameBy = this.trip!.gate; } else { const e = { gate: this.leftBy, chain: this.chain.splice(0), trip: this.trip! }; this.exits = [...this.exits.filter((q) => q.gate !== e.gate), e]; }
-      this.inTown = true; this.arriving = false; this.trip = null;
+      this.inTown = true; this.arriving = false; this.trip = null; this.full = this.fate(PLACES[t.name].busy);
     } else {
       const gate = t.gates.findIndex((g) => this.past(g, me.d, me.s - TOWN) > 26);
       let e = this.exits.find((q) => q.gate === gate);
       if (!e) { this.arrival = []; e = this.wayOut(gate); this.onPlan(e.chain[0].part); this.onPlace(e.chain[0]); } // back the way you came
       this.exits = this.exits.filter((q) => q !== e); this.chain.splice(0, this.chain.length, ...e.chain); this.trip = e.trip; this.leftBy = gate; this.arrival = [];
-      this.inTown = false; this.arriving = false; this.coming = this.onward(this.trip) as Part; if (this.coming) this.onPlan(this.coming); this.onSoon(this.trip.to);
+      this.inTown = false; this.arriving = false; this.full = this.fate(e.trip.link.busy); this.coming = this.onward(this.trip) as Part; if (this.coming) this.onPlan(this.coming); this.onSoon(this.trip.to);
     }
     const o: RoadPos = { s: 0, d: 0 };
     old.forEach((w, i) => { this.project(w.x, w.z, this.inTown ? TOWN : 0, o); this.at(o.s, p); const q = spots[i]; q.s = o.s; q.d = o.d; q.yaw = Math.atan2(Math.sin(w.psi - p.psi), Math.cos(w.psi - p.psi)); });

@@ -154,14 +154,14 @@ test('driving through traffic pays, without costing time', async (t) => {
   assert.ok(bank.money > 10); assert.ok(ms / n < 0.02);
 });
 
-test('old slider changes: kept in a backup, the car starts clean, road and camera choices stay', () => {
+test('old slider changes: kept in a backup, the car starts clean, camera choices stay', () => {
   const g = globalThis as { localStorage?: Storage }, had = Object.getOwnPropertyDescriptor(g, 'localStorage'), store = memory();
   Object.defineProperty(g, 'localStorage', { value: store, configurable: true, writable: true });
   try {
     const old = '{"grip/tune.mass":2700,"grip/car.gears.0":5,"gravity":3,"density":0.5,"camera.volume":0.2}';
     store.setItem('cutup.settings.v2', old);
     const s = new Settings();
-    assert.equal(s.tunes.grip.mass, 1270); assert.equal(K.gravity, 9.81); assert.equal(s.density, 0.5); assert.equal(s.camera.volume, 0.2);
+    assert.equal(s.tunes.grip.mass, 1270); assert.equal(K.gravity, 9.81); assert.equal(s.camera.volume, 0.2);
     assert.equal(JSON.parse(store.getItem(BACKUP)!)['cutup.settings.v2'], old); assert.equal(store.getItem('cutup.settings.v2'), null);
     // the developer page keeps its own changes, and they never reach the game
     const dev = new Settings(true); dev.tunes.grip.mass = 2000; dev.save(); dev.reset('grip'); dev.tunes.grip.mass = 2000; dev.save();

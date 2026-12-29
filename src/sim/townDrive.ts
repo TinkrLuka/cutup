@@ -19,8 +19,9 @@ export class TownDrive {
   private spot: LaneSpot = { x: 0, y: 0, psi: 0 }; private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }; private pos: RoadPos = { s: 0, d: 0 };
   /** things in the way that do not follow lanes: you, and broken cars */
   private blocks: { x: number; y: number; r: number; v: number; h: number; who: number }[] = []; private me = { x: 0, y: 0 };
-  /** share of the usual number of cars, by place and luck */
-  crowd = 1;
+  private space = 0;
+  /** metres of lane around you */
+  room(): number { if (this.tick % 60 === 1 || !this.space) { this.space = 0; for (const l of this.lanes()) if (!l.turn) { const p = onLane(l, l.long / 2, this.spot); if (Math.hypot(p.x - this.me.x, p.y - this.me.y) < REACH) this.space += l.long; } } return this.space; }
 
   constructor(t: Traffic, many: number) {
     this.t = t; this.many = many; const f = (): Float64Array => new Float64Array(many);

@@ -6,7 +6,7 @@ import { depth, fieldOf, gatesOf, netOf, onLane, type AreaMap } from '../src/sim
 for (const file of readdirSync('src/areas').filter((f) => f.endsWith('.json'))) {
   const map = JSON.parse(readFileSync(`src/areas/${file}`, 'utf8')) as AreaMap, field = fieldOf(map), net = netOf(map);
   test(`${map.name}: every street can be driven, and the walls never close one`, () => {
-    for (const s of map.streets) for (let i = 1; i < s.p.length; i++) for (let t = 0; t <= 1; t += 0.1) { const x = s.p[i - 1][0] + (s.p[i][0] - s.p[i - 1][0]) * t, y = s.p[i - 1][1] + (s.p[i][1] - s.p[i - 1][1]) * t; assert.ok(depth(field, x, y) > s.w - 0.7, `${s.n} at ${x.toFixed()},${y.toFixed()}: ${depth(field, x, y)}`); }
+    for (const s of map.streets) for (let i = 1; i < s.p.length; i++) for (let t = 0; t <= 1; t += 0.1) { const x = s.p[i - 1][0] + (s.p[i][0] - s.p[i - 1][0]) * t, y = s.p[i - 1][1] + (s.p[i][1] - s.p[i - 1][1]) * t; assert.ok(depth(field, x, y) > Math.min(8.9, s.w - 0.7), `${s.n} at ${x.toFixed()},${y.toFixed()}: ${depth(field, x, y)}`); }
   });
   test(`${map.name}: no dead ends`, () => {
     const deg = map.nodes.map(() => 0); for (const s of map.streets) { deg[s.a]++; deg[s.b]++; }

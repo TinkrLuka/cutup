@@ -1,5 +1,6 @@
 import type * as THREE from 'three/webgpu';
 import type { CarSpec, PresetId, Tune } from '../sim/params.ts';
+import type { Chart } from '../map/chart.ts';
 import type { Bank } from './bank.ts';
 import { buildCar, measure, type Build, type Stats } from './build.ts';
 import { LOOK_KINDS, LOOKS, type LookKind, type Wearing } from './looks.ts';
@@ -19,6 +20,8 @@ export interface Game {
   /** any screen opened or closed */
   hush(on: boolean): void;
   key(code: string): void;
+  /** the map of the country, if there is one */
+  chart?: Chart;
   words(): { map: string; sound: string; fix: string };
 }
 
@@ -46,7 +49,7 @@ const FRONT: [number, number, number] = [0.72, 0.15, 7.4];
 
 /** The pause menu and the garage. Built once, asleep while you drive. */
 export class Garage {
-  open: 'pause' | 'garage' | null = null;
+  open: 'pause' | 'garage' | 'map' | null = null;
   private game: Game;
   private root = document.createElement('div');
   private tab = 0;
@@ -104,7 +107,8 @@ export class Garage {
     cam.updateProjectionMatrix();
   }
 
-  show(what: 'pause' | 'garage'): void {
+  show(what: 'pause' | 'garage' | 'map'): void {
+    if (what === 'map') this.game.chart?.open();
     if (this.open === what) return;
     const from = this.open;
     this.open = what; this.note = ''; this.side = 'tabs'; this.line = 0;
@@ -159,6 +163,7 @@ export class Garage {
     if (id === 'resume') this.close();
     else if (id === 'garage') this.show('garage');
     else if (id === 'fix') { this.close(); this.game.key('KeyR'); }
+    else if (id === 'map' && this.game.chart) this.show('map');
     else { this.game.key(id === 'map' ? 'KeyN' : 'KeyM'); this.line = i; this.draw(); }
   }
 
@@ -166,6 +171,10 @@ export class Garage {
     const up = code === 'ArrowUp' || code === 'KeyW', down = code === 'ArrowDown' || code === 'KeyS', go = code === 'Enter' || code === 'NumpadEnter' || code === 'Space';
     if (repeat && !up && !down) return;
     if (code === 'Escape' || code === 'KeyP') { this.close(); return; }
+    if (this.open === 'map') {
+      const c = this.game.chart!; if (code === 'KeyN') { this.close(); return; } if (go) { c.start(); return; }
+      const x = code === 'ArrowRight' || code === 'KeyD' ? 1 : code === 'ArrowLeft' || code === 'KeyA' ? -1 : 0, y = down ? 1 : up ? -1 : 0; if (x || y) { c.move(x, y); this.draw(); } return;
+    }
     if (this.open === 'pause') {
       if (up || down) { this.line = (this.line + (up ? PAUSE.length - 1 : 1)) % PAUSE.length; this.draw(); }
       else if (go) this.pause(this.line);
@@ -181,6 +190,7 @@ export class Garage {
   }
 
   private click(t: HTMLElement): void {
+    const place = t.closest<SVGElement>('[data-place]'); if (place) { this.game.chart!.pick = place.dataset.place!; this.draw(); return; }
     const b = t.closest('button');
     if (!b) return;
     const d = b.dataset;
@@ -188,13 +198,14 @@ export class Garage {
     else if (d.tab) { this.side = 'items'; this.goTab(Number(d.tab)); }
     else if (d.item) { this.side = 'items'; this.goItem(Number(d.item)); }
     else if (d.act) this.act();
+    else if (d.start) this.game.chart!.start();
     else if (d.close) this.close();
   }
 
   // ---- the page. Every word in it is the game's own.
   private draw(): void {
     const keep = [...this.root.querySelectorAll('nav, section')].map((e) => e.scrollTop);
-    this.root.innerHTML = this.open === 'pause' ? this.pausePage() : this.garagePage();
+    this.root.innerHTML = this.open === 'map' ? this.game.chart!.page() : this.open === 'pause' ? this.pausePage() : this.garagePage();
     this.root.querySelectorAll('nav, section').forEach((e, i) => { e.scrollTop = keep[i] ?? 0; });
     const f = this.root.querySelector<HTMLElement>('[data-on]');
     f?.focus({ preventScroll: true }); f?.scrollIntoView({ block: 'nearest' });

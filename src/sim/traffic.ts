@@ -377,7 +377,7 @@ export class Traffic {
 
   /** Keep the streets around you as busy as the place is. */
   private townsfolk(road: Country, car: Car): void {
-    const near = road.inTown, want = Math.round(this.target * this.streets.crowd * (near ? 1 : 0.55)); let n = 0; for (let i = 0; i < MAX_TRAFFIC; i++) if (this.live[i] && this.town[i]) n++;
+    const near = road.inTown, want = Math.min(this.limit, Math.round(this.streets.room() / 34 * (near ? road.full : 0.5))); let n = 0; for (let i = 0; i < MAX_TRAFFIC; i++) if (this.live[i] && this.town[i]) n++;
     if (!near && road.toEnd(car.pose.s) > 330) return;
     const first = n === 0; let left = first ? want : this.tick % 9 === 0 ? 1 : 0;
     for (let i = MAX_TRAFFIC - 1; i >= 0 && left > 0 && n < want; i--) if (!this.live[i]) { left--; if (this.streets.spawn(i, this.rng, first && near)) { this.streets.land(i, road); n++; } }

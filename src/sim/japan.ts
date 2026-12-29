@@ -4,11 +4,50 @@
 /** height of the ground in towns */
 export const GROUND = 0;
 export const START = 'shibuya';
-export interface Stop { theme: string; name: string; /** degrees east and north */ at: [number, number] }
-export interface Link { a: string; /** which way out of a */ ga: string; b: string; gb: string; via: Stop[] }
+export interface Place {
+  title: string; /** the region, for the map */ part: string; /** one line about it */ about: string;
+  /** degrees east and north */ at: [number, number];
+  /** where you start: metres east and north of its middle, and heading */ spot: [number, number, number];
+  /** how full its streets are, from a quiet night to a busy one: 1 is one car to every 34 m of lane */ busy: [number, number];
+}
+export const PLACES: Record<string, Place> = {
+  shibuya: { title: 'Shibuya', part: 'Tokyo', about: 'The crossing', at: [139.7005, 35.6595], spot: [-70, 2, 95], busy: [0.45, 0.72] },
+  kabukicho: { title: 'Shinjuku', part: 'Tokyo', about: 'Kabukicho, signs up to the roofs', at: [139.702, 35.6945], spot: [90, -100, 0], busy: [0.34, 0.6] },
+  ginza: { title: 'Ginza', part: 'Tokyo', about: 'Wide avenues, glass fronts', at: [139.765, 35.6717], spot: [-110, -130, 45], busy: [0.36, 0.6] },
+  tokyotower: { title: 'Tokyo Tower', part: 'Tokyo', about: 'Shiba, under the red tower', at: [139.7454, 35.6586], spot: [-150, 150, 160], busy: [0.4, 0.8] },
+  yanaka: { title: 'Yanaka', part: 'Tokyo', about: 'Quiet lanes, poles and wires', at: [139.7665, 35.7265], spot: [-150, 100, 0], busy: [0.12, 0.35] },
+  minatomirai: { title: 'Yokohama', part: 'Yokohama', about: 'Harbour with the big wheel', at: [139.632, 35.4545], spot: [120, 210, 60], busy: [0.35, 0.8] },
+  magome: { title: 'Magome', part: 'Kiso valley', about: 'Post town from the age of the samurai', at: [137.568, 35.5265], spot: [-118, -51, 40], busy: [0.06, 0.2] },
+  gion: { title: 'Kyoto', part: 'Kansai', about: 'Gion, wooden houses and lanterns', at: [135.775, 35.0037], spot: [5, -60, 180], busy: [0.25, 0.6] },
+  dotonbori: { title: 'Osaka', part: 'Kansai', about: 'Dotonbori, along the canal', at: [135.5013, 34.6687], spot: [-80, 180, 180], busy: [0.6, 1.05] },
+  himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [0, -60, 8], busy: [0.25, 0.6] },
+  onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
+};
 
+export interface Stop { theme: string; name: string; /** degrees east and north */ at: [number, number] }
+export interface Link { a: string; /** which way out of a */ ga: string; b: string; gb: string; via: Stop[]; /** how full the road is */ busy: [number, number] }
 const stop = (theme: string, name: string, east: number, north: number): Stop => ({ theme, name, at: [east, north] });
+const CITY: [number, number] = [0.6, 1], LAND: [number, number] = [0.3, 0.7], WILD: [number, number] = [0.12, 0.4];
 export const LINKS: Link[] = [
-  { a: 'shibuya', ga: 'Ginza', b: 'shibuya', gb: 'Bay', via: [stop('office canyon', 'Akasaka', 139.737, 35.672), stop('rainbow bridge', 'Rainbow Bridge', 139.7636, 35.6365)] },
-  { a: 'shibuya', ga: 'Yokohama', b: 'shibuya', gb: 'Shinjuku', via: [stop('old town', 'Setagaya', 139.65, 35.645), stop('white tunnel', 'Yamate Tunnel', 139.685, 35.69)] },
+  // Tokyo
+  { a: 'shibuya', ga: 'Shinjuku', b: 'kabukicho', gb: 'Shibuya', busy: CITY, via: [stop('white tunnel', 'Yamate Tunnel', 139.685, 35.677)] },
+  { a: 'shibuya', ga: 'Ginza', b: 'ginza', gb: 'Shibuya', busy: CITY, via: [stop('office canyon', 'Akasaka', 139.737, 35.672)] },
+  { a: 'shibuya', ga: 'Bay', b: 'tokyotower', gb: 'Shibuya', busy: CITY, via: [stop('loop', 'Ichinohashi Junction', 139.737, 35.6545)] },
+  { a: 'ginza', ga: 'Shiba', b: 'tokyotower', gb: 'Ginza', busy: CITY, via: [stop('office canyon', 'Shimbashi', 139.757, 35.666)] },
+  { a: 'ginza', ga: 'Yanaka', b: 'yanaka', gb: 'Ginza', busy: CITY, via: [stop('old town', 'Ueno', 139.777, 35.712)] },
+  { a: 'kabukicho', ga: 'Yanaka', b: 'yanaka', gb: 'Shinjuku', busy: CITY, via: [stop('old town', 'Waseda', 139.722, 35.709)] },
+  { a: 'yanaka', ga: 'Nikko', b: 'kabukicho', gb: 'Nikko', busy: WILD, via: [stop('pass', 'Irohazaka, Nikko', 139.52, 36.735), stop('yellow tunnel', 'Asukayama Tunnel', 139.735, 35.752)] },
+  // the bay
+  { a: 'ginza', ga: 'Bay', b: 'minatomirai', gb: 'Bay', busy: LAND, via: [stop('rainbow bridge', 'Rainbow Bridge', 139.7636, 35.6365), stop('bay road', 'Daikoku', 139.677, 35.459)] },
+  { a: 'tokyotower', ga: 'Bay', b: 'minatomirai', gb: 'Tokyo', busy: LAND, via: [stop('yellow tunnel', 'Haneda Tunnel', 139.765, 35.56)] },
+  { a: 'shibuya', ga: 'Yokohama', b: 'minatomirai', gb: 'Hakone', busy: LAND, via: [stop('old town', 'Setagaya', 139.65, 35.645)] },
+  // west
+  { a: 'kabukicho', ga: 'Nagano', b: 'magome', gb: 'Tokyo', busy: WILD, via: [stop('white tunnel', 'Sasago Tunnel', 138.79, 35.61), stop('pass', 'Kiso valley', 137.7, 35.7)] },
+  { a: 'minatomirai', ga: 'Kyoto', b: 'gion', gb: 'Yokohama', busy: LAND, via: [stop('pass', 'Hakone', 139.02, 35.23), stop('old town', 'Nagoya', 136.9, 35.17)] },
+  { a: 'magome', ga: 'Kyoto', b: 'gion', gb: 'Nagano', busy: WILD, via: [stop('yellow tunnel', 'Enasan Tunnel', 137.6, 35.44)] },
+  { a: 'gion', ga: 'Osaka', b: 'dotonbori', gb: 'Kyoto', busy: LAND, via: [stop('loop', 'Umeda', 135.497, 34.705)] },
+  { a: 'dotonbori', ga: 'Himeji', b: 'himeji', gb: 'Osaka', busy: LAND, via: [stop('bay road', 'Kobe harbour', 135.21, 34.68)] },
+  { a: 'gion', ga: 'Osaka', b: 'himeji', gb: 'Kyoto', busy: WILD, via: [stop('pass', 'Tamba hills', 135.2, 35.02)] },
+  { a: 'himeji', ga: 'Onomichi', b: 'onomichi', gb: 'Himeji', busy: WILD, via: [stop('white tunnel', 'Bizen Tunnel', 134.18, 34.75)] },
+  { a: 'dotonbori', ga: 'Onomichi', b: 'onomichi', gb: 'Osaka', busy: WILD, via: [stop('rainbow bridge', 'Seto Bridge', 133.81, 34.4)] },
 ];
