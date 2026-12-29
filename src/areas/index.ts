@@ -11,9 +11,10 @@ import kabukicho from './kabukicho.json' with { type: 'json' };
 import magome from './magome.json' with { type: 'json' };
 import minatomirai from './minatomirai.json' with { type: 'json' };
 import onomichi from './onomichi.json' with { type: 'json' };
+import sapporo from './sapporo.json' with { type: 'json' };
 import shibuya from './shibuya.json' with { type: 'json' };
 import tokyotower from './tokyotower.json' with { type: 'json' };
 import yanaka from './yanaka.json' with { type: 'json' };
 
 // Every place with a street map of its own. Street plans and house outlines: (c) OpenStreetMap contributors, ODbL.
-export const AREAS: Record<string, AreaMap> = Object.fromEntries([shibuya, kabukicho, ginza, tokyotower, asakusa, yanaka, denenchofu, minatomirai, daikoku, fujiyoshida, magome, gion, dotonbori, himeji, onomichi].map((m) => [m.name, m as unknown as AreaMap]));
+export const AREAS: Record<string, AreaMap> = Object.fromEntries([shibuya, kabukicho, ginza, tokyotower, asakusa, yanaka, denenchofu, minatomirai, daikoku, fujiyoshida, magome, gion, dotonbori, himeji, onomichi, sapporo].map((m) => [m.name, m as unknown as AreaMap]));

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
-import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
+import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, snowed, type N } from './night.ts';
 import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, TIN } from './homesShape.ts';
 import { fronts, rooms, street, surface, SURFACE } from './photos.ts';
 
@@ -119,7 +119,7 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
     // hills are a backdrop for the town they stand around: never from behind, never close by
     If(is(HILL).and(positionWorld.sub(cameraPosition).length().lessThan(230).or(dot(eye, normalWorldGeometry).greaterThan(-0.02))), () => { Discard(); });
     If(is(HILL), () => { const t: N = map4(grime.wear, at.yx.div(210)).toVar(); c.assign(vec3(0)); shine.assign(mix(vec3(0.0075, 0.0105, 0.0125), vec3(0.016, 0.021, 0.028), p.y.mul(0.8).add(t.y.mul(0.4)))); });
-    const light: N = lightOn(at, n).toVar(), flat: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(3);
+    c.assign(snowed(c, n, at)); const light: N = lightOn(at, n).toVar(), flat: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(3);
     // wet tiles and glass take up the glow of the sky over the city
     // snow under a clear night sky; the forests below it lose themselves in the dark
     const far: N = vec3(0).toVar(); If(is(FUJI), () => {

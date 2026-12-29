@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3, exp } from 'three/tsl';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
-import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, inStreet, inTunnel, lampLight, map4, night, roadNormal, roadPlace, townDeep, type N } from './night.ts';
+import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, inStreet, inTunnel, lampLight, map4, night, roadNormal, roadPlace, snowed, townDeep, type N } from './night.ts';
 import type { Mirror } from './mirror.ts';
 
 /** 0 = dry, 1 = just rained */
@@ -131,6 +131,7 @@ export function concrete(mirror?: Mirror): THREE.MeshBasicNodeMaterial {
     c = mix(c, hash1(panel.mul(3).add(floor(up.mul(9)))).greaterThan(0.8).select(vec3(0.4), vec3(0.028)), rub.mul(0.8));
     c = c.mul(float(1).sub(a.z.mul(0.4))).mul(float(1).sub(joint.mul(0.8)));
     c = c.mul(0.8); // damp
+    c = snowed(c, n, at);
     const cars: N = carLight(at, n).toVar();
     const bounce: N = vec3(0.022, 0.022, 0.026).mul(smoothstep(3, 0, up).mul(0.8).add(0.35));
     const light: N = lampLight(at, n).add(cars.xyz).add(bounce).add(dotLight(at, n));
@@ -146,7 +147,7 @@ export function metal(): THREE.MeshBasicNodeMaterial {
     const at: N = roadPlace().toVar(), n: N = roadNormal(), k: N = attribute('data', 'vec4');
     const w: N = map4(grime.wear, vec2(at.x.add(at.y), at.z).div(3)).toVar();
     const rust: N = smoothstep(0.72, 0.9, w.w.mul(0.5).add(w.y.mul(0.55)));
-    const c: N = mix(k.xyz.mul(w.z.mul(k.w.lessThan(0).select(float(0.2), float(0.5))).add(0.65)), vec3(0.09, 0.045, 0.022), rust.mul(k.w.lessThan(0).select(float(0.18), float(0.7))));
+    const c: N = snowed(mix(k.xyz.mul(w.z.mul(k.w.lessThan(0).select(float(0.2), float(0.5))).add(0.65)), vec3(0.09, 0.045, 0.022), rust.mul(k.w.lessThan(0).select(float(0.18), float(0.7)))), n, at);
     const light: N = lampLight(at, n).add(carLight(at, n).xyz).add(vec3(0.03, 0.028, 0.03)).toVar();
     // things under flood light, far from the street lamps: data w below 0 says how bright
     const turnTo: N = normalWorldGeometry, flood: N = k.w.negate().max(0).mul(turnTo.y.mul(0.35).add(turnTo.x.mul(0.3)).add(turnTo.z.mul(0.18)).add(0.55)).mul(exp(at.z.max(0).mul(-0.016))).mul(0.5);

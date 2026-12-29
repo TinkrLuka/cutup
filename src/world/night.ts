@@ -50,6 +50,8 @@ export const night = {
   townAt: uniform(new THREE.Vector2()).setGroup(renderGroup) as N,
   /** what the narrow lanes of the town are paved with: 0 asphalt and pavement, 1 granite slabs, 2 slabs between field stones, 3 asphalt from wall to wall, 4 none: there the same picture marks lawns */
   paving: uniform(0).setGroup(renderGroup) as N,
+  /** 1 in deep winter: whatever faces the sky is white */
+  snow: uniform(0).setGroup(renderGroup) as N,
   /** 1 where the road runs through open country */
   rural: uniform(0).setGroup(renderGroup) as N,
   byPart: uniform(0).setGroup(renderGroup) as N,
@@ -208,6 +210,8 @@ export const dotLight = (at: N, n: N): N => {
   const near: N = clamp(dot(n, v).div(r2.sqrt()).mul(0.7).add(0.3), 0, 1).div(r2).mul(0.05).mul(smoothstep(0.05, -0.12, up));
   return vec3(0.6, 0.8, 1).mul(near).mul(dotPower(mod(floor(at.x.sub(night.first).div(DOT)), 8))).mul(night.dots).mul(float(1).sub(inTunnel(at.x))).mul(float(1).sub(inStreet(at.x)));
 };
+/** Snow lying on what faces the sky, thin and broken at its rim. */
+export const snowed = (c: N, n: N, at: N): N => mix(c, vec3(0.62, 0.65, 0.7), smoothstep(0.45, 0.8, n.z.add(map4(grime.wear, at.xy.div(1.7)).y.sub(0.5).mul(0.3))).mul(night.snow));
 export const HAZE = vec3(0.021, 0.0195, 0.025) as N;
 export const hazed = (col: N): N => {
   const far: N = length(positionWorld.sub(cameraPosition));

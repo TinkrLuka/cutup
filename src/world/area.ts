@@ -2,15 +2,16 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraPosition, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { GREEN, RED, ROUNDTRIP, YELLOW as AMBER } from '../sim/area.ts';
 import type { Mirror } from './mirror.ts';
-import { carLight, cover, grime, hash, hash1, hazed, inFront, lampLight, map4, night, roadNormal, roadPlace, townDeep, townLane, type N } from './night.ts';
+import { carLight, cover, grime, hash, hash1, hazed, inFront, lampLight, map4, night, roadNormal, roadPlace, snowed, townDeep, townLane, type N } from './night.ts';
 import { roadSignLook } from './roadSigns.ts';
 import { rooms, surface, SURFACE, turf as sward } from './photos.ts';
+import { susukinoLook } from './susukino.ts';
 import { asphalt, type Ground } from './surface.ts';
 
 // How the ground of a town looks. Its shapes are in areaShape.ts. Where the road ends the material reads from the same field the walls come from.
 
-export type AreaStuff = 'area-water' | 'area-glass' | 'area-floor' | 'area-paint' | 'area-kerb' | 'area-signal' | 'road-sign';
-export const areaMaterials = (mirror: Mirror): Record<AreaStuff, THREE.Material> => ({ 'area-water': waterLook(mirror), 'area-glass': glassLook(), 'area-floor': floorLook(mirror), 'area-paint': inFront(paintLook(mirror), 0.0006), 'area-kerb': kerbLook(), 'area-signal': inFront(signalLook(), 0.0008), 'road-sign': inFront(roadSignLook(), 0.0004) });
+export type AreaStuff = 'area-water' | 'area-glass' | 'area-floor' | 'area-paint' | 'area-kerb' | 'area-signal' | 'area-snow' | 'area-ads' | 'road-sign';
+export const areaMaterials = (mirror: Mirror): Record<AreaStuff, THREE.Material> => ({ 'area-water': waterLook(mirror), 'area-glass': glassLook(), 'area-floor': floorLook(mirror), 'area-paint': inFront(paintLook(mirror), 0.0006), 'area-kerb': kerbLook(), 'area-signal': inFront(signalLook(), 0.0008), 'area-snow': snowLook(), 'area-ads': susukinoLook(), 'road-sign': inFront(roadSignLook(), 0.0004) });
 
 /** Asphalt up to the kerb, pavement behind it: slabs, the yellow strip for the blind, stains. */
 function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
@@ -41,6 +42,12 @@ function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
       const yard: N = smoothstep(1.15, 1.35, q.sub(mix(float(2.5), float(0), lane))).mul(smoothstep(-0.6, -0.4, spot)).toVar(), grass1: N = sward(at.yx, 2.7).mul(0.55), pebble: N = hash(floor(at.yx.div(0.035))).mul(smoothstep(0.03, 0.008, w)).mul(0.5).add(0.7), gravel: N = vec3(0.155, 0.142, 0.122).mul(pebble).mul(near.w.mul(0.5).add(0.7));
       const weeds: N = smoothstep(0.42, 0.62, wide.y.mul(0.6).add(far.z.mul(0.45))); base.assign(mix(base, mix(gravel, grass1, weeds).mul(wide.z.mul(0.5).add(0.6)), yard)); slab.assign(slab.mul(yard.oneMinus())); dry.assign(max(dry, yard)); matte.assign(yard);
     });
+    // deep winter: the road is ploughed and salted, black and wet, with slush along its edges; the pavements are white with a trodden path
+    If(night.snow.greaterThan(0.5), () => {
+      const lump: N = wide.y.mul(0.5).add(near.z.mul(0.2)).add(wide.w.mul(0.3)), road: N = smoothstep(0.52, 0.72, lump.add(smoothstep(-1.7, -0.1, q).mul(0.42)).sub(0.02)).mul(pave.oneMinus()).mul(0.8), trod: N = smoothstep(1.0, 0.35, abs(q.sub(2.6))), walked: N = smoothstep(0.62, 0.5, lump.add(trod.mul(-0.2)).add(0.16)).mul(pave);
+      const deep: N = max(road, pave.mul(walked.mul(0.85).oneMinus())).toVar(), prints: N = map4(grime.asphalt, at.yx.div(3.1)).z, white: N = mix(vec3(0.46, 0.48, 0.52), vec3(0.2, 0.2, 0.205), max(road.mul(0.75), pave.mul(trod).mul(0.35))).mul(prints.mul(0.35).add(0.78)).mul(far.z.mul(0.2).add(0.88));
+      base.assign(mix(base, white, deep)); matte.assign(max(matte, deep)); dry.assign(max(dry, deep)); paint.assign(paint.mul(deep.oneMinus()));
+    });
     paint.assign(paint.mul(pave.oneMinus()));
   } });
 }
@@ -57,7 +64,11 @@ function paintLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
   return asphalt(mirror, { free: true, lines: () => float(0) as N, ground: ({ near, wide, far, base, paint, dry }: Ground) => {
     const k: N = attribute('data', 'vec4'), t: N = uv(), gone: N = smoothstep(0.42, 1, wide.w.mul(0.55).add(far.z.mul(0.3)).add(near.z.oneMinus().mul(0.4))).mul(0.8).toVar(), wx: N = max(fwidth(t.x), fwidth(t.y)).max(0.0008).toVar();
     const said: N = texture(text, vec2(k.y.add(t.x).div(4), t.y)).r, white: N = mix(vec3(0.36, 0.35, 0.32), vec3(0.62, 0.61, 0.57), wide.z.mul(0.6).add(near.w.mul(0.4))), amber: N = vec3(0.56, 0.35, 0.04);
-    If(k.x.greaterThan(5.5), () => { const on: N = smoothstep(0.35, 0.65, said).mul(gone.oneMinus()); base.assign(mix(base, mix(white, amber, step(0.5, k.y)), on)); paint.assign(on.mul(0.75)); })
+    If(k.x.greaterThan(6.5), () => { // a tramway: two rails in a bed of worn red paving. uv: metres across and along
+      const x: N = abs(t.x), rail: N = cover(abs(x.sub(0.534)), 0.034, wx), groove: N = cover(abs(x.sub(0.482)), 0.02, wx), row: N = floor(t.y.div(0.11)), brick: N = vec2(t.x.div(0.22).add(mod(row, 2).mul(0.5)), t.y.div(0.11)), e: N = abs(fract(brick).sub(0.5)), seam: N = max(smoothstep(0.44, 0.48, e.x), smoothstep(0.4, 0.47, e.y)).mul(smoothstep(0.04, 0.012, wx)), tone: N = hash(floor(brick)).mul(0.35).add(0.75);
+      const bed: N = mix(vec3(0.17, 0.078, 0.055), vec3(0.12, 0.085, 0.07), wide.y).mul(mix(float(0.92), tone, smoothstep(0.08, 0.02, wx))).mul(seam.mul(-0.45).add(1)).mul(near.w.mul(0.4).add(0.8)).mul(smoothstep(0.09, 0, abs(x.sub(0.53))).mul(-0.3).add(1));
+      base.assign(mix(mix(bed, vec3(0.012), groove), vec3(0.34, 0.33, 0.32), rail)); paint.assign(rail.mul(0.25));
+    }).ElseIf(k.x.greaterThan(5.5), () => { const on: N = smoothstep(0.35, 0.65, said).mul(gone.oneMinus()); base.assign(mix(base, mix(white, amber, step(0.5, k.y)), on)); paint.assign(on.mul(0.75)); })
       .ElseIf(k.x.greaterThan(4.5), () => { // cut out and filled again: newer and darker, or older and paler, sealed with tar along the edge
         const edge: N = min(min(t.x, k.y.sub(t.x)), min(t.y, k.z.sub(t.y))).add(wide.w.sub(0.5).mul(0.03)), inside: N = smoothstep(0, 0.02, edge), seam: N = smoothstep(0.045, 0.02, abs(edge.sub(0.02))).mul(smoothstep(0.06, 0.02, wx)); base.assign(base.mul(mix(float(1), mix(float(0.62), float(1.3), step(0.6, k.w)), inside)).mul(seam.mul(-0.75).add(1))); paint.assign(0);
       }).ElseIf(k.x.greaterThan(3.5), () => { // iron: a rim, a ring of long studs, a field of small ones, worn bright on top
@@ -73,9 +84,21 @@ function kerbLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   m.colorNode = Fn(() => {
     const at: N = roadPlace().toVar(), n: N = roadNormal(), p: N = uv(), a: N = map4(grime.concrete, p.div(2.1)).toVar(), w: N = fwidth(p.x).max(0.001), piece: N = floor(p.x.div(0.6)), across: N = fract(p.x.div(0.6));
-    const joint: N = cover(min(across, across.oneMinus()).mul(0.6), 0.006, w).mul(smoothstep(0.12, 0.03, w)).mul(0.6), c: N = mix(vec3(0.2, 0.195, 0.185), vec3(0.34, 0.33, 0.31), a.x).mul(hash1(piece).mul(0.16).add(0.86)).mul(a.y.mul(-0.45).add(1)).mul(smoothstep(-0.05, 0.12, at.z).mul(0.5).add(0.5)).mul(joint.oneMinus());
-    const cars: N = carLight(at, n).toVar();
+    const joint: N = cover(min(across, across.oneMinus()).mul(0.6), 0.006, w).mul(smoothstep(0.12, 0.03, w)).mul(0.6); let c: N = mix(vec3(0.2, 0.195, 0.185), vec3(0.34, 0.33, 0.31), a.x).mul(hash1(piece).mul(0.16).add(0.86)).mul(a.y.mul(-0.45).add(1)).mul(smoothstep(-0.05, 0.12, at.z).mul(0.5).add(0.5)).mul(joint.oneMinus());
+    const cars: N = carLight(at, n).toVar(); c = snowed(c, n, at);
     return hazed(c.mul(lampLight(at, n).add(cars.xyz).add(vec3(0.011, 0.011, 0.015))));
+  })() as N;
+  return m;
+}
+/** Snow heaped up by the plough: white on top, grey where the cars splash it. uv: metres along, height */
+function snowLook(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+  m.colorNode = Fn(() => {
+    const at: N = roadPlace().toVar(), n0: N = roadNormal(), steep: N = smoothstep(0.85, 0.5, n0.z), lying = (t: THREE.Texture, r: number): N => mix(map4(t, at.xy.div(r)), map4(t, vec2(at.x.add(at.y), at.z.mul(1.2)).div(r)), steep), a: N = lying(grime.wear, 2.3).toVar(), b: N = lying(grime.asphalt, 1.1).toVar(), clod: N = lying(grime.wear, 0.62).toVar(), dist: N = positionWorld.sub(cameraPosition).length(), close: N = smoothstep(45, 6, dist);
+    const n: N = normalize(n0.add(vec3(b.y.sub(0.5), b.x.sub(0.5), 0).mul(close.mul(1.1))).add(vec3(a.y.sub(0.5), a.w.sub(0.5), 0).mul(0.3)).add(vec3(clod.y.sub(0.5), clod.z.sub(0.5), 0).mul(close.mul(0.7))));
+    const dirt: N = smoothstep(0.42, 0.02, at.z.add(a.z.sub(0.5).mul(0.3))).mul(0.8).add(smoothstep(0.5, 0.9, a.y.mul(0.4).add(b.z.mul(0.6))).mul(0.25)).min(0.9), c: N = mix(vec3(0.5, 0.525, 0.57), vec3(0.13, 0.123, 0.117), dirt).mul(b.z.mul(0.3).mul(close).add(0.82)).mul(smoothstep(0.62, 0.3, clod.y).mul(-0.16).mul(close).add(1));
+    const cars: N = carLight(at, n).toVar(), around: N = lampLight(at, vec3(0, 0, 1)), light: N = lampLight(at, n).mul(0.75).add(around.mul(0.35)).add(cars.xyz.mul(0.7)).add(vec3(0.02, 0.022, 0.03)); // light wanders about inside snow: its shadows are soft
+    return hazed(c.mul(light));
   })() as N;
   return m;
 }

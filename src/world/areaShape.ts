@@ -9,6 +9,7 @@ import { noticeBoard, waterWheel } from './oldStreet.ts';
 import { bays, depot, glassTower, mast, restHouse, stilts } from './daikoku.ts';
 import { streetSigns } from './roadSignShape.ts';
 import { clockTower, crab, glassBridge, mintGate, redGate } from './landmarks.ts';
+import { susukino } from './susukinoShape.ts';
 import { shopThings } from './pavement.ts';
 import { ADS, BOARDS, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPRIGHT, VENDING, type Cell } from './shibuyaSheet.ts';
 
@@ -20,7 +21,7 @@ type V = [number, number, number];
 const KERB = 0.16, TILE = 200;
 const WHITE = [0.5, 0.5, 0.48, 0.5], DARK = [0.05, 0.052, 0.056, 0.45], POLE = [0.2, 0.21, 0.2, 0.4];
 /** kinds of ground, as the material reads them from data.x */
-export const ROAD = 0, PAINT = 2, YELLOW = 3, STONE = 4, LID = 4, REPAIR = 5, WORDS = 6;
+export const ROAD = 0, PAINT = 2, YELLOW = 3, STONE = 4, LID = 4, REPAIR = 5, WORDS = 6, TRAM = 7;
 
 /** Collects pieces for one material, sorted into squares of the town so that what is out of sight can be left out. */
 export class Pile {
@@ -84,7 +85,7 @@ const inside = (p: Spot[], x: number, y: number): boolean => { let on = false; f
 const GROUNDS: Record<string, number> = { thunder: 13, treasure: 44, hall: 48, pagoda: 20 };
 export function buildTown(map: AreaMap, field: Field): TownMade {
   const net = netOf(map), rim = rimOf(field, 0.04), rnd = new Rng(map.houses.length * 31 + 7), f = (x: number, y: number): number => depth(field, x, y);
-  const floor = new Pile('area-floor', -3), paint = new Pile('area-paint', -2), metal = new Pile('metal', -4), stone = new Pile('area-kerb', -4), glow = new Pile('glow', -4), shop = new Pile('area-shop', -4), sign = new Pile('shibuya-sign', -3), screen = new Pile('shibuya-screen', -3), signal = new Pile('area-signal', -3), concrete = new Pile('concrete', -4), glass = new Pile('area-glass', -4), walls = new Walls(), home = new Pile('area-home', -4), front1 = new Pile('area-wall', -4), retro = map.style === 'retro', style = retro ? 'suburb' : map.style ?? 'neon', quiet = style === 'wood' || style === 'post' || style === 'suburb';
+  const floor = new Pile('area-floor', -3), paint = new Pile('area-paint', -2), metal = new Pile('metal', -4), stone = new Pile('area-kerb', -4), glow = new Pile('glow', -4), shop = new Pile('area-shop', -4), sign = new Pile('shibuya-sign', -3), screen = new Pile('shibuya-screen', -3), signal = new Pile('area-signal', -3), concrete = new Pile('concrete', -4), glass = new Pile('area-glass', -4), snow = new Pile('area-snow', -4), ads = new Pile('area-ads', -3), walls = new Walls(), home = new Pile('area-home', -4), front1 = new Pile('area-wall', -4), retro = map.style === 'retro', style = retro ? 'suburb' : map.style ?? 'neon', quiet = style === 'wood' || style === 'post' || style === 'suburb';
   const lamps: TownLamp[] = [], halo: number[][] = [], sources: TownLamp[] = [];
   const gates = map.gates.map((g) => { const [x, y] = map.nodes[g.node], s = map.streets.find((q) => q.a === g.node || q.b === g.node)!, l = s.a === g.node ? s.p : [...s.p].reverse(); let i = 1; while (i < l.length - 1 && Math.hypot(l[i][0] - x, l[i][1] - y) < 12) i++; return { x, y, a: Math.atan2(x - l[i][0], y - l[i][1]) }; });
   /** beyond a gate the road that leads away takes over */
@@ -191,6 +192,18 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       }
     }
   }
+  // ---- winter: what the plough left along the kerbs. Open at crossings, thinner here and there
+  if (map.snow) for (const loop of rim) {
+    const P: Spot[] = []; { let next = 0; for (let i = 1; i < loop.length; i++) { const a = loop[i - 1], b = loop[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (; next < l; next += 0.55) P.push([a[0] + (b[0] - a[0]) * next / l, a[1] + (b[1] - a[1]) * next / l]); next -= l; } } const n = P.length; if (n < 8) continue;
+    const wave1 = (x: number, y: number, k: number): number => 0.5 + 0.5 * Math.sin(x * 0.61 * k + 1.7 * Math.sin(y * 0.37 * k + 0.6)) * Math.cos(y * 0.53 * k + 1.3 * Math.sin(x * 0.29 * k)), ACROSS = [-0.32, -0.1, 0.2, 0.55, 0.95, 1.35], RISE = [0, 0.42, 0.85, 1, 0.62, 0];
+    const high = P.map(([x, y]) => gone(x, y, -8) || crossing(x, y, 0.5) || parking(x, y) ? 0 : Math.max(0, 0.12 + wave1(x, y, 0.33) * 0.5 + wave1(y, x, 0.9) * 0.3 - (wave1(x + 40, y, 0.13) > 0.78 ? 0.7 : 0))), soft = high.map((h, i) => { if (!h) return 0; let s = 0; for (let k = -3; k <= 3; k++) s += high[(i + k + n) % n]; return s / 7; });
+    const rows = P.map((p, i) => { const a = P[(i + n - 2) % n], b = P[(i + 2) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ox = (b[1] - a[1]) / l, oy = -(b[0] - a[0]) / l, H = soft[i], room = Math.min(1, Math.max(0.35, -f(p[0] + ox * 1.3, p[1] + oy * 1.3) / 1.2)); return ACROSS.map((o, k): V => { const w = o > 0 ? o * room * (0.75 + H * 0.5) : o * Math.min(1, H * 2), x = p[0] + ox * w, y = p[1] + oy * w; return [x, y, k % 5 ? H * RISE[k] * (0.72 + 0.5 * wave1(x + k * 3, y - k * 5, 2.6)) : -0.02]; }); });
+    const up = rows.map((r, i) => r.map((_, k): V => { const a = rows[(i + n - 1) % n][k], b = rows[(i + 1) % n][k], c = r[Math.max(0, k - 1)], d = r[Math.min(5, k + 1)], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]], m: V = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) * (m[2] < 0 ? -1 : 1) || 1; return [m[0] / l, m[1] / l, m[2] / l]; }));
+    const closed = Math.hypot(P[0][0] - P[n - 1][0], P[0][1] - P[n - 1][1]) < 1.2;
+    for (let i = 0; i < n - (closed ? 0 : 1); i++) { const j = (i + 1) % n; if (soft[i] + soft[j] < 0.05) continue; snow.at(P[i][0], P[i][1]); const A = rows[i].map((p, k) => snow.corner(p, up[i][k], i * 0.55, p[2], [])), B = rows[j].map((p, k) => snow.corner(p, up[j][k], i * 0.55 + 0.55, p[2], [])); for (let k = 0; k < 5; k++) { snow.tri(A[k], B[k + 1], B[k]); snow.tri(A[k], A[k + 1], B[k + 1]); } }
+  }
+  // tramways, drawn first: lines and crossings lie on them
+  for (const l of map.trams ?? []) { let run = 0; const side = l.map((_p, i): Spot => { const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], w = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / w, -(b[0] - a[0]) / w]; }); for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01) continue; const steps = Math.max(1, Math.ceil(L / 6)), at = (t: number, k: number): V => [a[0] + (b[0] - a[0]) * t + (side[i - 1][0] * (1 - t) + side[i][0] * t) * k, a[1] + (b[1] - a[1]) * t + (side[i - 1][1] * (1 - t) + side[i][1] * t) * k, 0.006]; for (let s = 0; s < steps; s++) { const u = s / steps, v = (s + 1) / steps, q = at((u + v) / 2, 0); if (f(q[0], q[1]) < 0.2 || gone(q[0], q[1], 0)) continue; paint.at(a[0], a[1]).quad(at(u, -1.25), at(u, 1.25), at(v, 1.25), at(v, -1.25), [0, 0, 1], [-1.25, run + u * L, 1.25, run + v * L], [TRAM]); } run += L; } }
   // edge line, half a metre from the kerb
   const seen: number[][] = []; contour(field, 0.5, (a, b, c, d) => { seen.push([a, b, c, d]); });
   { const f2: Field = { ...field, v: field.v.map((v) => v - 0.5) }; for (const loop of rimOf(f2, 0.03)) for (let i = 1; i < loop.length; i++) { const p = loop[i - 1], q = loop[i], x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2; if (!gone(x, y, 0) && !crossing(x, y, -1) && !(quiet && lane(x, y)) && !(precinct.length && holy(x, y)) && !parking(x, y)) paint.strip(p, q, 0.13, 0.008, [PAINT]); } }
@@ -269,7 +282,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     if (m[0] === 'crab') crab(homes, name, PLACES[3], m[1], m[2], a); if (m[0] === 'bridge') glassBridge(homes, floor, name, PLACES[2], m[1], m[2], a, m[4], m[5]); }
   if (map.ramps) stilts(homes, trifle, map.ramps, f);
   if (map.bays) { bays(homes, paint, concrete, map.bays, PAINT); (map.islands ?? []).forEach((p) => { const x = p.reduce((s, q) => s + q[0] / p.length, 0), y = p.reduce((s, q) => s + q[1] / p.length, 0), wide = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]); if (wide > 3) return; mast(homes, lamps, x, y, Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) * -1); }); }
-  for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'glasstower') glassTower(homes, m[1], m[2], a, m[4]);
+  for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'icetower') susukino(homes, ads, [m[1], m[2]]); if (m[0] === 'glasstower') glassTower(homes, m[1], m[2], a, m[4]);
     if (m[0] === 'rest') restHouse(homes, { shop, wall: (p, q, y0, y1, look) => { const [up, over, mw, mh] = FRONTS[look], l = Math.hypot(q[0] - p[0], q[1] - p[1]); front1.at(p[0], p[1]).quad([p[0], p[1], y0], [q[0], q[1], y0], [q[0], q[1], y1], [p[0], p[1], y1], [(q[1] - p[1]) / l, -(q[0] - p[0]) / l, 0], [0, 0, Math.max(1, Math.round(l / (mw / over))), Math.max(1, Math.round((y1 - y0) / (mh / up)))], [0.37, look, over, up]); }, board: (p, n, w, y0, h, c, o, bright) => board(sign, p, n, w, y0, h, c, o, bright), name: (room) => (SHOPS.find((s) => s.room === room) ?? SHOPS[0]).name, plate: PLACES[5], machines: VENDING }, m[1], m[2], a, m[5], m[4]); }
   if (map.marks?.some((m) => m[0] === 'thunder')) shopLanterns(homes, map.streets, (x, y) => !!houseAt(x, y, map.houses[0]));
   /** the street of shops below the mountain */
@@ -425,7 +438,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const crowds: Raw[] = []; { const bins = new Map<string, number[]>(); trees.forEach((q, i) => { const T = sorts[i] === 'shrub' ? 180 : 100, k = `${sorts[i] ?? 'leaf'},${Math.floor(q[0] / T)},${Math.floor(q[2] / T)}`; bins.set(k, [...(bins.get(k) ?? []), i]); });
     for (const [kind, ids] of bins) { const g = (a: number[][], n: number): { a: Float32Array<ArrayBuffer>; n: number } => ({ a: new Float32Array(a.flat()), n }), l = ids.map((i) => trees[i]), X = l.map((q) => q[0]), Z = l.map((q) => q[2]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z); for (const stuff of kind.startsWith('leaf') ? ['leaf', 'farleaf'] : [kind.split(',')[0]]) crowds.push({ stuff, order: -1, index: new Uint32Array(0), many: l.length, attrs: { spot: g(l.map((q) => q.slice(0, 4)), 4), turn: g(l.map((q) => q.slice(4, 6)), 2), light: g(ids.map((i) => treeLight[i]), 4) }, ball: [(x0 + x1) / 2, 9, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 20] }); } }
   const haloRaw = raw('halo', 3, [0, 1, 2, 0, 2, 3], { position: [[-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3], uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2], spot: [halo.flatMap((h) => [h[0], h[2], -h[1]]), 3], glow: [halo.flatMap((h) => h.slice(3, 6)), 3], wide: [halo.map((h) => h[6]), 1] }); haloRaw.many = halo.length;
-  return { meshes: [...[floor, paint, metal, trifle, stone, glow, shop, sign, signs, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
+  return { meshes: [...[floor, paint, metal, trifle, stone, snow, ads, glow, shop, sign, signs, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
 }
 const gapTo = (a: Lane, b: Lane): number => { const p = onLane(a, a.long / 2, { x: 0, y: 0, psi: 0 }); let d = 9; for (let i = 0; i < b.x.length; i++) d = Math.min(d, Math.hypot(b.x[i] - p.x, b.y[i] - p.y)); const q = onLane(b, b.long / 2, { x: 0, y: 0, psi: 0 }); return Math.min(4.4, Math.max(2.6, Math.min(d, Math.abs((q.x - p.x) * Math.cos(p.psi) - (q.y - p.y) * Math.sin(p.psi))))); };
 const buf = new Float32Array(1), bits = new Uint32Array(buf.buffer);
