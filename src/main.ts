@@ -544,6 +544,7 @@ async function boot(): Promise<void> {
     const { tails, tailParts } = ride; if (tails.length) { const on = car.brake > 0.05 && car.gear > 0 ? 1 : 0; const left = tailParts.map((p) => !p?.gone); street.tail.value.w = left[0] || left[1] ? 0.022 + on * 0.2 : 0; tails.forEach((s, i) => { s.visible = left[i]; s.scale.setScalar(0.75 + on * 1.1); }); }
     road.at(view.s, here);
     street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
+    rig.behind = input.behind && !garage.open;
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
     if (rig.mode === 'chase') {
       trafficMesh.clear(camera, dt);

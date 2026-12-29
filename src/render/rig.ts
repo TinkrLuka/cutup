@@ -1,5 +1,5 @@
 import type * as THREE from 'three/webgpu';
-import type { Car, Pose } from '../sim/car.ts';
+import { HALF_LENGTH, type Car, type Pose } from '../sim/car.ts';
 import { K } from '../sim/knobs.ts';
 import type { CameraTune } from '../sim/params.ts';
 import type { Road } from '../sim/road.ts';
@@ -51,6 +51,8 @@ export class Rig {
   turnX = 0; turnY = 0; private held = 0; private ease = 0;
   /** swiped but not turned yet, so uneven swipe events do not show; and how long the swipe has only been slowing down */
   private dueX = 0; private dueY = 0; private rolling = 0; private size = 0; private peak = 0; private swiped = 0;
+  /** looking back for as long as this is on: at once, no swing around the car */
+  behind = false;
   /** the camera stays between the walls of this road */
   private road: Road | null = null; private roofs: Float32Array | null = null; private spot = { s: 0, d: 0 };
 
@@ -88,7 +90,7 @@ export class Rig {
     const { road, spot } = this;
     if (!road) return;
     const ox = pose.x - x, oz = pose.z - z, p = cam.position, bx = x - p.x, bz = z - p.z, was = Math.hypot(bx, bz);
-    road.project(p.x + ox, p.z + oz, pose.s - was * Math.cos(this.turnX), spot);
+    road.project(p.x + ox, p.z + oz, pose.s - was * Math.cos(this.turnX) * (this.behind ? -1 : 1), spot);
     const most = Math.max(0.5, road.edge(spot.s, Math.sign(spot.d) || 1) - 0.35), over = clamp(spot.d, -most, most) - spot.d;
     if (!over) return;
     const at = road.at(spot.s, HERE); // project leaves s at the camera's own metre
@@ -160,13 +162,14 @@ export class Rig {
 
     const hood = this.mode === 'hood' && !crashed;
     if (hood) { this.turnX = clamp(this.turnX, -1.7, 1.7); this.turnY = clamp(this.turnY, -0.45, 0.45); } // a head turns, it does not circle the car
-    const yaw = hood ? pose.yaw + pose.steer * 0.06 + this.turnX : this.yaw + this.turnX;
+    const back = this.behind ? Math.PI : 0;
+    const yaw = (hood ? pose.yaw + (back ? 0 : pose.steer * 0.06) : this.yaw) + this.turnX + back;
     const sn = Math.sin(yaw), cs = Math.cos(yaw);
     if (hood) {
-      const f = K.hoodX - push * 0.05;
+      const f = back ? HALF_LENGTH + 0.05 : K.hoodX - push * 0.05; // looking back it sits on the boot lid's edge
       const side = nx * 0.18;
       cam.position.set(x + sn * f + cs * side, K.hoodY + pose.heave + pose.pitch * 0.42 + kick * 0.12, z - cs * f + sn * side);
-      cam.rotation.set(-K.hoodDown - this.turnY + pose.pitch * 0.55 + sy, -yaw + sx, pose.roll * 0.45 + nr * 0.6, 'YXZ');
+      cam.rotation.set(-K.hoodDown - this.turnY + pose.pitch * (back ? -0.55 : 0.55) + sy, -yaw + sx, pose.roll * (back ? -0.45 : 0.45) + nr * 0.6, 'YXZ');
     } else {
       const dist = tune.distance + push + fast * K.camSpeedBack + this.high * K.crashBack;
       const height = tune.height + this.high * 0.8 - push * 0.13 + kick * 0.35;
@@ -174,8 +177,8 @@ export class Rig {
       // looked at from higher or lower: swing around the car at the same distance
       const base = Math.atan2(height - 0.8, dist);
       this.turnY = clamp(this.turnY, Math.min(0, 0.02 - base), Math.max(0, Math.min(1.1, Math.asin(clamp((this.roof(pose.s) - 0.8) / Math.hypot(height - 0.8, dist), 0, 1))) - base)); // from bumper height to almost straight above
-      const up = base + this.turnY, far = Math.hypot(height - 0.8, dist), back = this.turnY ? Math.cos(up) * far : dist;
-      cam.position.set(x - sn * back + cs * side, this.turnY ? 0.8 + Math.sin(up) * far : height, z + cs * back + sn * side);
+      const up = base + this.turnY, far = Math.hypot(height - 0.8, dist), away = this.turnY ? Math.cos(up) * far : dist;
+      cam.position.set(x - sn * away + cs * side, this.turnY ? 0.8 + Math.sin(up) * far : height, z + cs * away + sn * side);
       const down = Math.atan2(tune.height - K.camLookAt, tune.distance + K.camLookFar);
       const low = cam.aspect < 1 ? 0.12 : 0; // upright phone: lift the car above the pedals
       cam.rotation.set(-down - low - (this.turnY ? up - base : 0) + push * 0.02 + sy, -yaw + sx, -lean * K.camTilt + nr, 'YXZ');
