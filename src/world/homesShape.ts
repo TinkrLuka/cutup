@@ -53,8 +53,8 @@ export function canopy(s: Pile, a: Spot, b: Spot, n: Spot, h: number, deep: numb
   s.quad(P(b, deep, h - drop - 0.12), P(a, deep, h - drop - 0.12), P(a, 0, h - 0.12), P(b, 0, h - 0.12), [0, 0, -1], [0, 0, l, e], [BOARDS, seed, 1, 1]);
 }
 /** a round red paper lantern on hoops, black rings above and below */
-export function paperLantern(g: Ground, x: number, y: number, z: number, r: number): void {
-  const rows = 12, sides = 14, { glow, metal } = g; glow.at(x, y); let last: number[] = [];
+export function paperLantern(g: Ground, x: number, y: number, z: number, r: number, rows = 12, sides = 14): void {
+  const { glow, metal } = g; glow.at(x, y); let last: number[] = [];
   for (let j = 0; j <= rows; j++) { const t = j / rows * 2 - 1, hoop = j % 2 ? 1 : 0.965, w = r * Math.sqrt(1 - t * t * 0.8) * hoop, k = (0.5 + 0.55 * (1 - Math.abs(t + 0.15))) * (j % 2 ? 1.1 : 0.62), now: number[] = []; for (let i = 0; i <= sides; i++) { const a = i / sides * Math.PI * 2, n: V = [Math.cos(a), Math.sin(a), 0]; now.push(glow.corner([x + n[0] * w, y + n[1] * w, z + t * r * 1.12], n, i / sides, j / rows, [0.95, 0.045, 0.02, 0.85 * k])); } if (last.length) for (let i = 0; i < sides; i++) { glow.tri(last[i], last[i + 1], now[i + 1]); glow.tri(last[i], now[i + 1], now[i]); } last = now; }
   for (const f of [-1, 1]) metal.pipe([x, y, z + f * r * 1.1 - 0.03], [x, y, z + f * r * 1.1 + 0.03], r * 0.5, 12, [0.02, 0.018, 0.016, 0.5]); metal.pipe([x, y, z + r * 1.1], [x, y, z + r * 1.1 + 0.4], 0.012, 4, [0.03, 0.03, 0.03, 0.3]);
 }
