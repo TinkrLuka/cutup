@@ -127,6 +127,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const widest = (x: number, y: number): number => { let w = 0; for (const s of map.streets) for (let i = 1; i < s.p.length; i++) { const [a, b] = [s.p[i - 1], s.p[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) < s.w + 2.5) w = Math.max(w, s.w); } return w; };
   /** not every corner has one */
   const lit = (x: number, y: number): boolean => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 < 0.7;
+  const hedges: number[][] = [];
   for (const loop of rim) {
     let since = 9, lampAt = 12, poleAt = 17;
     for (let i = 1; i < loop.length; i++) {
@@ -135,7 +136,14 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       const P = (p: Spot, o: number, h: number): V => [p[0] + ox * o, p[1] + oy * o, h]; stone.at(a[0], a[1]); const small = quiet && lane(a[0] + ox, a[1] + oy);
       if (!small) { stone.quad(P(b, 0, 0), P(a, 0, 0), P(a, 0.03, KERB), P(b, 0.03, KERB), [-ox * 0.97, -oy * 0.97, 0.2], [0, 0, l, KERB], [STONE]); stone.quad(P(b, 0.03, KERB), P(a, 0.03, KERB), P(a, 0.24, KERB), P(b, 0.24, KERB), [0, 0, 1], [0, 0, l, 0.2], [STONE]); stone.quad(P(a, 0.24, 0), P(b, 0.24, 0), P(b, 0.24, KERB), P(a, 0.24, KERB), [ox, oy, 0], [0, 0, l, KERB], [STONE]); }
       else if (style === 'suburb' && l > 0.3) { // garden walls along the lane, with gaps for doors and cars
-        const k = Math.floor((a[0] + 900) / 7) * 31 + Math.floor((a[1] + 900) / 7) * 17, own = (k * 0.6180339) % 1; if (own < 0.62 && f(a[0] + ox * 1.1, a[1] + oy * 1.1) < -0.85 && f(b[0] + ox * 1.1, b[1] + oy * 1.1) < -0.85) home.box((a[0] + b[0]) / 2 + ox * 1.05, (a[1] + b[1]) / 2 + oy * 1.05, 0, Math.atan2(ux, uy), 0.13, l + 0.05, 1.05 + own * 0.9, [BLOCKS, own, l, 1.4]); }
+        const k = Math.floor((a[0] + 900) / 8) * 31 + Math.floor((a[1] + 900) / 8) * 17, own = (k * 0.6180339) % 1, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, A = Math.atan2(ux, uy), W = (o: number, z: number, wide: number, high: number): void => home.box(mx + ox * o, my + oy * o, z, A, wide, l + 0.05, high, [BLOCKS, own, l, 1.4]);
+        if (own < 0.6 && f(a[0] + ox * 1.1, a[1] + oy * 1.1) < -0.85 && f(b[0] + ox * 1.1, b[1] + oy * 1.1) < -0.85) {
+          if (own < 0.17) { W(1.05, 0, 0.13, 1.15 + own * 2.6); W(1.05, 1.15 + own * 2.6, 0.19, 0.06); } // blocks with a cap
+          else if (own < 0.36) { W(1.05, 0, 0.14, 0.42); hedges.push([a[0] + ox * 1.62, a[1] + oy * 1.62, l]); } // a hedge behind a low edge
+          else { // a fence on a low wall: slats, or thin bars
+            const low = 0.5 + (own * 7 % 1) * 0.35, c = own < 0.45 ? [0.12, 0.075, 0.045, 0.2] : own < 0.53 ? [0.3, 0.31, 0.31, 0.5] : [0.05, 0.05, 0.052, 0.4], X = mx + ox * 1.05, Y = my + oy * 1.05; W(1.05, 0, 0.13, low); metal.at(X, Y);
+            if (own < 0.45) for (let z = low + 0.06; z < 1.5; z += 0.16) metal.box(X, Y, z, A, 0.025, l + 0.03, 0.115, c); else { for (const z of [low + 0.05, 1.32]) metal.box(X, Y, z, A, 0.035, l + 0.03, 0.045, c); const n = Math.max(1, Math.round(l / 0.13)); for (let i = 0; i < n; i++) metal.box(a[0] + ux * l * (i + 0.5) / n + ox * 1.05, a[1] + uy * l * (i + 0.5) / n + oy * 1.05, low, A, 0.018, 0.022, 0.86, c); }
+          } } }
       for (let t = 0; t < l;) {
         const step = Math.min(since, lampAt, poleAt, l - t + 1e-6); t += step; since -= step; lampAt -= step; poleAt -= step; if (t >= l) break;
         const x = a[0] + ux * t, y = a[1] + uy * t, w = widest(x, y), a1 = Math.atan2(ux, uy);
@@ -297,6 +305,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     else for (const o of [-1.1, 1.1]) { metal.box(x + o, y, 0.4, 0, 1.7, 0.42, 0.07, [0.12, 0.066, 0.035, 0.3]); for (const e of [-0.65, 0.65]) metal.box(x + o + e, y, 0, 0, 0.07, 0.36, 0.4, DARK); } }
     for (const [x, y] of beds) plant(x, y, 1); }
   for (const [x, y] of map.trees) plant(x, y, 1.25);
+  // bushes: the crowns of small trees, sunk into the ground. And a little tree in many gardens
+  const bush = (x: number, y: number, size: number, look: number): void => { const n = trees.length; if (f(x, y) > -1.2 || houseAt(x, y, map.houses[0])) return; plant(x, y, size); if (trees.length > n) { trees[n][1] = -size * 3.8 * trees[n][5]; treeLight[n][3] = look; } };
+  { let run = 0; for (const [x, y, l] of hedges) { run += l; if (run < 0.95) continue; run = 0; bush(x, y, rnd.range(0.23, 0.3), rnd.next() * 0.55); } }
+  if (style === 'suburb') for (const h of map.houses) { if (h.over || rnd.next() > 0.5) continue; const [a, b] = [h.p[0], h.p[1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, o = rnd.range(1.6, 2.8), t = rnd.next(), x = a[0] + (b[0] - a[0]) * t + (b[1] - a[1]) / l * o, y = a[1] + (b[1] - a[1]) * t - (b[0] - a[0]) / l * o; if (f(x, y) > -2 || f(x, y) < -30) continue; if (rnd.next() < 0.6) bush(x, y, rnd.range(0.16, 0.34), rnd.next()); else plant(x, y, rnd.range(0.42, 0.68)); }
   for (const loop of rim) { let next = 9; for (let i = 1; i < loop.length; i++) { const a = loop[i - 1], b = loop[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (; next < l; next += 15) { const x = a[0] + (b[0] - a[0]) * next / l + (b[1] - a[1]) / l * 1.5, y = a[1] + (b[1] - a[1]) * next / l - (b[0] - a[0]) / l * 1.5, w = widest(x, y); if (w > 6 && !crossing(x, y, 2) && rnd.next() < (map.green ?? 0.75)) plant(x, y, rnd.range(1, 1.35)); } next -= l; } }
   const wire = (a: V, b: V, sag: number): void => { let was = a; for (let i = 1; i <= 5; i++) { const t = i / 5, q: V = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t)]; metal.pipe(was, q, 0.018, 3, [0.02, 0.02, 0.022, 0]); was = q; } };
   if (style !== 'wood' && style !== 'post') for (const s of map.streets) if (s.w < 4.6) { let next = 7, last: V | null = null, lastX: Spot = [0, 0]; const side = (s.a + s.b) % 2 ? 1 : -1; for (let i = 1; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l; for (; next < l; next += 27) {

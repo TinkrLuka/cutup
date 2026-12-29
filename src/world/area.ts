@@ -22,7 +22,7 @@ function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
     const photo: N = mix(surface(SURFACE.pavers, at.yx, 2.2), surface(SURFACE.setts, at.yx, 2.6), step(0.5, map4(grime.wear, at.yx.div(330)).z)).mul(1.15), walk: N = mix(slabs, photo.mul(wide.y.mul(0.5).add(0.7)), 0.75);
     base.assign(mix(base, mix(walk, vec3(0.3, 0.215, 0.05).mul(knob.mul(0.5).add(0.6)), guide), pave));
     // lanes of old towns and quiet quarters: the paving runs from wall to wall
-    const lane: N = smoothstep(0.35, 0.65, townLane(at.yx)).mul(step(0.5, night.paving)), kind: N = night.paving;
+    const lane: N = smoothstep(0.35, 0.65, townLane(at.yx)).mul(step(0.5, night.paving)).toVar(), kind: N = night.paving;
     If(lane.greaterThan(0.01), () => {
       const big: N = vec2(at.y.div(0.92), at.x.div(0.46)), odd: N = floor(big.y).mul(0.5), g: N = vec2(big.x.add(odd), big.y), gid: N = floor(g), e2: N = abs(fract(g).sub(0.5)).mul(vec2(0.92, 0.46)), gap: N = max(cover(float(0.46).sub(e2.x), 0.007, w), cover(float(0.23).sub(e2.y), 0.007, w)).mul(smoothstep(0.06, 0.015, w));
       const granite: N = mix(vec3(0.24, 0.235, 0.225), vec3(0.31, 0.3, 0.285), hash(gid.add(0.3))).mul(near.w.mul(0.3).add(0.8)).mul(wide.y.mul(0.4).add(0.75)).mul(gap.mul(-0.65).add(1)), rough: N = surface(SURFACE.stone, at.yx, 3.4).mul(0.8);
@@ -31,6 +31,11 @@ function floorLook(mirror: Mirror): THREE.MeshBasicNodeMaterial {
       const lawn: N = step(3.5, kind), turf: N = mix(surface(SURFACE.grass, at.yx, 3.1), surface(SURFACE.grass, at.yx.mul(0.73).add(7.3), 3.1), smoothstep(0.35, 0.65, wide.y)).mul(vec3(0.62, 0.8, 0.5)).mul(wide.z.mul(0.7).add(0.5)); own.assign(mix(own, turf, lawn)); dry.assign(max(dry, lawn.mul(lane)));
       base.assign(mix(base, own, lane)); slab.assign(mix(slab, step(kind, 2.5).mul(0.8), lane)); paint.assign(paint.mul(lane.oneMinus())); slab.assign(slab.max(pave.mul(lane.oneMinus()).mul(0.9)));
     }).Else(() => { slab.assign(pave.mul(0.9)); });
+    // gardens and yards of the quiet quarters: gravel, trodden earth, weeds
+    If(abs(kind.sub(3)).lessThan(0.5).and(q.greaterThan(1.1)), () => {
+      const yard: N = smoothstep(1.15, 1.35, q.sub(mix(float(2.5), float(0), lane))).toVar(), grass1: N = surface(SURFACE.grass, at.yx, 2.7).mul(vec3(0.5, 0.53, 0.36)), pebble: N = hash(floor(at.yx.div(0.035))).mul(smoothstep(0.03, 0.008, w)).mul(0.5).add(0.7), gravel: N = vec3(0.155, 0.142, 0.122).mul(pebble).mul(near.w.mul(0.5).add(0.7));
+      const weeds: N = smoothstep(0.42, 0.62, wide.y.mul(0.6).add(far.z.mul(0.45))); base.assign(mix(base, mix(gravel, grass1, weeds).mul(wide.z.mul(0.5).add(0.6)), yard)); slab.assign(slab.mul(yard.oneMinus())); dry.assign(max(dry, yard));
+    });
     paint.assign(paint.mul(pave.oneMinus()));
   } });
 }
