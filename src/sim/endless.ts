@@ -2,7 +2,7 @@ import { Road, type RoadPoint } from './road.ts';
 import { Rng } from './rng.ts';
 import { Route, piece } from './route.ts';
 import { DECK, THEMES, type PartPlan, type Theme } from './places.ts';
-export { DECK, THEMES, type Look, type Mood, type PartPlan, type Theme } from './places.ts';
+export { DECK, THEMES, type Corner, type StreetPlan, type Look, type Mood, type PartPlan, type Theme } from './places.ts';
 
 // The endless Tokyo road: parts that snap together, made new as you come to them (places.ts has the recipes).
 // Every part starts and ends the same way (straight, level, 12 m up, same width), so any part fits any other.
@@ -16,13 +16,16 @@ export class Part extends Route {
   readonly mouth: [number, number] | null;
   /** every stretch with a roof and its own lamps */
   readonly holes: [number, number][];
+  /** the stretch at street level, if it has one */
+  readonly street: [number, number] | null = null;
   constructor(plan: PartPlan) {
     const sum = plan.pieces.reduce((a, q) => a + q.len, 0), whole = Math.ceil(sum / GAP) * GAP;
     super([...plan.pieces, piece('highway', whole - sum, 0, DECK, 6.2)], true);
     this.plan = plan;
     this.mouth = plan.tunnel ?? null;
     this.holes = this.mouth ? [this.mouth] : plan.holes ?? [];
-    this.brisk = () => plan.brisk ?? 1;
+    this.brisk = () => plan.brisk ?? 1; this.pace = () => plan.pace ?? 1e9;
+    if (plan.street) { let a = 0, b = this.length; const y = (plan.street.level ?? 0) + 0.01; while (this.height(a) > y) a++; while (this.height(b) > y) b--; this.street = [a + 2, b - 2]; }
   }
 }
 
@@ -87,6 +90,13 @@ export class Endless extends Road {
   override slope(s: number): number { const p = this.on(s); return p.part.slope(s - p.s0); }
   override brisk(s: number): number { return this.on(s).part.plan.brisk ?? 1; }
   override bank(s: number): number { const p = this.on(s); return p.part.bank(s - p.s0); }
+  override pace(s: number): number { return this.on(s).part.plan.pace ?? 1e9; }
+  /** metres of the street at ground level closest to a place, or nowhere */
+  street(s: number): [number, number] {
+    let best: [number, number] = [-1e6, -1e6], near = 1e9;
+    for (const p of this.chain) if (p.part.street) { const a = p.s0 + p.part.street[0], b = p.s0 + p.part.street[1], far = Math.max(a - s, s - b, 0); if (far < near) { near = far; best = [a, b]; } }
+    return best;
+  }
   /** metres of the tunnel closest to a place, or nowhere */
   tunnel(s: number): [number, number] {
     let best: [number, number] = [-1e6, -1e6], near = 1e9;

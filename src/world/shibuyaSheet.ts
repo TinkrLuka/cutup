@@ -1,0 +1,16 @@
+// Where every sign and picture of Shibuya lies in its two sheets. Numbers only; shibuyaSigns.ts draws them.
+
+export interface Cell { u: number; v: number; w: number; h: number; /** width through height */ wide: number; /** the same in dots */ at: [number, number, number, number] }
+export const SIGNS = [4096, 2048], SCREENS = [2048, 2048];
+const cell = ([W, H]: number[], x: number, y: number, w: number, h: number): Cell => ({ u: (x + 1.5) / W, v: (y + 1.5) / H, w: (w - 3) / W, h: (h - 3) / H, wide: w / h, at: [x, y, w, h] });
+const many = (n: number, f: (i: number) => [number, number, number, number], sheet = SIGNS): Cell[] => Array.from({ length: n }, (_, i) => cell(sheet, ...f(i)));
+
+/** hanging signs */
+export const TALL = many(25, (i) => [i * 160, 0, 160, 768]);
+export const BOARDS = many(16, (i) => [(i % 8) * 512, 768 + (i >> 3) * 256, 512, 256]);
+/** names above the shop windows */
+export const NAMES = many(12, (i) => [(i % 4) * 1024, 1280 + (i >> 2) * 128, 1024, 128]);
+export const SMALL = many(14, (i) => [i * 256, 1664, 256, 256]);
+export const VENDING = cell(SIGNS, 3584, 1664, 192, 384), GATE = cell(SIGNS, 0, 1920, 1536, 128), CLOSED = cell(SIGNS, 1536, 1920, 512, 128);
+export const SLIDE_HIGH = 568, SLIDES = many(6, (i) => [(i % 2) * 1024, (i >> 1) * SLIDE_HIGH, 1024, SLIDE_HIGH], SCREENS);
+export const NEWS = cell(SCREENS, 0, 1704, 2048, 96), FISH = cell(SCREENS, 0, 1800, 512, 248);

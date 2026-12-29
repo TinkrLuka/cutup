@@ -26,10 +26,12 @@ export interface Plot { seed: number; rows: [number, number][]; rings: number; f
   /** keep every corner between the start and end line of the part, so neighbours never overlap */ fenced: boolean;
   /** what houses; and the sides of the road they stand on */ mood?: Mood; sides?: number[];
   /** metres between the road and the nearest houses, share of houses with lit boards */ gap?: [number, number]; neon?: number;
-  /** other roads to keep free, and houses that stand there already */ keep?: { x: number; z: number; w: number; y: number }[]; first?: Lot[] }
+  /** other roads to keep free, and houses that stand there already */ keep?: { x: number; z: number; w: number; y: number }[]; first?: Lot[];
+  /** ground that is taken: nothing is built there, and nothing is drawn for it */ taken?: Lot[];
+  /** a street at ground level: its own houses stand there, so the rows behind start further out and leave the side streets open */ street?: { from: number; to: number; sides: [number, number][] } }
 
 export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
-  const rng = new Rng(plot.seed), lots: Lot[] = [...plot.first ?? []], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
+  const rng = new Rng(plot.seed), taken = plot.taken?.length ?? 0, lots: Lot[] = [...plot.taken ?? [], ...plot.first ?? []], pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   const path: { x: number; z: number; w: number; y: number; s: number }[] = [];
   for (let s = 0; s < road.length; s += 3) { road.at(s, pt); path.push({ x: pt.x, z: pt.z, w: road.edge(s), y: road.height(s), s }); }
   for (const k of plot.keep ?? []) path.push({ ...k, s: -1 });
@@ -74,6 +76,7 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
     for (let s = from; s < to;) {
       const l = rng.range(9, 24), w = rng.range(11, 19), y = road.height(s), half = road.edge(s);
       const tall = rng.next(), h = Math.max(8, y + (tall < low ? rng.range(-7, 2) : tall < low + mid ? rng.range(5, 19) : rng.range(20, top)));
+      if (plot.street && s + l > plot.street.from - 4 && s < plot.street.to + 4) { s += l; continue; }
       const gap = rng.range(...(plot.gap ?? [2.4, 6])) + (rng.next() < 0.14 ? 9 : 0);
       add(s + l / 2, side * (half + gap + w / 2), w, l, h, h > 46 ? 1 : rng.next() < flats ? 0 : rng.next() < 0.55 ? 2 : 1, rng.range(-0.05, 0.05));
       s += l + (rng.next() < 0.22 ? rng.range(4, 12) : rng.range(0.3, 1.4));
@@ -81,7 +84,8 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
   }
   // second and third rows
   for (const [from, to] of plot.rows) for (let ring = 0; ring < plot.rings; ring++) for (const side of sides) for (let s = from; s < to; s += rng.range(17, 30)) {
-    const w = rng.range(14, 26), l = rng.range(14, 28), half = road.edge(s);
+    const w = rng.range(14, 26), l = rng.range(14, 28), half = road.edge(s) + (plot.street && s > plot.street.from - 16 && s < plot.street.to + 16 ? 13 : 0);
+    if (plot.street?.sides.some(([a, b]) => s + l * 0.65 > a && s - l * 0.65 < b)) continue;
     add(s, side * (half + 32 + ring * 34 + rng.range(-6, 9)), w, l, rng.next() < towers ? rng.range(38, Math.max(74, top)) : rng.range(12, 38), rng.next() < 0.5 ? 1 : 0, rng.range(-0.3, 0.3));
   }
   // the city further out, taller in two districts
@@ -97,7 +101,7 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
     lots.push({ x: px, z: pz, a: Math.floor(px / 300) * 0.35 + 0.2, w: rng.range(20, 36), l: rng.range(20, 36), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
 
-  return dress(road, lots, sheet, plot.neon);
+  return dress(road, lots.slice(taken), sheet, plot.neon);
 }
 
 /** Towers all around, far enough away that they may travel with you. */

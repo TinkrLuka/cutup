@@ -14,6 +14,9 @@ import { advert, facade } from './city.ts';
 import { baked, lit, movers, paint } from './loop.ts';
 import { blossomMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
 import { lampFace, yard } from './harbour.ts';
+import { streetMaterials } from './street.ts';
+import { shibuyaMaterials } from './shibuya.ts';
+import { osakaMaterials } from './osaka.ts';
 import { Shore } from './shore.ts';
 import { skyline } from './cityShape.ts';
 import { build, buildPart, lampOf } from './build.ts';
@@ -75,7 +78,7 @@ export class Tokyo {
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
       wall: facade(), advert: advert(this.sheet.texture), board: board(this.sheet.texture), halo: halo(), yard: yard(), lampFace: lampFace(),
-      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial() };
+      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror) };
     this.stuff.bush = this.stuff.tree;
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
@@ -95,7 +98,7 @@ export class Tokyo {
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove') this.mirrorLess.push(m); if (stuff !== 'asphalt') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'osaka-water') this.mirrorLess.push(m); if (stuff !== 'asphalt' && stuff !== 'street-floor') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }
@@ -203,6 +206,7 @@ export class Tokyo {
     const hole = endless?.tunnel(view.s), inside = !!hole && view.s > hole[0] && view.s < hole[1];
     if (endless) {
       night.tunnel.value.set(hole![0], hole![1]); const t = endless.tubeNear(view.s); if (t) night.tube.value.set(t[0], t[1], t[2]);
+      const low = endless.street(view.s), glow = low[1] > -1e5 && endless.on((low[0] + low[1]) / 2).part.plan.street?.glow; night.street.value.set(low[0], low[1]); if (glow) night.neon.value.fromArray(glow);
       moonlit.value += ((endless.on(view.s).part.plan.look === 'pass' ? 1 : 0) - moonlit.value) * 0.02;
       (night.tones.array as THREE.Vector4[]).forEach((t, i) => { const p = endless.chain[i]; if (p) t.set(p.part.plan.lamp[0], p.part.plan.lamp[1], p.part.plan.lamp[2], p.s0); else t.w = 1e9; });
     }

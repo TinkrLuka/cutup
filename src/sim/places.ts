@@ -1,12 +1,33 @@
 import { Rng } from './rng.ts';
 import { bend, piece, type Piece } from './route.ts';
 import { LOOP, PASS } from './winding.ts';
+import { SHIBUYA, type ShibuyaPlan } from './shibuyaPlan.ts';
+import { OSAKA, type OsakaPlan } from './osakaPlan.ts';
 
 // Every kind of place the endless road can lead through. Each is a recipe, not a finished road: asked twice it
 // gives two different ones, with other bends, other lengths, other buildings and other lamps.
 
 export const DECK = 12;
-export type Look = 'highway' | 'tunnel' | 'bridge' | 'loop' | 'pass';
+export type Look = 'highway' | 'tunnel' | 'bridge' | 'loop' | 'pass' | 'street';
+/** first and last metre of a bend of about 90 degrees, and the way it turns: 1 right */
+export interface Corner { from: number; to: number; side: number }
+/** how a street at ground level is laid out */
+export interface StreetPlan {
+  /** light of the shop signs, on the road and the houses */
+  glow: number[];
+  /** width of the pavement */
+  walk: number;
+  /** zebra: stripes across the road. scramble: a whole crossroads painted over, in all directions. side: half the width of the street that opens on both sides, 0 for none */
+  crossings: { at: number; kind: 'zebra' | 'scramble'; side: number }[];
+  /** the street straight ahead of a corner is closed off */
+  corners?: Corner[];
+  /** height of the street above the ground, for water beside it (0) */
+  level?: number;
+  /** how far the paving runs on past the pavement (8 m) */
+  under?: number;
+  /** covered stretches: light, but no lamp posts and no rain */
+  roof?: [number, number][];
+}
 /** what kind of houses stand along the road */
 export interface Mood { /** share of houses that stay below the road, share that end just above it; the rest are high */ low: number; mid: number; /** how high the high ones go */ top: number; /** share of blocks of flats */ flats: number; /** share of towers in the rows behind */ towers: number }
 export interface PartPlan {
@@ -21,6 +42,10 @@ export interface PartPlan {
   holes?: [number, number][];
   /** how much harder than usual the others take the bends */
   brisk?: number;
+  /** the others go no faster than this, in m/s */
+  pace?: number;
+  /** look 'street': how it is laid out, and what makes it Shibuya or Osaka */
+  street?: StreetPlan; shibuya?: ShibuyaPlan; osaka?: OsakaPlan;
   /** open water along one side: -1 left, 1 right */
   shore?: number;
   /** road signs across the road, and the share of sound walls */
@@ -84,7 +109,7 @@ export const THEMES: Theme[] = [
     const pieces = [go(40), ...wind(rng, lean, rng.range(700, 1200), { radius: [165, 260], angle: [24, 58], straight: [30, 90], high: [10, 14] }), go(40)];
     return { name: 'old town', look: 'highway', pieces, lamp: SODIUM, screens: 0.1, mood: { low: 0.66, mid: 0.3, top: 24, flats: 0.75, towers: 0.05 }, seed: seed(rng) };
   } },
-  LOOP, PASS,
+  LOOP, PASS, SHIBUYA, OSAKA,
   // short pieces of city highway that lead from one to the next
   { name: 'highway', joiner: true, make(rng, lean) {
     const pieces = [go(rng.range(30, 60)), ...wind(rng, lean, rng.range(170, 300), { radius: [180, 340], angle: [16, 38], straight: [30, 70], high: [11, 14] }), go(rng.range(30, 60))];
