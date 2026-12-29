@@ -103,12 +103,12 @@ export class Country extends Endless {
   /** The next part of a trip, or null when only the town is left. */
   private onward(t: Trip): Part | null {
     const stops = t.back ? [...t.link.via].reverse() : t.link.via;
-    if (t.joiner && t.i < stops.length) { t.joiner = false; return this.fresh(themeOf(stops[t.i++].theme)); }
+    if (t.joiner && t.i < stops.length) { t.joiner = false; const stop = stops[t.i++]; return this.fresh(themeOf(stop.theme), stop.name === 'Rainbow Bridge' ? undefined : { white: true }); }
     if (t.i < stops.length) { t.joiner = true; return this.fresh(themeOf('highway')); }
     if (t.i === stops.length) { t.i++; const to = AREAS[t.to], g = gatesOf(to)[t.gate]; return new Part({ ...rampDown(this.luck), ...moodBy(to.style), town: { x: g.x, y: g.y, out: g.out, box: to.box, end: true } }); }
     return null;
   }
-  private fresh(theme: { make(r: Rng, lean: number): PartPlan }): Part { return new Part(theme.make(this.luck, 0)); }
+  private fresh(theme: { make(r: Rng, lean: number): PartPlan }, more?: Partial<PartPlan>): Part { return new Part({ ...theme.make(this.luck, 0), ...more }); }
 
   protected override next(): Part { return this.onward(this.trip!) as Part; }
 

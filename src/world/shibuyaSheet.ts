@@ -1,7 +1,7 @@
 // Where every sign and picture of Shibuya lies in its two sheets. Numbers only; shibuyaSigns.ts draws them.
 
 export interface Cell { u: number; v: number; w: number; h: number; /** width through height */ wide: number; /** the same in dots */ at: [number, number, number, number] }
-export const SIGNS = [4096, 2560], SCREENS = [2048, 384];
+export const SIGNS = [4096, 3072], SCREENS = [2048, 384];
 const cell = ([W, H]: number[], x: number, y: number, w: number, h: number): Cell => ({ u: (x + 1.5) / W, v: (y + 1.5) / H, w: (w - 3) / W, h: (h - 3) / H, wide: w / h, at: [x, y, w, h] });
 const many = (n: number, f: (i: number) => [number, number, number, number], sheet = SIGNS): Cell[] => Array.from({ length: n }, (_, i) => cell(sheet, ...f(i)));
 
@@ -24,3 +24,5 @@ export const POSTERS = many(16, (i) => [(i % 8) * 512, 2048 + (i >> 3) * 1024, 5
 export const VENDING = many(2, (i) => [1024 + i * 512, 0, 512, 1024], [2048, 1024]).map((c): Cell => ({ ...c, u: c.u + 4 }));
 /** names on gates and landmarks, 4 to 1 */
 export const PLACES = many(6, (i) => i < 2 ? [3584, 1664 + i * 128, 512, 128] : [2048 + (i - 2) * 512, 1920, 512, 128]);
+/** the giant lanterns of Asakusa, and the name plates of its gates: lying and standing */
+export const LANTERNS = many(2, (i) => [i * 1024, 2304, 1024, 768]), PLAQUE = cell(SIGNS, 2048, 2304, 768, 272), UPRIGHT = cell(SIGNS, 2816, 2304, 272, 512);

@@ -119,7 +119,7 @@ class Builder {
     if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t, 'panels', -4); this.keep(rows, 'tubes', -5); }
     if (this.span.shore) harbour(route, this.span.shore, this.span.seed ?? 1, c, l, (s, stuff, order) => this.keep(s, stuff, order), this.out, this.far);
     if (this.span.water) {
-      const [a, b] = this.span.water, sea = new Shape(route), lit = new Shape(route), road = new Shape(route); bridge(route, a, b, c, l, lit, road); this.keep(road, 'tiles', 2); this.keep(lit, 'rainbow', -5);
+      const [a, b] = this.span.water, sea = new Shape(route), lit = new Shape(route); bridge(route, a, b, c, l, lit, (route as Part).plan?.white); this.keep(lit, 'rainbow', -5);
       // level water, wide, in strips across the road; quays at both ends
       sea.sweep(a, b, 17, (s) => { const h = 0.05 - route.height(s); return [-420, -120, -30, 0, 30, 120, 420].map((d) => [d, h - route.bank(s) * d] as [number, number]); });
       this.keep(sea, 'water', -2);
