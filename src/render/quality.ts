@@ -1,5 +1,6 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { BUDGET, PHONE } from '../device.ts';
+import { standStill } from './still.ts';
 import { Pace } from './pace.ts';
 
 const STEPS = [2, 1.75, 1.5, 1.25, 1, 0.8, 0.65];
@@ -19,6 +20,7 @@ export class Quality {
   /** ms a frame may take from start to finished picture before sharpness drops */
   most = 11;
   onSample: ((ms: number) => void) | null = null;
+  readonly still: ReturnType<typeof standStill>;
   private renderer: WebGPURenderer;
   private queue: GpuQueue | null;
   private level: number;
@@ -58,6 +60,7 @@ export class Quality {
   constructor(renderer: WebGPURenderer) {
     this.renderer = renderer;
     const backend = renderer.backend as unknown as { isWebGPUBackend?: boolean; device?: { queue: GpuQueue } };
+    this.still = standStill(renderer);
     this.queue = backend.isWebGPUBackend && backend.device ? backend.device.queue : null;
     const native = Math.min(devicePixelRatio || 1, BUDGET.topScale);
     this.top = STEPS.findIndex((s) => s <= native + 0.01);

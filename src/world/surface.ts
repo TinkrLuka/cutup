@@ -1,11 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3, exp } from 'three/tsl';
+import { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3, exp, renderGroup } from 'three/tsl';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
 import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, inStreet, inTunnel, lampLight, map4, night, roadNormal, roadPlace, snowed, townDeep, type N } from './night.ts';
 import type { Mirror } from './mirror.ts';
 
 /** 0 = dry, 1 = just rained */
-export const wet = uniform(0.82) as N;
+export const wet = uniform(0.82).setGroup(renderGroup) as N;
 
 /** What a street may change before the water and the light go on: colour, paint (0..1), stones (0 asphalt, 1 smooth slabs), the lines of the highway (0 to leave them out). */
 export interface Ground { at: N; near: N; wide: N; far: N; base: N; paint: N; slab: N; dry: N; /** grass and gravel: they do not mirror */ matte: N }

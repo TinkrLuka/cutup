@@ -41,8 +41,10 @@ export class Pool {
     geo.boundingSphere = new THREE.Sphere();
     if (room.many) (geo as THREE.InstancedBufferGeometry).instanceCount = 1; else geo.setDrawRange(0, 3); // empty until something is poured in
     const root = new THREE.Group(); root.matrixAutoUpdate = false; root.visible = false;
+    // it only ever moves when it is put down: nothing to work out for its meshes in all the other pictures
+    root.updateMatrixWorld = function (force) { if (force || this.matrixWorldNeedsUpdate) THREE.Group.prototype.updateMatrixWorld.call(this, force); };
     const meshes = this.make(room.stuff, geo);
-    for (const m of meshes) { m.renderOrder = room.order; m.matrixAutoUpdate = false; if (room.many && !one) m.frustumCulled = false; root.add(m); }
+    for (const m of meshes) { m.userData.stamp = 0; m.renderOrder = room.order; m.matrixAutoUpdate = false; if (room.many && !one) m.frustumCulled = false; root.add(m); }
     this.into.add(root);
     const slot: Slot = { root, meshes, geo, room, busy: false, fresh: true };
     this.slots.push(slot); return slot;
@@ -52,7 +54,7 @@ export class Pool {
   pour(r: Raw): Slot {
     const n = need(r); let slot = pick(this.slots, n);
     if (!slot) { slot = this.add({ ...n, corners: Math.ceil(n.corners * 1.2), faces: n.many ? n.faces : Math.ceil(n.faces * 1.2) }); this.late++; }
-    const { geo } = slot, { fresh } = slot; slot.busy = true;
+    const { geo } = slot, { fresh } = slot; slot.busy = true; for (const m of slot.meshes) m.userData.stamp++; // see still.ts
     const put = (at: THREE.BufferAttribute, a: Float32Array | Uint32Array): void => {
       if (fresh) (at.array as Float32Array).set(a); else { at.array = a; (at as { count: number }).count = a.length / at.itemSize; }
       at.needsUpdate = true;
