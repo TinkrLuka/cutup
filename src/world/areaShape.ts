@@ -11,6 +11,7 @@ import { bays, depot, glassTower, mast, restHouse, stilts } from './daikoku.ts';
 import { streetSigns } from './roadSignShape.ts';
 import { lightWall, riverStalls } from './nakasu.ts';
 import { clockTower, crab, glassBridge, mintGate, redGate } from './landmarks.ts';
+import { coinPark } from './coins.ts';
 import { crowCastle, redBridge, towerGate } from './crow.ts';
 import { boardFence, earthWall, gate } from './samurai.ts';
 import { gassho } from './gassho.ts';
@@ -311,7 +312,8 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   if (map.name === 'ginzan') banks(homes, map.water[1], map.canal![1], map.box, (x, y) => f(x, y) < 0 && !houseAt(x, y, map.houses[0]));
   if (map.name === 'nakasu') { riverStalls(homes, sign, map.water[1], 37, -232, -104, (x, y) => !houseAt(x, y, map.houses[0]) && f(x, y) < -1.8); lightWall(homes, [-95.4, 142.6], [-62.5, 122.2], 10, 34); }
   if (map.ramps) stilts(homes, trifle, map.ramps, f);
-  if (map.bays) { bays(homes, paint, concrete, map.bays, PAINT); (map.islands ?? []).forEach((p) => { const x = p.reduce((s, q) => s + q[0] / p.length, 0), y = p.reduce((s, q) => s + q[1] / p.length, 0), wide = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]); if (wide > 3) return; mast(homes, lamps, x, y, Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) * -1); }); }
+  for (const c of map.coins ?? []) coinPark(homes, paint, concrete, (p, n, w, y0, h, cell, o, bright) => board(sign, p, n, w, y0, h, cell, o, bright), c, 7.4, { white: PAINT, orange: YELLOW });
+  if (map.bays && !map.coins) { bays(homes, paint, concrete, map.bays, PAINT); (map.islands ?? []).forEach((p) => { const x = p.reduce((s, q) => s + q[0] / p.length, 0), y = p.reduce((s, q) => s + q[1] / p.length, 0), wide = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]); if (wide > 3) return; mast(homes, lamps, x, y, Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) * -1); }); }
   for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'icetower') susukino(homes, ads, [m[1], m[2]]); if (m[0] === 'glasstower') glassTower(homes, m[1], m[2], a, m[4]);
     if (m[0] === 'rest') restHouse(homes, { shop, wall: (p, q, y0, y1, look) => { const [up, over, mw, mh] = FRONTS[look], l = Math.hypot(q[0] - p[0], q[1] - p[1]); front1.at(p[0], p[1]).quad([p[0], p[1], y0], [q[0], q[1], y0], [q[0], q[1], y1], [p[0], p[1], y1], [(q[1] - p[1]) / l, -(q[0] - p[0]) / l, 0], [0, 0, Math.max(1, Math.round(l / (mw / over))), Math.max(1, Math.round((y1 - y0) / (mh / up)))], [0.37, look, over, up]); }, board: (p, n, w, y0, h, c, o, bright) => board(sign, p, n, w, y0, h, c, o, bright), name: (room) => (SHOPS.find((s) => s.room === room) ?? SHOPS[0]).name, plate: PLACES[5], machines: VENDING }, m[1], m[2], a, m[5], m[4]); }
   if (map.marks?.some((m) => m[0] === 'thunder')) shopLanterns(homes, map.streets, (x, y) => !!houseAt(x, y, map.houses[0]));

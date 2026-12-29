@@ -1,7 +1,7 @@
 // Where every sign and picture of Shibuya lies in its two sheets. Numbers only; shibuyaSigns.ts draws them.
 
 export interface Cell { u: number; v: number; w: number; h: number; /** width through height */ wide: number; /** the same in dots */ at: [number, number, number, number] }
-export const SIGNS = [4096, 4272], SCREENS = [2048, 384];
+export const SIGNS = [4096, 4576], SCREENS = [2048, 384];
 const cell = ([W, H]: number[], x: number, y: number, w: number, h: number): Cell => ({ u: (x + 1.5) / W, v: (y + 1.5) / H, w: (w - 3) / W, h: (h - 3) / H, wide: w / h, at: [x, y, w, h] });
 const many = (n: number, f: (i: number) => [number, number, number, number], sheet = SIGNS): Cell[] => Array.from({ length: n }, (_, i) => cell(sheet, ...f(i)));
 
@@ -39,3 +39,5 @@ export const MOUNTAIN_PLATE = cell(SIGNS, 3296, 2808, 168, 264);
 export const CURTAINS = many(4, (i) => [3088 + (i % 2) * 504, 2304 + (i >> 1) * 252, 504, 252]), BANNERS = many(3, (i) => [2048 + i * 128, 2576, 128, 496]), LAMPSIGNS = many(5, (i) => i < 3 ? [2432 + i * 128, 2576, 128, 340] : [3088 + (i - 3) * 100, 2808, 100, 264]);
 /** banners before the shops of today: noodles, beer, lunch, coffee, bargains, vegetables, open, sale */
 export const FLAGS = many(8, (i) => [3472 + i * 76, 2808, 72, 264]);
+/** coin car parks: the sign on the post, and the board with the prices */
+export const COIN_SIGN = cell(SIGNS, 0, 4270, 260, 300), COIN_BOARD = cell(SIGNS, 264, 4270, 600, 300);

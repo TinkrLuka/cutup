@@ -15,11 +15,11 @@ type V3 = [number, number, number];
 /** Every family house gets a paint of its own: whatever has the colour of the bare wall in the picture (doors, frames and glass do not) is painted over. */
 function paintHouse(pic: N, layer: N, p: N, seed: N): void {
   const t: N = fract(seed.mul(47.3)), one = (a: V3, b: V3, c: V3, d: V3): N => mix(mix(vec3(...a), vec3(...b), step(0.25, t)), mix(vec3(...c), vec3(...d), step(0.75, t)), step(0.5, t)), light = (c: N): N => dot(c, vec3(0.3, 0.6, 0.1)), foot: N = step(0.142, p.y);
-  const coat = (id: number, bare: V3, paints: [V3, V3, V3, V3]): void => { If(abs(layer.sub(id)).lessThan(0.5), () => {
-    const c: N = pic.rgb, sum = bare[0] + bare[1] + bare[2], far: N = c.div(c.r.add(c.g).add(c.b).max(0.001)).sub(vec3(bare[0] / sum, bare[1] / sum, bare[2] / sum)).length(), on: N = smoothstep(0.09, 0.05, far).mul(pic.a.oneMinus()).mul(foot);
+  const coat = (id: number, bare: V3, edge: number, paints: [V3, V3, V3, V3]): void => { If(abs(layer.sub(id)).lessThan(0.5), () => {
+    const c: N = pic.rgb, sum = bare[0] + bare[1] + bare[2], hue = bare.map((v) => v / sum - 1 / 3), deep = Math.hypot(...hue), dir: N = vec3(hue[0] / deep, hue[1] / deep, hue[2] / deep), off: N = c.div(c.r.add(c.g).add(c.b).max(0.001)).sub(vec3(bare[0] / sum, bare[1] / sum, bare[2] / sum)), far: N = off.sub(dir.mul(dot(off, dir).max(0))).length() /* stronger colour of the same kind is still the wall */, on: N = smoothstep(edge, edge * 0.62, far).mul(pic.a.oneMinus()).mul(foot);
     pic.assign(vec4(mix(c, one(...paints).mul(light(c).div(bare[0] * 0.3 + bare[1] * 0.6 + bare[2] * 0.1)).min(0.9), on), pic.a)); }); };
-  coat(8, [0.445, 0.333, 0.188], [[0.445, 0.333, 0.188], [0.62, 0.56, 0.45], [0.36, 0.35, 0.335], [0.26, 0.175, 0.125]]); coat(9, [0.07, 0.08, 0.089], [[0.07, 0.08, 0.089], [0.165, 0.112, 0.082], [0.045, 0.062, 0.092], [0.13, 0.125, 0.115]]);
-  coat(10, [0.296, 0.235, 0.13], [[0.6, 0.53, 0.4], [0.64, 0.63, 0.59], [0.4, 0.385, 0.355], [0.5, 0.39, 0.3]]); coat(13, [0.138, 0.235, 0.191], [[0.138, 0.235, 0.191], [0.15, 0.205, 0.265], [0.48, 0.44, 0.34], [0.2, 0.115, 0.075]]);
+  coat(8, [0.39, 0.303, 0.2], 0.07, [[0.39, 0.303, 0.2], [0.62, 0.56, 0.45], [0.36, 0.35, 0.335], [0.26, 0.175, 0.125]]); coat(9, [0.078, 0.082, 0.09], 0.06, [[0.078, 0.082, 0.09], [0.165, 0.112, 0.082], [0.045, 0.062, 0.092], [0.13, 0.125, 0.115]]);
+  coat(10, [0.285, 0.235, 0.158], 0.07, [[0.6, 0.53, 0.4], [0.64, 0.63, 0.59], [0.4, 0.385, 0.355], [0.5, 0.39, 0.3]]); coat(13, [0.183, 0.234, 0.21], 0.046, [[0.16, 0.236, 0.2], [0.15, 0.205, 0.265], [0.48, 0.44, 0.34], [0.2, 0.115, 0.075]]);
   If(abs(layer.sub(12)).lessThan(0.5), () => { pic.assign(vec4(pic.rgb.mul(mix(vec3(1), one([1, 1, 1], [1, 0.9, 0.73], [0.82, 0.87, 0.92], [0.84, 0.72, 0.59]), smoothstep(0.85, 0.7, light(pic.rgb)).mul(pic.a.oneMinus()).mul(foot))), pic.a)); });
 }
 /** City fronts. uv: windows across and floors up; data: seed, which picture, windows across and floors up in it */
