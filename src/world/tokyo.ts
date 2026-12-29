@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { caught, caughtSoft, streetSize } from '../render/rx7Coat.ts';
+import { caught, caughtSoft, glareMost, streetSize } from '../render/rx7Coat.ts';
 import { Fn, If, abs, fwidth, max, renderOutput, float, screenCoordinate, screenSize, step, uniform, length, mix, normalWorldGeometry, pass, positionWorld, cameraPosition, exp, screenUV, sin, smoothstep, texture, time, uv, vec2, vec3, vec4, fract, dot, attribute, varying } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -203,7 +203,7 @@ export class Tokyo {
       sizes[n++].set(traffic.halfLen[i], traffic.halfWid[i], traffic.height[i], 0.85);
     }
     night.count.value = n;
-    streetSize.value.set(route.edge(view.s, 1), inside ? TUBE.high : LAMP.high);
+    streetSize.value.set(route.edge(view.s, 1), inside ? TUBE.high : LAMP.high); glareMost.value += ((inside ? 4 : 16) - glareMost.value) * 0.05;
     // seen from the car, in its own flat road axes: along, across, up. World place from the same lamp numbers the road uses
     const base = Math.floor(view.s / LAMP.gap - 0.5), shape = this.shape;
     if (inside) for (let i = 0; i < 4; i++) { // two lamps of each row stand for the many
