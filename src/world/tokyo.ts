@@ -29,6 +29,8 @@ const SMOOTH = ask('aa', 4), BLUR = ask('blur', 0);
 const TOP = 0.98; // concrete part of the side wall
 const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
 const lampOf = (k: number): number[] => { const v = Math.floor(k / 5) * 0.618 + 0.31, g = v - Math.floor(v); return g > 0.74 ? [0.84, 1, 0.94] : g < 0.34 ? [1, 0.53, 0.19] : [1, 0.8, 0.58]; };
+/** for shapes the graphics chip moves to their places itself: never left out as out of view */
+const everywhere = (): THREE.Sphere => new THREE.Sphere(new THREE.Vector3(), 1e5);
 const dotOf = (n: number): number => { const g = (n % 8) * 0.618; return (g - Math.floor(g)) * 0.4 + 0.75; };
 
 /** The Tokyo night map: everything you see except the cars. */
@@ -44,7 +46,7 @@ export class Tokyo {
   /** the road you drive on, and while building: the piece being built and the group it goes into */
   private road: Road; private shape: Shape;
   private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: false };
-  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material; baked: THREE.Material; lit: THREE.Material; paint: THREE.Material; movers: THREE.Material; land: THREE.Material; tree: THREE.Material; blossom: THREE.Material };
+  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material; baked: THREE.Material; lit: THREE.Material; paint: THREE.Material; movers: THREE.Material; land: THREE.Material; tree: THREE.Material; grove: THREE.Material; blossom: THREE.Material };
   private groups = new Map<Part, THREE.Group>(); private sky: THREE.Group | null = null; private ground!: THREE.Mesh;
   private sheet: SignSheet = signs();
   private wetRoad: THREE.Mesh[] = []; private plainRoad: THREE.Mesh[] = [];
@@ -68,7 +70,7 @@ export class Tokyo {
     this.road = route; this.shape = new Shape(route); this.into = this.group;
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
-    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(), baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), blossom: blossomMaterial() };
+    this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(), baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial() };
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -95,11 +97,11 @@ export class Tokyo {
   private set(built: Built): void {
     if (built.city) this.city = cityOf(built.city, this.sheet); this.city.group.children.forEach((o) => { o.renderOrder = -1; }); this.into.add(this.city.group);
     this.roads();
-    for (const { use, order, raw } of built.meshes) { const m = this.keep(meshOf(raw, this.stuff[use]), order); m.name = use; if (use === 'movers') m.frustumCulled = false; }
-    for (const { use, raw, spots, light } of built.crowds ?? []) {
+    for (const { use, order, raw } of built.meshes) { const m = this.keep(meshOf(raw, this.stuff[use]), order); m.name = use; if (use === 'movers') m.geometry.boundingSphere = everywhere(); }
+    for (const { use, raw, spots, light, round } of built.crowds ?? []) {
       const one = meshOf(raw, this.stuff[use]), g = new THREE.InstancedBufferGeometry().copy(one.geometry as THREE.InstancedBufferGeometry), n = spots.length / 6, at = new THREE.InstancedInterleavedBuffer(spots, 6);
       g.setAttribute('spot', new THREE.InterleavedBufferAttribute(at, 4, 0)); g.setAttribute('turn', new THREE.InterleavedBufferAttribute(at, 2, 4)); g.setAttribute('light', new THREE.InstancedBufferAttribute(light, 4)); g.instanceCount = n;
-      one.geometry = g; one.name = use; one.frustumCulled = false; this.keep(one, -1);
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(round[0], round[1], round[2]), round[3]); one.geometry = g; one.name = use; this.keep(one, -1); if (use === 'grove') this.mirrorLess.push(one);
     }
     this.glowAt(built.halo.at, built.halo.tint, built.halo.big);
   }

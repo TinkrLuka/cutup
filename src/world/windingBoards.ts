@@ -11,6 +11,8 @@ export const BOARD = {
   led: [{ x: 0, y: 256, w: 1024, h: 192 }, { x: 1024, y: 256, w: 1024, h: 192 }] as Sign[],
   /** fronts of the drinks machines */
   drinks: [{ x: 160, y: 448, w: 256, h: 304 }, { x: 416, y: 448, w: 256, h: 304 }] as Sign[],
+  /** name over the old tunnel */
+  plaque: { x: 688, y: 464, w: 512, h: 122 } as Sign,
   /** painted on the road, white on black */
   paint: { x: 0, y: 448, w: 160, h: 576 } as Sign,
 };

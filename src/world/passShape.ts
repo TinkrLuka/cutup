@@ -27,7 +27,7 @@ const noise = (x: number, z: number): number => { const i = Math.floor(x), j = M
 
 export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, 'wide' | 'tall'>): Built {
   const t0 = performance.now(), rng = new Rng(plan.seed), n = route.length, tone = plan.lamp, bake = new Bake(), pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }, { hill } = plan, [ha, hb] = plan.holes![0], shift = plan.seed % 977;
-  bake.ground = [0.028, 0.03, 0.006]; bake.moon = { from: MOON, tone: [0.036, 0.05, 0.078] };
+  bake.ground = [0.05, 0.03, 0.012]; bake.moon = { from: MOON, tone: [0.15, 0.2, 0.3] };
   const w = (s: number): number => route.edge(s), inHole = (s: number, m = 0): boolean => s > ha - m && s < hb + m, within = (s: number, [a, b]: [number, number], m = 0): boolean => s > a - m && s < b + m;
   /** height of the ground under the road: both ends and the gorge are bridges */
   const bed = (s: number): number => { const y = route.height(s), [a, b] = plan.gorge, dip = ease(a, a + 20, s) * ease(b, b - 20, s); return Math.max(-1, (y + 1) * ease(34, 124, s) * ease(n - 34, n - 124, s) - 1 - Math.min(26, y * 0.62) * dip); };
@@ -63,7 +63,7 @@ export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, '
     m.pipe([s, d, -1.6], [s, d, 9.9], 0.15, 0.11, 9, POLE); m.pipe([s, d, 9.1], [s, -LAMP.reach, LAMP.high + 0.22], 0.045, undefined, 7, DARK); m.pipe([s, d, 8.1], [s, -LAMP.reach - 0.8, LAMP.high + 0.12], 0.03, undefined, 6, DARK);
     m.pipe([s, -LAMP.reach, LAMP.high], [s, -LAMP.reach, LAMP.high + 0.26], 0.34, 0.1, 14, [0.1, 0.13, 0.12, 0.6]); l.pipe([s, -LAMP.reach, LAMP.high - 0.1], [s, -LAMP.reach, LAMP.high + 0.02], 0.09, 0.13, 10, [...glass, 62]);
     m.box(s, d, 9.45, 0.1, 1.5, 0.1, POLE);
-    const p = m.world(s, -LAMP.reach, LAMP.high - 0.05); glint(p, glass, 4.6); bake.add(p, tone, 34);
+    const p = m.world(s, -LAMP.reach, LAMP.high - 0.05); glint(p, glass, 4.6); bake.add(p, tone, 60);
     if (i && !inHole(s - LAMP.gap, 8)) for (const e of [-0.65, 0.65]) { const q0: V = [s - LAMP.gap, -w(s - LAMP.gap) - 0.75 + e, 9.6]; let was = q0; for (let j = 1; j <= 8; j++) { const t = j / 8, ss = s - LAMP.gap * (1 - t), next: V = [ss, -w(ss) - 0.75 + e, 9.6 - Math.sin(t * Math.PI) * 0.7]; m.pipe(was, next, 0.022, undefined, 4, DARK); was = next; } }
   }
   const PAPER = [[1, 0.42, 0.2], [1, 0.3, 0.32], [1, 0.74, 0.5]];
@@ -71,7 +71,7 @@ export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, '
     for (const e of [-1, 1]) for (let i = 0; i <= c1; i++) { // strings of paper lanterns from pole to pole
       const s = a + i * step1; if (lifted(s) || inHole(s, 10)) continue; const q = i % 4, d = (x: number): number => e * (w(x) + 1.15), hang = (x: number): number => 3.95 - 0.55 * Math.sin((x % 4) / 4 * Math.PI);
       if (q === 0) m.pipe([s, d(s), -0.8], [s, d(s), 4.2], 0.06, undefined, 8, [0.3, 0.05, 0.03, 0.3]);
-      else { const t = PAPER[(i + (e > 0 ? 1 : 0)) % 3], y = hang(q) - 0.62; l.pipe([s, d(s), y], [s, d(s), y + 0.21], 0.12, 0.23, 12, [...t, 2.6]); l.pipe([s, d(s), y + 0.21], [s, d(s), y + 0.42], 0.23, 0.12, 12, [...t, 2.6]); m.pipe([s, d(s), y + 0.42], [s, d(s), hang(q)], 0.012, undefined, 4, DARK); m.pipe([s, d(s), y - 0.05], [s, d(s), y], 0.09, undefined, 8, DARK); const p = l.world(s, d(s), y + 0.2); glint(p, t, 1.7); bake.add(p, t, 2.6); }
+      else { const t = PAPER[(i + (e > 0 ? 1 : 0)) % 3], y = hang(q) - 0.62; const R = [0.13, 0.215, 0.24, 0.215, 0.13]; for (let j = 0; j < 4; j++) l.pipe([s, d(s), y + j * 0.12], [s, d(s), y + j * 0.12 + 0.12], R[j], R[j + 1], 14, [...t, j === 0 || j === 3 ? 0.75 : 1.15]); m.pipe([s, d(s), y + 0.48], [s, d(s), y + 0.51], 0.1, undefined, 8, DARK); m.pipe([s, d(s), y + 0.5], [s, d(s), hang(q)], 0.012, undefined, 4, DARK); m.pipe([s, d(s), y - 0.05], [s, d(s), y], 0.09, undefined, 8, DARK); const p = l.world(s, d(s), y + 0.2); glint(p, t, 1.7); bake.add(p, t, 2.6); }
       if (i < c1) m.pipe([s, d(s), hang(q)], [s + step1, d(s + step1), hang(q + 1)], 0.014, undefined, 4, DARK);
     } }
 
@@ -138,7 +138,7 @@ export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, '
     for (let i = 0; i + 1 < o.length; i++) { const [a, b] = [o[i], o[i + 1]]; k.pipe([f + way * 0.05, a[0] * 1.03, a[1] + 0.05], [f + way * 0.05, b[0] * 1.03, b[1] + 0.05], 0.3, undefined, 7, CONC); c.face(c.corner(s, a[0], a[1], [0, -1, 0], 0, 0, []), c.corner(f, a[0], a[1], [0, -1, 0], 0, 0, []), c.corner(f, b[0], b[1], [0, -1, 0], 0, 0, []), c.corner(s, b[0], b[1], [0, -1, 0], 0, 0, [])); }
     const e = w(s) + 0.62; for (const q of [-1, 1]) { k.box(s, q * (e + 9), -7, 1, 18, 7 + high, STONE); k.box(s + way * 0.3, q * (e + 0.9), -1, 1.3, 1.3, high + 1, STONE); }
     k.box(s, 0, high, 1.6, e * 2 + 36, 0.5, CONC); k.box(s + way * 0.6, 0, 7.95, 0.2, 4.6, 1.15, BLACK);
-    for (const d of [-1.65, -0.55, 0.55, 1.65]) l.box(s + way * 0.72, d, 8.28, 0.03, 0.62, 0.5, [1, 0.78, 0.4, 1.1]);
+if (way < 0) board(lit, s - 0.72, 0, 8, 4.4, 1.05, [2, 0, 0, 0.75], cut(BOARD.plaque));
     for (const q of [-1, 1]) { const p: V = [s + way * 1.25, q * (e + 0.9), 3.5]; l.box(p[0], p[1], p[2], 0.3, 0.3, 0.5, [1, 0.6, 0.26, 7]); m.box(p[0] - way * 0.3, p[1], p[2] + 0.5, 0.7, 0.4, 0.08, DARK); const at = l.world(...p); glint(at, [1, 0.6, 0.26], 3); bake.add(at, [1, 0.6, 0.26], 9); }
   }
 
@@ -167,7 +167,7 @@ export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, '
     let last: number[] = [];
     for (let s = a; s <= b + 0.01; s += GAP) {
       const up = lifted(s) ? bed(s) - route.height(s) : wall(s, e), base = lifted(s) ? 0.2 : up > 0 ? 1.12 : 0.21, y0 = route.height(s), pts = RIB.map((r, i): V => { const d = e * (w(s) + base + r), [x, z] = spotAt(s, d), g = land(x, z).y; return [x, i === 0 ? y0 + up - (lifted(s) ? 0.3 : up > 0 ? 0.02 : 0.05) : Math.max(g, i === 1 && up > 0 ? y0 + up : -99) - (i === RIB.length - 1 ? 1.1 : 0), z]; }), row: number[] = [];
-      for (let i = 0; i < pts.length; i++) { const p = pts[i], q0 = pts[Math.max(0, i - 1)], q1 = pts[Math.min(pts.length - 1, i + 1)], run = Math.hypot(q1[0] - q0[0], q1[2] - q0[2]) || 1, sl = (q1[1] - q0[1]) / run, l2 = Math.hypot(sl, 1), ox = (q1[0] - q0[0]) / run, oz = (q1[2] - q0[2]) / run, nn: V = [-ox * sl / l2, 1 / l2, -oz * sl / l2], cs = dressed(p[0], p[1], p[2], ...nn); row.push(raws.add(p, nn, cs, 0, ease(8, 30, y0 - p[1]))); }
+      for (let i = 0; i < pts.length; i++) { const p = pts[i], q0 = pts[Math.max(0, i - 1)], q1 = pts[Math.min(pts.length - 1, i + 1)], run = Math.hypot(q1[0] - q0[0], q1[2] - q0[2]) || 1, sl = (q1[1] - q0[1]) / run, l2 = Math.hypot(sl, 1), ox = (q1[0] - q0[0]) / run, oz = (q1[2] - q0[2]) / run, nn: V = [-ox * sl / l2, 1 / l2, -oz * sl / l2], cs = dressed(p[0], p[1], p[2], ...nn); row.push(raws.add(p, nn, cs, 0, ease(8, 30, y0 - p[1]) * ease(-1, 9, p[1]))); }
       if (last.length) for (let i = 0; i + 1 < row.length; i++) raws.quad(last[i], last[i + 1], row[i + 1], row[i]); last = row;
     }
   });
@@ -181,7 +181,7 @@ export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, '
   const ids = new Int32Array(ys.length).fill(-1), idOf = (i: number, j: number): number => {
     const at = j * (nx + 1) + i; if (ids[at] >= 0) return ids[at];
     const h = (a: number, b: number): number => ys[Math.max(0, Math.min(nz, b)) * (nx + 1) + Math.max(0, Math.min(nx, a))], gx = (h(i + 1, j) - h(i - 1, j)) / (2 * CELL), gz = (h(i, j + 1) - h(i, j - 1)) / (2 * CELL), l2 = Math.hypot(gx, gz, 1), nn: V = [-gx / l2, 1 / l2, -gz / l2], x = x0 + i * CELL, z = z0 + j * CELL;
-    return ids[at] = raws.add([x, ys[at], z], nn, dressed(x, ys[at], z, ...nn), 0, ease(8, 34, grid[at].near.y - ys[at]));
+    return ids[at] = raws.add([x, ys[at], z], nn, dressed(x, ys[at], z, ...nn), 0, ease(8, 34, grid[at].near.y - ys[at]) * ease(-1, 9, ys[at]));
   };
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const q = [j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i]; if (q.every((a) => ys[a] < -0.9)) continue;
@@ -191,27 +191,32 @@ export function buildPass(route: Route, plan: PassPlan, sheet: Pick<SignSheet, '
   }
 
   // ---- trees
-  const cedars: number[][] = [], glows: number[][] = [], bushes: number[][] = [], bushLight: number[][] = [], blooms: number[][] = [], bloomLight: number[][] = [];
+  const away: number[] = [], along: number[] = [], cedars: number[][] = [], glows: number[][] = [], bushes: number[][] = [], bushLight: number[][] = [], blooms: number[][] = [], bloomLight: number[][] = [];
   /** light on a tree: colour near its foot, and how the lamp side leans */
   const plant = (list: number[][], lights: number[][], x: number, y: number, z: number, size: number, high: number): void => { list.push([x, y, z, size, rng.range(0, 6.28), high]); const q = bake.at(x, y + 3, z, 0, 0.2, 0); lights.push([q[0], q[1], q[2], speck(x, z)]); };
   { const [a, b] = plan.cherry; for (const e of [-1, 1]) for (let s = a + (e > 0 ? 3 : 8); s < b; s += rng.range(8.5, 11.5)) { if (lifted(s) || inHole(s, 12)) continue; const d = e * (w(s) + rng.range(2.9, 3.8)), [x, z] = spotAt(s, d); if (path.some((p) => Math.abs(p.s - s) > 40 && Math.hypot(p.x - x, p.z - z) < 11)) continue; const y = route.height(s) + wall(s, e) - 0.5; plant(blooms, bloomLight, x, y, z, rng.range(0.86, 1.15), 1); keep.push([x, z, 6.4]); } }
   const TREE = 6.6; for (let z = z0; z < z1; z += TREE) for (let x = x0; x < x1; x += TREE) {
     const px = x + rng.range(-2.7, 2.7), pz = z + rng.range(-2.7, 2.7), pick = rng.next(), size = rng.next(); if (fence(px, pz) < 26) continue;
-    const i = Math.round((px - x0) / CELL), j = Math.round((pz - z0) / CELL), rough = grid[Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))]; if (rough.far > 120 || pick > (rough.far < 30 ? 0.92 : rough.far < 62 ? 0.5 : 0.24)) continue;
+    const i = Math.round((px - x0) / CELL), j = Math.round((pz - z0) / CELL), rough = grid[Math.max(0, Math.min(nz, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))]; const up = ((px - rough.near.x) * -az + (pz - rough.near.z) * ax) * hill > 0; if (rough.far > (up ? 215 : 105) || pick > (rough.far < 30 ? 0.92 : rough.far < 62 ? 0.5 : rough.far < 120 ? 0.26 : 0.17)) continue;
     const g = land(px, pz), s = g.near.s, free = w(s) + 3.4 + wall(s, Math.sign(g.d)) * 0.25; if (g.far < free || (g.near.y - g.near.g > 0.6 && g.far < w(s) + 5) || g.y < 0.4) continue;
     if (within(s, plan.lookout, 4) && g.d * -hill > 0 && g.far < 90) { if (g.far > 9 && pick < 0.2) plant(bushes, bushLight, px, g.y - 0.2, pz, 0.8 + size, 1); continue; }
     if (keep.some((q) => Math.hypot(q[0] - px, q[1] - pz) < q[2]) || (within(s, plan.cherry, 2) && g.far < 13)) continue;
     if (g.far < free + 2.2 && size < 0.4) { plant(bushes, bushLight, px, g.y - 0.15, pz, 0.6 + size * 1.6, 1); continue; }
-    plant(cedars, glows, px, g.y - 0.6, pz, 0.72 + size * 0.62, 0.85 + size * 0.5);
+    away.push(g.far); along.push(s); plant(cedars, glows, px, g.y - 0.6, pz, 0.72 + size * 0.62, 0.85 + size * 0.5);
   }
-  const crowd = (use: 'tree' | 'blossom', raw: Raw, list: number[][], lights: number[][]): NonNullable<Built['crowds']>[number] => ({ use, raw, spots: new Float32Array(list.flat()), light: new Float32Array(lights.flat()) });
-  const near: number[] = [], far: number[] = []; cedars.forEach((p, i) => { const at = land(p[0], p[2]).far; (at < 26 ? near : far).push(i); });
-  const pickOf = (a: number[][], ids1: number[]): number[][] => ids1.map((i) => a[i]);
-  const crowds = [crowd('tree', cedar(9, 11), pickOf(cedars, near), pickOf(glows, near)), crowd('tree', cedar(5, 7), pickOf(cedars, far), pickOf(glows, far)), crowd('tree', bush(), bushes, bushLight), crowd('blossom', cherry(), blooms, bloomLight)].filter((q) => q.spots.length);
+  const crowd = (use: 'tree' | 'grove' | 'blossom', raw: Raw, list: number[][], lights: number[][]): NonNullable<Built['crowds']>[number] => {
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const q of list) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i]); hi[i] = Math.max(hi[i], q[i] + (i === 1 ? 26 : 0)); }
+    return { use, raw, spots: new Float32Array(list.flat()), light: new Float32Array(lights.flat()), round: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 7] };
+  };
+  // the wood in stretches along the road, so what is behind you or far off to the side costs nothing
+  const pickOf = (a: number[][], ids1: number[]): number[][] => ids1.map((i) => a[i]), BINS = 5, bins = Array.from({ length: BINS * 2 }, (): number[] => []);
+  cedars.forEach((_, i) => { bins[Math.min(BINS - 1, Math.floor(along[i] / n * BINS)) + (away[i] < 26 ? 0 : BINS)].push(i); });
+  const close = cedar(9, 11), distant = cedar(5, 7);
+  const crowds = [...bins.map((ids1, i) => crowd(i < BINS ? 'tree' : 'grove', i < BINS ? close : distant, pickOf(cedars, ids1), pickOf(glows, ids1))), crowd('tree', bush(), bushes, bushLight), crowd('blossom', cherry(), blooms, bloomLight)].filter((q) => q.spots.length);
 
   // ---- the city at the foot of the mountain
   const first: Lot[] = []; for (let i = 0; i < 700 && first.length < 190; i++) {
-    const p = path[Math.floor(rng.next() * path.length)], out = (rng.next() < 0.75 ? -hill : hill) * rng.range(wideOff + 262, wideOff + 640), along = p.x * ax + p.z * az, x = ax * along - az * out, z = az * along + ax * out; if (fence(x, z) < 26 || first.some((q) => Math.hypot(q.x - x, q.z - z) < 36)) continue;
+    const p = path[Math.floor(rng.next() * path.length)], out = (rng.next() < 0.75 ? -hill : hill) * rng.range(wideOff + 262, wideOff + 640), along = p.x * ax + p.z * az, x = ax * along - az * out, z = az * along + ax * out; if (fence(x, z) < 26 || land(x, z).y > -0.5 || first.some((q) => Math.hypot(q.x - x, q.z - z) < 36)) continue;
     const h = rng.next() < 0.12 ? rng.range(60, 96) : rng.range(12, 40); first.push({ x, z, a: rng.range(-0.5, 0.5), w: rng.range(16, 30), l: rng.range(16, 30), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
   const city = planCity(route, sheet, { seed: plan.seed, rows: [], rings: 0, far: false, fenced: true, first }); for (const b of first) { if (b.h > 60) glint([b.x, b.h + 6, b.z], [1, 0.03, 0.02], 9); const some = [[1, 0.8, 0.55], [0.8, 0.95, 1], [1, 0.45, 0.16], [0.35, 1, 0.75]][Math.floor(rng.next() * 4)]; glint([b.x + b.w * 0.7, rng.range(3, 14), b.z], some, rng.range(4, 9)); }
@@ -256,10 +261,10 @@ function cherry(): Raw {
   limb([0, -0.6, 0], [0.25, 1.9, 0.1], 0.3, 0.22); const tips: V[] = [];
   for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + R.range(-0.3, 0.3), r = R.range(1.9, 2.9), mid: V = [0.25 + Math.cos(a) * r * 0.5, 3.2 + R.range(-0.2, 0.5), 0.1 + Math.sin(a) * r * 0.5], tip: V = [Math.cos(a) * r, 4.6 + R.range(-0.4, 1.1), Math.sin(a) * r]; limb([0.25, 1.9, 0.1], mid, 0.15, 0.1); limb(mid, tip, 0.1, 0.04); tips.push(tip, [mid[0] * 1.2, mid[1] + 1.7, mid[2] * 1.2]); }
   tips.push([0, 6.1, 0]);
-  for (const t of tips) for (let q = 0; q < 46; q++) {
-    const u = R.range(-1, 1), a = R.range(0, 6.28), f = Math.sqrt(1 - u * u), n: V = [f * Math.cos(a), u, f * Math.sin(a)], r = R.range(0.82, 1.28), p: V = [t[0] + n[0] * r * 1.25, t[1] + n[1] * r * 0.85, t[2] + n[2] * r * 1.25], size = R.range(0.2, 0.36), tilt = R.range(0, 6.28);
-    const e = unit(over(n, [Math.cos(tilt), 0.4, Math.sin(tilt)]), size), g = unit(over(n, e), size), deep = R.next(), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [0, 0, 0], 1, deep);
-    const mid = at(0, 0), rim: number[] = []; for (let i = 0; i < 6; i++) { const b = i / 6 * 6.28, l = i % 2 ? 0.72 : 1.12; rim.push(at(Math.cos(b) * l, Math.sin(b) * l)); } for (let i = 0; i < 6; i++) h.tri(mid, rim[i], rim[(i + 1) % 6]);
+  for (const t of tips) for (let q = 0; q < 74; q++) {
+    const u = R.range(-1, 1), a = R.range(0, 6.28), f = Math.sqrt(1 - u * u), n: V = [f * Math.cos(a), u, f * Math.sin(a)], r = R.range(0.82, 1.28), p: V = [t[0] + n[0] * r * 1.25, t[1] + n[1] * r * 0.85, t[2] + n[2] * r * 1.25], size = R.range(0.24, 0.4), tilt = R.range(0, 6.28);
+    const e = unit(over(n, [Math.cos(tilt), 0.4, Math.sin(tilt)]), size), g = unit(over(n, e), size), deep = R.next(), at = (x: number, y: number): number => h.add([p[0] + e[0] * x + g[0] * y, p[1] + e[1] * x + g[1] * y, p[2] + e[2] * x + g[2] * y], n, [x, y, deep * 40], 1, deep);
+h.quad(at(-1.15, -1.15), at(1.15, -1.15), at(1.15, 1.15), at(-1.15, 1.15));
   }
   return h.done();
 }

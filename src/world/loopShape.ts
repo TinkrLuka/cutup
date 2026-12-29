@@ -13,8 +13,8 @@ import { BOARD, cut } from './windingBoards.ts';
 
 type V = [number, number, number];
 /** which material a mesh wants; the first five are shared with the rest of the city */
-export type Use = 'concrete' | 'metal' | 'glow' | 'panels' | 'tubes' | 'baked' | 'lit' | 'paint' | 'movers' | 'land' | 'tree' | 'blossom';
-export interface Built { meshes: { use: Use; order: number; raw: Raw }[]; /** many copies of one shape: x y z size, turn and light for each */ crowds?: { use: Use; raw: Raw; spots: Float32Array; light: Float32Array }[]; /** soft glow around lamps */ halo: { at: number[]; tint: number[]; big: number[] }; city: CityPlan | null; ms: number }
+export type Use = 'concrete' | 'metal' | 'glow' | 'panels' | 'tubes' | 'baked' | 'lit' | 'paint' | 'movers' | 'land' | 'tree' | 'grove' | 'blossom';
+export interface Built { meshes: { use: Use; order: number; raw: Raw }[]; /** many copies of one shape: x y z size, turn and light for each */ crowds?: { use: Use; raw: Raw; spots: Float32Array; light: Float32Array; /** middle and reach of all copies, to leave them out when out of view */ round: number[] }[]; /** soft glow around lamps */ halo: { at: number[]; tint: number[]; big: number[] }; city: CityPlan | null; ms: number }
 
 const TOP = 0.98, STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4], POLE = [0.23, 0.235, 0.23, 0.45];
 /** kinds of baked surface */

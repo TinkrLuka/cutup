@@ -155,7 +155,7 @@ function tryPass(r: Rng, lean: number): PassPlan {
   aim(r.range(100, 140), away(r, lean), DECK); go(50);
   shrine = Math.max(shrine, 176); cherry[0] = Math.max(cherry[0], 158, gorge[1] < cherry[1] ? gorge[1] + 6 : 0); cherry[1] = Math.max(cherry[1], cherry[0] + 96);
   const on = (v: number): number => Math.round(v / 3.4) * 3.4;
-  return { name: 'pass', look: 'pass', brisk: 1.45, pieces, seed: Math.floor(r.next() * 1e6) + 1, lamp: [[0.62, 0.36, 0.15], [0.6, 0.45, 0.28], [0.42, 0.5, 0.52]][Math.floor(r.next() * 3)], holes: [[on(hole[0]), on(hole[1])]], tube: [1, 0.55, 0.18], hill, lookout, cherry, gorge, shrine };
+  return { name: 'pass', look: 'pass', brisk: 1.45, pieces, seed: Math.floor(r.next() * 1e6) + 1, lamp: [[1, 0.6, 0.27], [0.95, 0.72, 0.46], [0.74, 0.88, 0.92]][Math.floor(r.next() * 3)], holes: [[on(hole[0]), on(hole[1])]], tube: [1, 0.55, 0.18], hill, lookout, cherry, gorge, shrine };
 }
 
 /** Both places as the endless road asks for them: a new layout from every throw of the dice. */

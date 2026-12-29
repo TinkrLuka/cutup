@@ -34,6 +34,7 @@ export function windingSigns(): THREE.Texture {
     for (let r = 0; r < 3; r++) for (let q = 0; q < 7; q++) { const x = 14 + q * 33, y = 58 + r * 66; g.fillStyle = cans[(q * 3 + r * 5 + i) % 8]; g.beginPath(); g.roundRect(x, y, 24, 44, 5); g.fill(); g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(x + 3, y + 14, 18, 9); g.fillStyle = r === 2 ? '#d8262c' : '#1d6fc0'; g.fillRect(x + 2, y + 49, 20, 7); }
     g.fillStyle = '#20242a'; g.fillRect(14, 260, w - 28, 34);
   }));
+  on(BOARD.plaque, (w, h) => { g.fillStyle = '#1b1a17'; g.fillRect(0, 0, w, h); g.strokeStyle = '#c9b88a'; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16); g.fillStyle = '#e9ddb8'; g.font = '600 78px "Hiragino Mincho ProN", "Yu Mincho", serif'; [...'霧杉隧道'].forEach((l, i) => g.fillText(l, w * (0.14 + i * 0.24), h * 0.52)); });
   on(BOARD.paint, (w, h) => { g.fillStyle = '#fff'; [...'急カーブ'].forEach((l, i) => { g.save(); g.translate(w / 2, (i + 0.5) * h / 4); if (l === 'ー') g.rotate(Math.PI / 2); g.font = `800 132px ${FONT}`; g.fillText(l, 0, 6); g.restore(); }); });
   sheet = new THREE.CanvasTexture(c); sheet.colorSpace = THREE.SRGBColorSpace; sheet.flipY = false; sheet.anisotropy = 8; sheet.generateMipmaps = true; sheet.minFilter = THREE.LinearMipmapLinearFilter;
   return sheet;
