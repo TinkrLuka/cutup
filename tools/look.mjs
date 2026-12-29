@@ -49,7 +49,7 @@ if (mode === 'time') {
     const keep = async (t) => { await page.evaluate(() => { window.cutup.rig.held = 9; }); await page.waitForTimeout(120); shots.push([await snap(), t]); }; // a picture takes longer than the view waits
     await keep('usual'); await send(-25, 0, 9); await keep('fingers right'); await send(-25, 0, 9); await keep('further'); await send(-25, 0, 12); await keep('front');
     await send(-25, 0, 14); await keep('other side'); await send(0, 40, 20); await keep('low'); await send(0, -40, 30); await keep('high');
-    const left = await page.evaluate(() => { window.cutup.rig.held = 0.2; return performance.now(); }); await roll(-40, 0); await page.waitForTimeout(700); shots.push([await snap(), 'fingers off, roll-on over']);
+    const left = await page.evaluate(() => { window.cutup.rig.held = 0.2; return performance.now(); }); await roll(-40, 0); await page.waitForTimeout(700); shots.push([await snap(), 'fingers off, roll-on over']); // late when the machine is busy
     const r = await page.evaluate((left) => { const p = window.path; let most = 0; for (let i = 1; i < p.length; i++) { const v = Math.abs(p[i][1] - p[i - 1][1]); most = Math.max(most, Math.min(v, Math.PI * 2 - v)); } const home = p.find((q) => q[0] > left && Math.abs(q[1]) < 0.03 && Math.abs(q[2]) < 0.03); return { mostPerPicture: +most.toFixed(3), homeAfterMs: home && Math.round(home[0] - left), scrolled: [scrollX, scrollY, visualViewport.scale], history: history.length }; }, left);
     console.log(a, JSON.stringify(r)); await sheet(shots, 4, `pan-${s}`);
   }

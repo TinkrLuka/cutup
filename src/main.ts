@@ -539,7 +539,7 @@ async function boot(): Promise<void> {
   times.fill(16.7);
 
   // two fingers on the trackpad look around; let go and the view glides back behind the car
-  rig.road = road;
+  rig.follow(road);
   addEventListener('wheel', (e) => {
     if ((e.target as Element).closest?.('#panel')) return; // the sliders scroll as usual
     e.preventDefault(); // no page swipe, no pinch zoom

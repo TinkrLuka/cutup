@@ -27,6 +27,8 @@ class Spring {
   }
 }
 
+/** highest the camera goes, metres above the road */
+const TOP = 7;
 const HERE = { x: 0, z: 0, psi: 0, k: 0 };
 
 /** Chase and hood cameras. Positions are tied to the blended car pose, so nothing can jitter against it. */
@@ -50,7 +52,19 @@ export class Rig {
   /** swiped but not turned yet, so uneven swipe events do not show; and how long the swipe has only been slowing down */
   private dueX = 0; private dueY = 0; private rolling = 0; private size = 0; private peak = 0; private swiped = 0;
   /** the camera stays between the walls of this road */
-  road: Road | null = null; private spot = { s: 0, d: 0 };
+  private road: Road | null = null; private roofs: Float32Array | null = null; private spot = { s: 0, d: 0 };
+
+  /** Learns the walls of a road, and how high the camera may go where the road passes under itself. */
+  follow(road: Road): void {
+    this.road = road; this.roofs = null;
+    if (!Number.isFinite(road.finish)) return;
+    const n = Math.ceil(road.finish / 4) + 1, at = Array.from({ length: n }, (_, i) => ({ ...road.at(i * 4, HERE), y: road.height(i * 4), w: road.edge(i * 4, 1) }));
+    const free = at.map((a) => at.reduce((low, b) => b.y - a.y > 5 && Math.hypot(a.x - b.x, a.z - b.z) < a.w + b.w ? Math.min(low, b.y - a.y) : low, 99));
+    // the beams under a deck reach 3.9 m down. Known 12 m ahead and eased in, so the view sinks instead of jumping
+    const low = free.map((_, i) => Math.min(TOP, ...free.slice(Math.max(0, i - 6), i + 7).map((f) => f - 4.3)));
+    this.roofs = Float32Array.from(low, (_, i) => { const near = low.slice(Math.max(0, i - 3), i + 4); return near.reduce((a, b) => a + b, 0) / near.length; });
+  }
+  private roof(s: number): number { const r = this.roofs; if (!r) return TOP; const f = clamp(s / 4, 0, r.length - 1.001), i = Math.floor(f); return r[i] + (r[i + 1] - r[i]) * (f - i); }
 
   snap(): void { this.fresh = true; this.turnX = this.turnY = this.dueX = this.dueY = this.jolt = this.held = this.rolling = 0; }
 
@@ -81,7 +95,7 @@ export class Rig {
     p.x += Math.cos(at.psi) * over; p.z += Math.sin(at.psi) * over;
     const nx = x - p.x, nz = z - p.z, now = Math.hypot(nx, nz), up = p.y - 0.8;
     if (now >= was) return;
-    const far = Math.hypot(was, up), near = Math.min(far, Math.max(3.6, far * (0.5 + 0.5 * now / was))), high = Math.max(up, Math.sqrt(Math.max(0, near * near - now * now)));
+    const far = Math.hypot(was, up), near = Math.min(far, Math.max(3.6, far * (0.5 + 0.5 * now / was))), high = Math.max(up, Math.min(this.roof(pose.s) - 0.8, Math.sqrt(Math.max(0, near * near - now * now))));
     p.y = 0.8 + high;
     cam.rotation.x -= Math.atan2(high, Math.max(0.4, now)) - Math.atan2(up, was);
     cam.rotation.y -= wrap(Math.atan2(nx, -nz) - Math.atan2(bx, -bz)) * smooth(now, 0.8, 4.5);
@@ -159,7 +173,7 @@ export class Rig {
       const side = nx - lean * K.camLean;
       // looked at from higher or lower: swing around the car at the same distance
       const base = Math.atan2(height - 0.8, dist);
-      this.turnY = clamp(this.turnY, Math.min(0, 0.02 - base), Math.max(0, 1.1 - base)); // from bumper height to almost straight above
+      this.turnY = clamp(this.turnY, Math.min(0, 0.02 - base), Math.max(0, Math.min(1.1, Math.asin(clamp((this.roof(pose.s) - 0.8) / Math.hypot(height - 0.8, dist), 0, 1))) - base)); // from bumper height to almost straight above
       const up = base + this.turnY, far = Math.hypot(height - 0.8, dist), back = this.turnY ? Math.cos(up) * far : dist;
       cam.position.set(x - sn * back + cs * side, this.turnY ? 0.8 + Math.sin(up) * far : height, z + cs * back + sn * side);
       const down = Math.atan2(tune.height - K.camLookAt, tune.distance + K.camLookFar);

@@ -13,7 +13,7 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 function setup(s: number, d = 0, speed = 0) {
   const rig = new Rig(), cam = new THREE.PerspectiveCamera(58, 1.7, 0.1, 100), p = { x: 0, z: 0, psi: 0, k: 0 }, pose = { yaw: 0, pitch: 0, roll: 0, heave: 0, steer: 0, spin: new Float64Array(4) } as Pose;
   const car = { speed, u: speed, beta: 0, ax: 0, ay: 0, vx: 0, vz: 0 } as Car, state = { crashed: false, ms: 0, s };
-  rig.road = road;
+  rig.follow(road);
   const step = (): void => {
     state.s += car.speed * DT; road.at(state.s, p);
     Object.assign(pose, { s: state.s, d, x: p.x + Math.cos(p.psi) * d, z: p.z + Math.sin(p.psi) * d, yaw: p.psi });
@@ -83,6 +83,16 @@ test('look: never under the road, never over the top, never outside the walls', 
     swipe(t, -20, 0, 80, false, watch); swipe(t, 10, 60, 20, false, watch); swipe(t, -20, 0, 80, false, watch); swipe(t, 10, -60, 30, false, watch); swipe(t, 20, 0, 80, true, watch);
   }
   c.diagnostic(`fastest turn in one picture ${turned.toFixed(2)}`); assert.ok(turned < 0.5);
+});
+
+test('look: stays under the deck above in the spiral, and sinks smoothly on the way in', () => {
+  const [a, b] = road.parts.spiral, t = setup(a - 60, 0, 40); let y = 0, step = 0, low = 99;
+  for (let i = 0; i < 60 * 14 && t.state.s < b; i++) {
+    t.rig.look(0, -30, t.state.ms); t.step();
+    const h = t.cam.position.y; if (i > 40) step = Math.max(step, Math.abs(h - y)); y = h; low = Math.min(low, h);
+    for (let s = t.state.s + 60; s < b + 40; s += 4) { const q = road.at(s, { x: 0, z: 0, psi: 0, k: 0 }), up = road.height(s) - road.height(t.state.s); if (Math.hypot(q.x - t.pose.x, q.z - t.pose.z) < 8 && up > 5) assert.ok(h < up - 3.9, `${t.state.s}: ${h} under ${up}`); }
+  }
+  assert.ok(step < 0.15, `${step}`); assert.ok(low > 2.4, `${low}`);
 });
 
 test('look: works at speed and in a crash, reset and the hood view behave', () => {
