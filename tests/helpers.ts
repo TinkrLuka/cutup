@@ -4,7 +4,7 @@ import { Road, laneCentre } from '../src/sim/road.ts';
 
 export const MPH = 2.236936;
 export const DEG = 180 / Math.PI;
-export const presets: PresetId[] = ['grip', 'drift'];
+export const presets: ('grip' | 'drift')[] = ['grip', 'drift'];
 export const idle = (): Controls => ({ steer: 0, throttle: 0, brake: 0, handbrake: 0, analog: false });
 
 export function setup(id: PresetId, mph: number, road: Road | null = new Road(1, true), lane = 2): Car {

@@ -1,4 +1,4 @@
-import { DEFAULT_CAMERA, type CameraTune, type PresetId, type Tune } from './sim/params.ts';
+import { DEFAULT_CAMERA, PRESETS, type CameraTune, type PresetId, type Tune } from './sim/params.ts';
 import { STOCK } from './garage/stock.ts';
 import { allSliders, type Slider } from './tuning.ts';
 
@@ -9,11 +9,11 @@ const DEV = 'cutup.tune.v1';
 /** sliders from before the garage. They changed the car itself, so they are kept here but not used. */
 const OLD = ['cutup.settings.v2', 'cutup.settings.v1'];
 export const BACKUP = 'cutup.settings.backup';
-const CARS: PresetId[] = ['grip', 'drift'];
+const CARS = PRESETS;
 const players = (id: string): boolean => id === 'density' || id.startsWith('camera.');
 
 export class Settings {
-  readonly tunes: Record<PresetId, Tune> = { grip: { ...STOCK.grip }, drift: { ...STOCK.drift } };
+  readonly tunes: Record<PresetId, Tune> = { grip: { ...STOCK.grip }, drift: { ...STOCK.drift }, cop: { ...STOCK.cop }, copdrift: { ...STOCK.copdrift } };
   readonly camera: CameraTune = { ...DEFAULT_CAMERA };
   density = 0.9;
   /** how easily cars break, 0 = never for good */

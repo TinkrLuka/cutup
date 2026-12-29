@@ -24,6 +24,9 @@ import { Settings } from './settings.ts';
 import { CONCRETE } from './damage/marks.ts';
 import { hills } from './render/hills.ts';
 import { setCrackedGlass } from './damage/damage.ts';
+import { Beacon } from './render/beacon.ts';
+import { COP } from './render/copCar.ts';
+import type { Wearing } from './garage/looks.ts';
 import { RAIN_WORDS, Shower } from './render/shower.ts';
 import { Effects, crackedGlassMaterial } from './render/effects.ts';
 import { STEP, type Pose } from './sim/car.ts';
@@ -52,7 +55,11 @@ async function boot(): Promise<void> {
   progress('Starting the crash physics', 0.03);
   await breathe();
   const settings = new Settings(query.has('tune'));
-  let preset: PresetId = 'grip';
+  // which of your cars you sit in
+  type CarId = 'rx7' | 'cop';
+  const CAR_WORDS: Record<CarId, string> = { rx7: 'RX-7', cop: 'Police RX-7' };
+  let driving: CarId = (query.get('car') ?? localStorage.getItem('cutup.car')) === 'cop' ? 'cop' : 'rx7';
+  let preset: PresetId = driving === 'cop' ? 'cop' : 'grip';
 
   // ---- simulation
   const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), route = map === 'tokyo' ? new Endless(Number(query.get('seed')) || 3, query.get('part') ?? undefined) : map === 'loop' ? new Route() : null;
@@ -85,21 +92,37 @@ async function boot(): Promise<void> {
   const roadMesh = tokyo ? null : new RoadMesh(road);
   if (tokyo) { live.cube = tokyo.cube.texture; daylight.value = 0.1; scene.add(new THREE.HemisphereLight(0x8c93a8, 0x4a3a2c, 0.12)); }
   setCrackedGlass(crackedGlassMaterial());
-  // The player drives the RX-7. The plain car only steps in if its file cannot be loaded.
-  const model: CarModel = await loadRx7(tokyo ? tokyo.lights : sun, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62)).catch((e) => { console.error('The RX-7 could not load, using the plain car.', e); return buildCar(); });
-  if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.transparent) o.renderOrder = -7; });
-  const tails: THREE.Sprite[] = [];
-  if (tokyo) {
-    model.brakeLamp.emissive.setRGB(1, 0.12, 0.05); model.brakeGlow[1] = 60;
-    // where the tail lamps sit, for the red they throw on the bumper and into the wet air
-    const b = new THREE.Box3(), one = new THREE.Box3(); model.root.updateMatrixWorld(true);
-    model.root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === model.brakeLamp) { one.setFromObject(o); if (one.min.x > 0) b.union(one); } });
-    if (!b.isEmpty()) {
-      const at = b.getCenter(new THREE.Vector3()); street.tail.value.set(at.x, at.y, b.max.z, 0.022);
-      for (const k of [-1, 1]) { const s = tokyo.flare([1, 0.06, 0.03]); s.position.set(k * at.x, at.y, b.max.z + 0.12); s.scale.setScalar(0.75); model.body.add(s); tails.push(s); }
+  /** One of your cars, ready to drive: the model and what hangs on it. */
+  interface Ride { model: CarModel; tails: THREE.Sprite[]; tailParts: (CarModel['damage']['parts'][number] | undefined)[]; tailAt: THREE.Vector4; dress: (w: Readonly<Wearing>) => void; flame: Flame; beacon: Beacon | null }
+  const rides: Partial<Record<CarId, Ride>> = {};
+  /** The plain car only steps in if a file cannot be loaded. */
+  const build = async (id: CarId, told: (part: number) => void): Promise<Ride> => {
+    const model: CarModel = await loadRx7(tokyo ? tokyo.lights : sun, told, id === 'cop' ? COP : null).catch((e) => { console.error('The car could not load, using the plain one.', e); return buildCar(); });
+    if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !m.transparent) o.renderOrder = -7; });
+    const tails: THREE.Sprite[] = [], tailAt = new THREE.Vector4();
+    if (tokyo) {
+      model.brakeLamp.emissive.setRGB(1, 0.12, 0.05); model.brakeGlow[1] = 60;
+      // where the tail lamps sit, for the red they throw on the bumper and into the wet air
+      const b = new THREE.Box3(), one = new THREE.Box3(); model.root.updateMatrixWorld(true);
+      model.root.traverse((o) => { if (o instanceof THREE.Mesh && o.material === model.brakeLamp) { one.setFromObject(o); if (one.min.x > 0) b.union(one); } });
+      if (!b.isEmpty()) {
+        const at = b.getCenter(new THREE.Vector3()); tailAt.set(at.x, at.y, b.max.z, 0.022);
+        for (const k of [-1, 1]) { const s = tokyo.flare([1, 0.06, 0.03]); s.position.set(k * at.x, at.y, b.max.z + 0.12); s.scale.setScalar(0.75); model.body.add(s); tails.push(s); }
+      }
+      // what you can make out of your own car in a wet road: body, tires, rims, tail lamps. Seats, dials, badges, brakes and headlamp bowls
+      // stay out of that picture: without them it is the same to the last dot, and each costs script time in every frame
+      model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !/^(orange|white|black|hoodblack|gloss|plastic|underside|rubber|tire|chrome|red|tail|flash|lens_red|wheel|plate|glass_rear)/.test(m.name)) tokyo.mirrorLess.push(o); });
     }
-  }
-  const tailParts = ['light_tail_L', 'light_tail_R'].map((n) => model.damage.parts.find((p) => p.object.name === n));
+    const flame = new Flame(new THREE.Vector3(id === 'cop' ? -0.52 : 0.6, 0.27, 2.12), 1); if (tokyo) model.root.add(flame.mesh);
+    return rides[id] = {
+      model, tails, tailAt, flame, tailParts: ['light_tail_L', 'light_tail_R'].map((n) => model.damage.parts.find((p) => p.object.name === n)),
+      dress: id === 'cop' ? () => { paint.chip = [0.7, 0.72, 0.75]; } : wardrobe(model.root, model.wheels), // a police car keeps its paint
+      beacon: id === 'cop' ? new Beacon(model.root, model.body, tokyo ? (c) => tokyo.flare(c) : null) : null,
+    };
+  };
+  let ride = await build(driving, (part) => progress(`Loading the car, ${Math.round(part * 100)}%`, 0.08 + part * 0.62));
+  let model = ride.model;
+  street.tail.value.copy(ride.tailAt);
   const effects = new Effects();
   const trafficMesh = new TrafficMesh(tokyo ? tokyo.cube.texture : null);
   if (tokyo) { quality.capAt(1.75); quality.most = 34; // two frames may be on their way at once; really missed frames decide
@@ -135,7 +158,7 @@ async function boot(): Promise<void> {
     car.setSpec(fit.spec, fit.tune); traffic.density = settings.density; sim.damage = settings.damage; sim.forgive = settings.forgive; showState();
   };
   const panel = settings.dev ? new Panel(settings, preset, applyTune) : null;
-  const bank = new Bank(localStorage), earner = new Earner(bank), dress = wardrobe(model.root, model.wheels);
+  const bank = new Bank(localStorage), earner = new Earner(bank), dress = (w: Readonly<Wearing>): void => ride.dress(w);
   let busy = false; // was there traffic before the garage
   const room = studio(), indoors = (on: boolean): void => { if (roadMesh) { roadMesh.group.visible = skids.mesh.visible = !on; room.visible = on; } }; // the night map is its own backdrop
   flat.add(room);
@@ -171,22 +194,25 @@ async function boot(): Promise<void> {
     hud.toast(`Traffic ${Math.round(settings.density * 100)}%${traffic.enabled ? '' : ' (press T to turn on)'}`);
   };
   const showState = (): void => {
-    hud.setLive('car', SPECS[preset].name);
+    hud.setLive('car', CAR_WORDS[driving]); hud.setLive('feel', /drift/.test(preset) ? 'Drift' : 'Grip'); hud.setLive('siren', ride.beacon ? (ride.beacon.on ? 'On' : 'Off') : '');
     hud.setLive('traffic', traffic.enabled ? `On, ${Math.round(settings.density * 100)}%` : 'Off');
     hud.setLive('sound', sound.muted ? 'Off' : 'On');
     hud.setLive('rain', shower ? RAIN_WORDS[shower.weather.mode] : 'Off');
     hud.setLive('map', route ? 'Tokyo night' : 'Highway');
     input.touch?.label('car', SPECS[preset].name); input.touch?.label('sound', sound.muted ? 'Sound off' : 'Sound on');
   };
+  let change: (id: CarId) => Promise<void> = async () => {}; // ready once everything is loaded
   const act = (code: string): void => {
     switch (code) {
       case 'KeyR': reset(); break;
       case 'KeyT': traffic.setEnabled(!traffic.enabled, car); hud.toast(traffic.enabled ? 'Traffic on' : 'Traffic off'); break;
-      case 'KeyQ': preset = preset === 'grip' ? 'drift' : 'grip'; applyTune(); panel?.show(preset); hud.toast(`${SPECS[preset].name} car`); break;
+      case 'KeyQ': preset = driving === 'cop' ? (preset === 'cop' ? 'copdrift' : 'cop') : preset === 'grip' ? 'drift' : 'grip'; applyTune(); panel?.show(preset); hud.toast(`${SPECS[preset].name} car`); break;
       case 'KeyP': if (panel) panel.toggle(); else garage.show('pause'); break;
       case 'Escape': garage.show('pause'); break;
       case 'KeyG': garage.show('garage'); break;
       case 'KeyM': sound.muted = !sound.muted; hud.toast(sound.muted ? 'Sound off' : 'Sound on'); break;
+      case 'KeyC': void change(driving === 'rx7' ? 'cop' : 'rx7'); break;
+      case 'KeyF': if (ride.beacon) { ride.beacon.on = !ride.beacon.on; hud.toast(ride.beacon.on ? 'Siren on' : 'Siren off'); } else hud.toast('Only the police car has a siren. Press C'); break;
       case 'KeyV': if (shower) hud.toast(`Rain: ${RAIN_WORDS[shower.next()].toLowerCase()}`); break;
       case 'KeyH': hud.toggleHelp(); break;
       case 'KeyN': localStorage.setItem('cutup.map', route ? 'highway' : 'tokyo'); location.search = ''; break;
@@ -275,7 +301,8 @@ async function boot(): Promise<void> {
   };
   const near = (x: number, z: number): number => 1 / (1 + ((x + ox - car.pose.x) ** 2 + (z + oz - car.pose.z) ** 2) / 900);
   const side = (x: number, z: number): number => { const dx = x + ox - car.pose.x, dz = z + oz - car.pose.z; return (dx * Math.cos(car.pose.yaw) + dz * Math.sin(car.pose.yaw)) / (3 + Math.hypot(dx, dz)); };
-  pieces(model.damage, () => 0);
+  const wired = new Set<CarModel>(), wire = (): void => { if (!wired.has(model)) { wired.add(model); pieces(model.damage, () => 0); } };
+  wire();
   for (const c of trafficMesh.copies) pieces(c.damage, () => c.owner + 1);
   effects.onKnock = (x, z, power) => { const now = performance.now(); if (now - lastHit > 90) { lastHit = now; sound.play('hit', near(x - ox, z - oz) * power * 0.35, side(x - ox, z - oz)); } };
 
@@ -437,8 +464,7 @@ async function boot(): Promise<void> {
   };
 
   // the car does not reflect itself, nor anything that uses its own reflections
-  const flame = new Flame(new THREE.Vector3(0.6, 0.27, 2.12), 1); if (tokyo) model.root.add(flame.mesh);
-  const notInPaint: THREE.Object3D[] = [model.root, trafficMesh.group, effects.group, skids.mesh, ...(shower ? [shower.rain.mesh, shower.splash.mesh] : []), ...(model.glass ? [model.glass.group] : [])];
+  const notInPaint: THREE.Object3D[] = [model.root, model.glass?.group ?? model.root, trafficMesh.group, effects.group, skids.mesh, ...(shower ? [shower.rain.mesh, shower.splash.mesh] : [])];
   const here = { x: 0, z: 0, psi: 0, k: 0 };
   const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
   let simDt = 1 / 60;
@@ -488,7 +514,8 @@ async function boot(): Promise<void> {
     }
     model.brakeLamp.emissiveIntensity = car.brake > 0.05 && car.gear > 0 ? model.brakeGlow[1] : tokyo ? 13 : model.brakeGlow[0];
 
-    if (tails.length) { const on = car.brake > 0.05 && car.gear > 0 ? 1 : 0; const left = tailParts.map((p) => !p?.gone); street.tail.value.w = left[0] || left[1] ? 0.022 + on * 0.2 : 0; tails.forEach((s, i) => { s.visible = left[i]; s.scale.setScalar(0.75 + on * 1.1); }); }
+    ride.beacon?.update(clock, simDt);
+    const { tails, tailParts } = ride; if (tails.length) { const on = car.brake > 0.05 && car.gear > 0 ? 1 : 0; const left = tailParts.map((p) => !p?.gone); street.tail.value.w = left[0] || left[1] ? 0.022 + on * 0.2 : 0; tails.forEach((s, i) => { s.visible = left[i]; s.scale.setScalar(0.75 + on * 1.1); }); }
     road.at(view.s, here);
     street.car.value.set(x, z); street.ahead.value.set(Math.sin(here.psi), -Math.cos(here.psi)); street.at.value.set(view.d, view.s % 1200);
     rig.update(camera, view, car, settings.camera, x, z, dt, tumbling, tumbling ? crash.y[0] : 0);
@@ -566,10 +593,10 @@ async function boot(): Promise<void> {
     myTurn = !myTurn;
     model.paintMarks?.(renderer);
 
-    sound.update(car, settings.camera.volume, dt, tokyo ? 1 : 0);
+    sound.update(car, settings.camera.volume, dt, tokyo ? 1 : 0); sound.wail(ride.beacon?.on ?? false, settings.camera.volume, dt);
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
     input.feel(Math.min(0.5, Math.max(0, slip - 1.1) * 0.25) + car.scrape * 0.4, car.scrape * 0.3, now);
-    flame.update(car.nitro * (0.6 + 0.4 * car.throttle), dt);
+    ride.flame.update(car.nitro * (0.6 + 0.4 * car.throttle), dt);
     hud.update(car.speed * MPH, car.gear, car.rpm / car.spec.redline, car.rpm > car.spec.redline * 0.94, car.hurt, dt, car.bottle, car.nitro > 0.3);
     hud.cash(bank.money, earner, dt);
     sincePerf += dt;
@@ -587,9 +614,6 @@ async function boot(): Promise<void> {
 
   // ---- warm up: build every road piece and draw every kind of object once, before driving
   applyTune();
-  // what you can make out of your own car in a wet road: body, tires, rims, tail lamps. Seats, dials, badges, brakes and headlamp bowls
-  // stay out of that picture: without them it is the same to the last dot, and each costs script time in every frame
-  if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !/^(orange|black|hoodblack|gloss|plastic|underside|rubber|tire|chrome|red|tail|plate_rear|glass_rear)/.test(m.name)) tokyo.mirrorLess.push(o); });
   const show = (): void => { if (tokyo) for (let i = 0; i < 6; i++) tokyo.render(renderer, scene, camera, notInPaint); else renderer.render(scene, camera); };
   /** Nothing hidden and nothing skipped for being out of sight. Returns the way back. */
   const showAll = (): (() => void) => {
@@ -721,6 +745,47 @@ async function boot(): Promise<void> {
     bank.save();
     sound.setPaused(document.hidden || garage.open !== null);
   });
+  /** Draws a car new to the graphics chip whole, dented and in pieces, so nothing is prepared mid-drive. */
+  const learn = async (): Promise<void> => {
+    for (const x of model.later ?? []) renderer.initTexture(x);
+    const all = async (): Promise<void> => { model.apart?.(true); const undo = showAll(); show(); undo(); model.apart?.(false); show(); await new Promise(requestAnimationFrame); };
+    await all();
+    for (const strength of [2.6, 30]) { model.damage.hit(0, 0.6, -2.3, 0, 0, 1, strength, 1); model.damage.hit(0.8, 0.8, 0.5, -1, 0, 0, strength, 1); while (model.damage.busy) model.damage.update(50); }
+    model.marks?.hit({ x: 0, y: 0.5, z: -2.3, dx: 0, dy: 0, dz: 1, sx: 5, sy: 0, sz: 0 }, 9, 1, CONCRETE); model.paintMarks?.(renderer);
+    for (const p of model.damage.panes) p.look?.hit(99, p.centre.x, p.centre.y, p.centre.z, 0, 0, 1);
+    for (let k = 0; k < 4; k++) { model.glass?.update(1 / 20); show(); }
+    await all();
+    model.damage.repair(); model.paintMarks?.(renderer); model.glass?.clear(); effects.clear();
+  };
+  /** Get into the other car, on the spot and at the same speed. The first time it has to be fetched; after that it is instant. */
+  let changing = false;
+  change = async (id) => {
+    if (changing || id === driving || garage.open) return;
+    changing = true;
+    const fresh = !rides[id], speed = Math.min(40, car.speed);
+    try {
+      if (fresh) {
+        renderer.setAnimationLoop(null); sound.setPaused(true); input.clear();
+        document.body.append(load); progress(`Getting the ${CAR_WORDS[id]}`, 0.05); load.classList.remove('done');
+        await new Promise((ok) => setTimeout(ok, 60));
+        await build(id, (part) => progress(`Getting the ${CAR_WORDS[id]}`, 0.05 + part * 0.6));
+      }
+      reset(speed);
+      if (ride.beacon) { ride.beacon.on = false; ride.beacon.update(0, 1); }
+      flat.remove(model.root); if (model.glass) flat.remove(model.glass.group);
+      ride = rides[id]!; model = ride.model; driving = id; preset = id === 'cop' ? 'cop' : 'grip';
+      flat.add(model.root); if (model.glass) flat.add(model.glass.group);
+      notInPaint[0] = model.root; notInPaint[1] = model.glass?.group ?? model.root;
+      street.tail.value.copy(ride.tailAt); wire(); dress(bank.wearing);
+      if (!tokyo) model.sky?.(K.skyLight / K_START.skyLight);
+      if (fresh) { progress('Preparing the graphics', 0.7); await new Promise((ok) => setTimeout(ok, 0)); draw(1 / 60); await learn(); }
+      reset(speed); applyTune(); panel?.show(preset); hud.toast(CAR_WORDS[id]);
+      try { localStorage.setItem('cutup.car', id); } catch { /* private window */ }
+    } finally {
+      changing = false; last = 0;
+      if (fresh) { load.classList.add('done'); setTimeout(() => { if (!changing) load.remove(); }, 400); sound.setPaused(document.hidden); times.fill(16.7); renderer.setAnimationLoop(frame); }
+    }
+  };
   await soundReady;
   progress('Ready', 1);
   if (PHONE && !query.has('test')) {
@@ -737,7 +802,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { tokyo, shower, nightCount: night.count, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, bank, earner, garage, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { tokyo, shower, change: (id: CarId) => change(id), get ride() { return ride; }, get driving() { return driving; }, get changing() { return changing; }, nightCount: night.count, notInPaint, sim, crash, effects, get model() { return model; }, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, bank, earner, garage, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 

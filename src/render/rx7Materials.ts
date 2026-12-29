@@ -18,12 +18,12 @@ export type Paint = THREE.MeshPhysicalNodeMaterial;
  * The orange, matched to spots measured on photos of the back of the real car: about 214,64,3 on the sunlit panel,
  * 195,54,2 lower down and 122,18,5 in shade. Red falls slowest, so shade turns deep and brown-red instead of neon.
  */
-const paintAtNight = (worn: Node): Node => {
+const paintAtNight = (worn: Node, night: Node = paint.night): Node => {
   const c = output.rgb, ao = attribute<'float'>('_ao', 'float');
   const grey = c.dot(vec3(0.5, 0.4, 0.1));
   // under warm lamps the orange goes brownish and dull; the shine comes from the clear coat above it
   const p = attribute<'vec3'>('position', 'vec3') as Node, t = street.tail as Node, away = vec3(p.x.abs().sub(t.x), p.y.sub(t.y), p.z.sub(t.z)), glow = vec3(1, 0.06, 0.02).mul(t.w).div(away.dot(away).mul(26).add(0.35)).mul(smoothstep(-0.9, -0.1, away.z));
-  return mix(c, vec3(grey), worn.mul(0.6).add(0.1)).mul(mix(paint.night, vec3(0.95), worn)).mul(mix(float(0.06), float(1), smoothstep(0.1, 0.72, ao))).mul(mix(float(0.45), float(1), smoothstep(0.1, 0.9, positionWorld.y.sub(street.floor)))).add(glow.mul(ao).mul(smoothstep(5, 3.4, positionWorld.xz.sub(street.car).length())));
+  return mix(c, vec3(grey), worn.mul(0.6).add(0.1)).mul(mix(night, vec3(0.95), worn)).mul(mix(float(0.06), float(1), smoothstep(0.1, 0.72, ao))).mul(mix(float(0.45), float(1), smoothstep(0.1, 0.9, positionWorld.y.sub(street.floor)))).add(glow.mul(ao).mul(smoothstep(5, 3.4, positionWorld.xz.sub(street.car).length())));
 };
 const paintLook = (worn: Node): Node => {
   if (live.cube) return paintAtNight(worn);
@@ -86,8 +86,12 @@ const nightAround = (dull: number, tone: Node = materialColor): Node => {
   return mirror.mul(shiny).min(vec3(1)).add(cube(n, float(6)).min(0.12).mul(tone).mul(float(1).sub(metal)).mul(0.9)).mul(open);
 };
 
+export interface Tools { solid(p: P): Paint; pane(tint: number, roughness: number, ior?: number): Paint; decal(name: string, p?: P): Paint; tex(name: string, srgb?: boolean, repeat?: number): THREE.Texture; v(a: number): THREE.Vector2 }
+/** Another car on the same surfaces: which pictures are its own, which it does not need, and its own materials. */
+export interface Other { base: string; own: RegExp; without: RegExp; make(t: Tools): Record<string, Paint> }
+
 /** `sun`: the car is lit by the sun and by the sky it reflects. The game's flat sky light would light it twice. */
-export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[], marks: THREE.Texture | null = null): Promise<Record<string, Paint>> {
+export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[], marks: THREE.Texture | null = null, other: Other | null = null): Promise<Record<string, Paint>> {
   const loader = new THREE.TextureLoader();
   const waiting: Promise<unknown>[] = [];
   const env = reflections();
@@ -95,7 +99,7 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
   const v = (a: number): THREE.Vector2 => new THREE.Vector2(a, a);
   const tex = (name: string, srgb = false, repeat = 1): THREE.Texture => {
     const t = new THREE.Texture();
-    waiting.push(loader.loadAsync(`${base}tex/${name}.png`).then((l) => { t.image = l.image; t.needsUpdate = true; }));
+    if (!other?.without.test(name)) waiting.push(loader.loadAsync(`${other?.own.test(name) ? other.base : base}tex/${name}.png`).then((l) => { t.image = l.image; t.needsUpdate = true; }));
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(repeat, repeat);
     t.anisotropy = 8;
@@ -181,9 +185,11 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
     decal_banner: decal('banner'), decal_seat: decal('seat', { roughness: 0.9 }), decal_spoke: decal('spoke', { side: two, opacity: 0.5 }),
     decal_tire_f: decal('tire_f', { roughness: 0.8 }), decal_tire_r: decal('tire_r', { roughness: 0.8 }),
   };
+  if (other) Object.assign(all, other.make({ solid, pane, decal, tex, v }));
   // scratches and scuffs on everything that is painted
   const worn: Record<string, Node> = {};
-  if (marks) for (const name of ['orange', 'black', 'hoodblack', 'gloss', 'carbon']) {
+  if (marks) for (const name of ['orange', 'white', 'black', 'hoodblack', 'gloss', 'carbon']) {
+    if (!all[name]) continue;
     const m = all[name], w = marksHere(marks) as Node, tone = (materialColor as Node).mul(float(1).sub(w.w)).add(w.xyz);
     worn[name] = w.w; m.colorNode = tone; m.roughnessNode = mix(materialRoughness as Node, float(0.5), w.w) as Node;
     if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround(m.specularIntensity, tone));
@@ -195,7 +201,8 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
     if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround(m.specularIntensity, tone));
   }
   // rims: dull grey scratches running round where they rubbed
-  if (marks) for (const name of ['chrome', 'steelp']) {
+  if (marks) for (const name of ['chrome', 'steelp', 'wheel', 'wheellip']) {
+    if (!all[name]) continue;
     const m = all[name], p = attribute<'vec3'>('position', 'vec3') as Node, h = attribute<'float'>('hurt', 'float') as Node, away = p.yz.length() as Node;
     const round = p.yz.div(away.max(0.001)) as Node, lines = mx_noise_float(vec3(away.mul(420), round.mul(1.6))).mul(0.75).add(mx_noise_float(vec3(away.mul(30), round.mul(2.5))).mul(0.55)) as Node;
     const s = smoothstep(0, 0.3, lines.add(h.mul(0.45)).add(smoothstep(0.12, 0.24, away).mul(0.3)).sub(0.5)).mul(smoothstep(0, 0.1, h)).mul(0.75) as Node, tone = mix(materialColor as Node, vec3(0.2, 0.195, 0.19), s) as Node;
@@ -203,16 +210,17 @@ export async function rx7Materials(base: string, sun: THREE.Light | THREE.Light[
     if (live.cube) m.emissiveNode = (materialEmissive as Node).add(nightAround(m.specularIntensity, tone));
   }
   // the glossy parts share one clear coat that mirrors the road, see rx7Coat.ts
-  for (const [name, strength] of Object.entries({ orange: 1, black: 1.25, hoodblack: 1.1, gloss: 1.3, frit: 1.2, smoke: 1.3 })) {
+  for (const [name, strength] of Object.entries({ orange: 1, white: 1, black: 1.25, hoodblack: 1.1, gloss: 1.3, frit: 1.2, smoke: 1.3 })) {
+    if (!all[name]) continue;
     const m = all[name], tint = name === 'smoke' ? all.smoke.opacity : 1;
     m.clearcoat = 0;
     if (name !== 'orange') m.envMapIntensity = (live.cube ? 0 : SKY * 0.35);
     if (name === 'smoke') m.specularIntensity = 0;
-    m.outputNode = coat(env, name === 'orange' ? paintLook(worn[name] ?? float(0)) : name === 'smoke' ? output.rgb : plainLook(), name === 'orange' ? paint.gloss : strength, float(tint), name === 'orange', worn[name]);
+    m.outputNode = coat(env, name === 'orange' ? paintLook(worn[name] ?? float(0)) : name === 'smoke' ? output.rgb : name === 'white' && live.cube ? paintAtNight(worn[name] ?? float(0), vec3(0.62, 0.65, 0.7)) : plainLook(), name === 'orange' ? paint.gloss : strength, float(tint), name === 'orange', worn[name]);
   }
   // bent and torn-off panels show their inside
-  for (const name of ['orange', 'black', 'hoodblack', 'gloss']) { all[name].side = two; all[name].shadowSide = THREE.BackSide; }
-  if (live.cube) { const p = all.plate_rear; p.emissive.set(0xfff0dc); p.emissiveMap = p.map; p.emissiveIntensity = 0.16; }
+  for (const name of ['orange', 'white', 'black', 'hoodblack', 'gloss']) if (all[name]) { all[name].side = two; all[name].shadowSide = THREE.BackSide; }
+  if (live.cube) { const p = all.plate ?? all.plate_rear; p.emissive.set(0xfff0dc); p.emissiveMap = p.map; p.emissiveIntensity = 0.16; }
   for (const [name, m] of Object.entries(all)) m.name = name;
   await Promise.all(waiting);
   return all;

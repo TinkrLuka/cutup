@@ -20,7 +20,7 @@ export function wheelBlur(hub: THREE.Object3D): WheelLook {
   const cover = new Float32Array(RINGS * AROUND).fill(-1e9);
   const meshes: THREE.Mesh[] = [];
   hub.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
-  const metal = meshes.filter((m) => /^(chrome|steel|steelp|decal_spoke)$/.test((m.material as THREE.Material).name));
+  const metal = meshes.filter((m) => /^(chrome|steel|steelp|decal_spoke|wheel|wheellip|wheelcap)$/.test((m.material as THREE.Material).name));
   for (const m of metal) { const p = m.geometry.getAttribute('position'); for (let i = 0; i < p.count; i++) reach = Math.max(reach, Math.hypot(p.getY(i), p.getZ(i))); }
   const out = Math.sign(hub.parent ? hub.getWorldPosition(new THREE.Vector3()).x : hub.position.x) || 1;
 
@@ -100,11 +100,11 @@ export function wheelBlur(hub: THREE.Object3D): WheelLook {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((at.length / 3) * 2), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const smear = (chrome ?? (metal[0].material as THREE.MeshPhysicalNodeMaterial)).clone() as THREE.MeshPhysicalNodeMaterial;
+  const smear = (chrome ?? ((metal.find((m) => (m.material as THREE.Material).name === 'wheel') ?? metal[0]).material as THREE.MeshPhysicalNodeMaterial)).clone() as THREE.MeshPhysicalNodeMaterial;
   smear.name = 'spoke_blur';
-  smear.lightsNode = (chrome ?? (metal[0].material as THREE.MeshPhysicalNodeMaterial)).lightsNode;
+  smear.lightsNode = (chrome ?? ((metal.find((m) => (m.material as THREE.Material).name === 'wheel') ?? metal[0]).material as THREE.MeshPhysicalNodeMaterial)).lightsNode;
   smear.roughness = 0.62;
-  smear.color.setRGB(0.72, 0.73, 0.75);
+  if (chrome) smear.color.setRGB(0.72, 0.73, 0.75);
   smear.transparent = true; smear.depthWrite = false; smear.side = THREE.DoubleSide;
   smear.opacityNode = attribute<'float'>('aCover', 'float').mul(fade).mul(0.74);
   const disc = new THREE.Mesh(g, smear);

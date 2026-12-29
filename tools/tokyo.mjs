@@ -30,11 +30,11 @@ const gpuClock = () => {
   };
 };
 if (process.env.GPU) await page.addInitScript(gpuClock);
-await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}${process.env.PART ? '&part=' + encodeURIComponent(process.env.PART) : ''}${process.env.AT ? '&at=' + process.env.AT : ''}${process.env.RAIN ? '&rain=' + process.env.RAIN : ''}${mode === 'shot' ? '&scale=2' : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
+await page.goto(`http://127.0.0.1:${port}/?test&map=${process.env.MAP ?? 'tokyo'}${process.env.PART ? '&part=' + encodeURIComponent(process.env.PART) : ''}${process.env.AT ? '&at=' + process.env.AT : ''}${process.env.CAR ? '&car=' + process.env.CAR : ''}${process.env.RAIN ? '&rain=' + process.env.RAIN : ''}${mode === 'shot' ? '&scale=2' : ''}${process.env.AA ? '&aa=' + process.env.AA : ''}`);
 const t0 = Date.now();
 await page.waitForFunction(() => window.cutup, null, { timeout: 60000 }).catch(() => {});
 console.log('ready in', Date.now() - t0, 'ms');
-await page.waitForTimeout(700);
+await page.waitForTimeout(700); if (process.env.CAR === 'cop') await page.keyboard.press('KeyF'); // siren on
 if (mode === 'shot') {
   await page.addStyleTag({ content: '#hud, #help, #perf, #keys, .hud { display: none !important } body > *:not(canvas) { display: none !important }' });
   for (const k of (process.env.KEYS ?? '').split(',').filter(Boolean)) await page.keyboard.down(k);
