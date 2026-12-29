@@ -21,7 +21,7 @@ Traffic is on from the start (up to 130 cars). Driver types: commuter, truck, sp
 
 Controller: left stick, triggers, A or RB handbrake, X car, B reset, D-pad up traffic, Start panel.
 
-Looking around is `Rig.look` in `src/render/rig.ts`. It notices when only the Mac's own roll-on is left of a swipe and starts the way back. "Trackpad look speed" and "Trackpad glides back" are sliders under P. `tests/camera.test.ts` checks it.
+Looking around is `Rig.look` in `src/render/rig.ts`. It notices when only the Mac's own roll-on is left of a swipe and starts the way back. "Trackpad look speed" and "Trackpad glides back" are sliders in the tuning panel. `tests/camera.test.ts` checks it.
 
 ## The RX-7
 

@@ -541,7 +541,7 @@ async function boot(): Promise<void> {
   // two fingers on the trackpad look around; let go and the view glides back behind the car
   rig.follow(road);
   addEventListener('wheel', (e) => {
-    if ((e.target as Element).closest?.('#panel')) return; // the sliders scroll as usual
+    if (e.target !== renderer.domElement && e.target !== document.body && e.target !== document.documentElement) return; // panels and menus scroll as usual
     e.preventDefault(); // no page swipe, no pinch zoom
     const px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
     if (!e.ctrlKey) rig.look(e.deltaX * px, e.deltaY * px, e.timeStamp);
