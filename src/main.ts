@@ -139,7 +139,8 @@ async function boot(): Promise<void> {
   if (roadMesh) scene.add(roadMesh.group);
   flat.add(model.root, trafficMesh.group, skids.mesh, effects.group);
   if (model.glass) flat.add(model.glass.group);
-  await tokyo?.ready();
+  await Promise.all([tokyo?.ready(), tokyo && trafficMesh.load(tokyo.cube.texture).catch((e: unknown) => { console.warn('the detailed cars are missing', e); })]);
+  const seenFrom = new THREE.Vector3();
   if (tokyo) { shower = new Shower(road); flat.add(shower.rain.mesh, shower.splash.mesh); tokyo.mirrorLess.push(shower.rain.mesh, shower.splash.mesh); }
   const rig = new Rig();
 
@@ -507,7 +508,7 @@ async function boot(): Promise<void> {
     const x = view.x - ox, z = view.z - oz;
     roadMesh?.update(view.s, ox, oz);
     roadMesh?.followGround(x, z);
-    trafficMesh.update(traffic, crash, road, t, ox, oz, clock);
+    trafficMesh.update(traffic, crash, road, t, ox, oz, clock, flat.worldToLocal(seenFrom.copy(camera.position)));
     skids.flush();
 
     const tumbling = sim.tumbling;

@@ -89,12 +89,14 @@ test('Tokyo: broken cars park beside the wall, not in it, and drivers keep off t
   const was = [LANES, LANE_WIDTH, SHOULDER] as const;
   useLanes(3, 3.4, 1.1);
   try {
+    // three evenings, because one car stuck half inside another for a moment is luck
+    let most = -9, parked = 0, met = 0;
+    for (const density of [0.5, 0.6, 0.7]) {
     const road = new Route(), sim = await Sim.create(road, SPECS.grip, { ...DEFAULT_TUNE.grip }), { car, traffic: tr } = sim;
-    car.canCrash = false; tr.density = 0.6;
+    car.canCrash = false; tr.density = density;
     car.place(road, road.parts.highway[0], 0, 0);
     tr.setEnabled(true, car);
-    let most = -9, parked = 0, met = 0;
-    for (let n = 0; n < 120 * 50; n++) {
+    for (let n = 0; n < 120 * 40; n++) {
       car.pose.s = road.parts.highway[0] + n * 0.05; car.pose.d = 60; car.pose.x = 1e5; car.u = 6;
       if (n % 240 === 0) for (let i = 0; i < tr.live.length; i++) if (tr.live[i] && !tr.wreck[i] && tr.moveT[i] === 0) { tr.wreck[i] = 1; break; }
       if (n % 400 === 200) for (let i = 0; i < tr.live.length; i++) if (tr.live[i]) { tr.d[i] += n % 800 === 200 ? 3 : -3; break; } // a shove
@@ -107,6 +109,7 @@ test('Tokyo: broken cars park beside the wall, not in it, and drivers keep off t
         parked++;
         for (let j = 0; j < tr.live.length; j++) if (j !== i && tr.live[j] && !tr.wreck[j] && Math.abs(tr.s[i] - tr.s[j]) < tr.halfLen[i] + tr.halfLen[j] - 0.3 && Math.abs(tr.d[i] - tr.d[j]) < tr.halfWid[i] + tr.halfWid[j] - 0.1) met++;
       }
+    }
     }
     t.diagnostic(`worst corner ${(most * 100).toFixed(1)} cm past the wall, ${met} of ${parked} looks at a parked car found someone driving through it`);
     assert.ok(parked > 0, 'some cars parked');

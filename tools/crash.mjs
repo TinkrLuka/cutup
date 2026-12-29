@@ -23,7 +23,7 @@ await page.evaluate(() => {
   /** run the game for some pictures of 1/60 s */
   c.gone = (off) => { for (const o of [c.model.body, ...c.model.wheels]) o.visible = !off; };
   c.run = async (n) => { for (let i = 0; i < n; i++) { now += 1000 / 60; loop(now); if (i % 6 === 5) await new Promise(requestAnimationFrame); } await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); };
-  const SIZE = [[2.27, 0.88, 1.46], [2, 0.85, 1.53], [2.35, 0.87, 1.86], [3.2, 1.06, 2.9], [4.6, 1.23, 3.5]];
+  const SIZE = [[2.27, 0.88, 1.46], [2, 0.85, 1.53], [2.35, 0.87, 1.86], [3.2, 1.06, 2.9], [4.6, 1.23, 3.5], [2.3475, 0.8475, 1.525], [1.6975, 0.7375, 1.79], [2.18, 0.8475, 1.46]];
   /** my car at metre s, others as [ahead, across, mph, kind, yaw in degrees] */
   c.stage = (s, d, mph, others, yaw = 0) => {
     if (car.dead || car.hurt) c.act('KeyR');
@@ -33,7 +33,7 @@ await page.evaluate(() => {
     if (yaw) { const p = car.pose, v = mph / 2.237; p.yaw += yaw / 57.3; car.prev.yaw = p.yaw; car.vx = Math.sin(p.yaw) * v; car.vz = -Math.cos(p.yaw) * v; car.refresh(); }
     others.forEach(([ahead, across, m, kind = 0, turn = 0], i) => {
       const [l, w, h] = SIZE[kind];
-      t.live[i] = 1; t.kind[i] = kind === 4 ? 1 : 0; t.s[i] = t.ps[i] = s + ahead + 2.32 + l; t.d[i] = t.pd[i] = across; t.speed[i] = m / 2.237; t.cruise[i] = m / 2.237 || 0.01;
+      t.live[i] = 1; t.model[i] = kind > 4 ? kind - 4 : 0; t.kind[i] = kind === 4 ? 1 : 0; t.s[i] = t.ps[i] = s + ahead + 2.32 + l; t.d[i] = t.pd[i] = across; t.speed[i] = m / 2.237; t.cruise[i] = m / 2.237 || 0.01;
       t.halfLen[i] = l; t.halfWid[i] = w; t.height[i] = h; t.hurt[i] = t.wreck[i] = 0; t.yaw[i] = t.pyaw[i] = turn / 57.3; t.born[i] = (window.births = (window.births ?? 0) + 7.3); t.lane[i] = t.goal[i] = 1; t.timer0();
       for (let k = 0; k < 200 && c.trafficMesh.colour(t, i, kind)[0] < 0.5; k++) t.born[i] += 0.37; // light paint shows the shape
     });
@@ -71,9 +71,9 @@ const S = 2125; // straight, going down 7 percent
 const SCENES = {
   // every everyday car from behind, whole and with a bent rear corner
   async tails() {
-    for (const k of process.env.KIND ? [Number(process.env.KIND)] : [0, 1, 2, 3, 4]) for (const hit of [0, 1, 2]) {
+    for (const k of process.env.KIND ? [Number(process.env.KIND)] : [0, 1, 2, 3, 4, 5, 6, 7]) for (const hit of [0, 1, 2]) {
       await stage(S, 3.4, 40, [[6, 0, 40, k]]); await run(4);
-      const l = [2.27, 2, 2.35, 3.2, 4.6][k], w = [0.88, 0.85, 0.87, 1.06, 1.23][k];
+      const l = [2.27, 2, 2.35, 3.2, 4.6, 2.35, 1.7, 2.18][k], w = [0.88, 0.85, 0.87, 1.06, 1.23, 0.85, 0.74, 0.85][k];
       if (hit) await page.evaluate(([l, w, hit]) => { const c = window.cutup, t = c.traffic, r = c.road, p = r.at(t.s[0], { x: 0, z: 0, psi: 0, k: 0 }), f = [Math.sin(p.psi), -Math.cos(p.psi)], q = [Math.cos(p.psi), Math.sin(p.psi)], x = p.x + q[0] * t.d[0] - f[0] * l + q[0] * w * 0.8, z = p.z + q[1] * t.d[0] - f[1] * l + q[1] * w * 0.8;
         c.crash.begin(); c.crash.dent(1, p.x + q[0] * t.d[0], p.z + q[1] * t.d[0], p.psi, x, 0.7, z, f[0] * 0.9 - q[0] * 0.4, f[1] * 0.9 - q[1] * 0.4, hit * 5, 0.8, 0, 0, 0); }, [l, w, hit]);
       if (hit) await run(40);
@@ -109,7 +109,7 @@ const SCENES = {
   },
   // point 3 and 4: the car in front after 5, 10, 20, 40 mph faster
   async others() {
-    for (const [kind, k] of [['sedan', 0], ['minivan', 2]]) {
+    for (const [kind, k] of process.env.KIND ? [['kind' + process.env.KIND, Number(process.env.KIND)]] : [['sedan', 0], ['minivan', 2]]) {
       for (const dv of [5, 10, 20, 40]) {
         await stage(S, 0.2, 40 + dv, [[2.5, 0, 40, k]]); await run(Math.round(60 * Math.max(1.6, 3.2 / (dv / 2.237) + 0.8)));
         await page.evaluate(() => window.cutup.park(0)); await run(30);

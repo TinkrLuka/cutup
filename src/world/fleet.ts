@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Discard, Fn, If, attribute, cameraPosition, cubeTexture, dot, float, frontFacing, instancedBufferAttribute, max, mix, mx_noise_float, mx_worley_noise_vec2, normalWorld, normalize, positionWorld, reflect, smoothstep, step, texture, uniform, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, If, attribute, cameraPosition, cubeTexture, dot, float, frontFacing, instancedBufferAttribute, max, mix, mx_noise_float, mx_worley_noise_vec2, normalWorld, normalize, positionWorld, reflect, smoothstep, step, positionLocal, texture, uniform, uniformArray, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { carLight, grime, hazed, lampLight, map4, night, type N } from './night.ts';
+import { PLATES, type Dress, type Model } from './models.ts';
 
 // Everyday cars for the Tokyo map: made-up shapes in real sizes. A body is a skin over cross-sections along the
 // car; doors, windows, lamps and plates are drawn on it in side, rear and front view. The same pieces are used
@@ -224,7 +225,7 @@ export const whole = (p: Skin[]): THREE.BufferGeometry => mergeGeometries(p.map(
 
 /** ride: metres along, across, heading of the car on the map, brake 0 to 1. spot: its place in the world and which turn signal is lit (-1 left, 1 right, 2 both), tint its paint. */
 /** What sits behind the panels: a closed dark shell a hand's width inside the skin, up to the window line, with seats and window posts. */
-export function core(k: Kind): THREE.BufferGeometry {
+export function core(k: Kind, seats = true): THREE.BufferGeometry {
   const L = k.long, P: number[] = [], zs: number[] = [], cab = (z: number): boolean => along(k.top, z) - along(k.belt, z) > 0.12, truck = k.name.includes('truck');
   const quad = (a: number[], b: number[], c: number[], d: number[]): void => { P.push(...a, ...b, ...c, ...a, ...c, ...d); };
   for (let z = 0.09; z < L - 0.09; z += 0.2) zs.push(z); zs.push(L - 0.09);
@@ -238,7 +239,7 @@ export function core(k: Kind): THREE.BufferGeometry {
   };
   // the cabin: first and last place where there is a window, and where the roof is up
   const all = Array.from({ length: Math.floor(L * 50) }, (_, i) => i / 50), win = all.filter((z) => cab(z) && (!truck || z < k.top[4][0])), tall = Math.max(...win.map((z) => along(k.top, z) - along(k.belt, z))), roof = win.filter((z) => along(k.top, z) - along(k.belt, z) > tall * 0.82);
-  if (win.length && roof.length) {
+  if (seats && win.length && roof.length) {
     const a = win[0], b = win[win.length - 1], c = roof[0], d = roof[roof.length - 1], mid = (c + d) / 2, at = (t: number): number => along(k.belt, t) - 0.09;
     for (const s of [-1, 1]) {
       for (const [z0, z1] of [[a, c], [mid, mid], [b, d]]) { // window posts lean with the glass
@@ -263,17 +264,33 @@ export interface Ride { ride: N; spot: N; /** paint */ tint: N; /** width of a c
 export const instancedRide = (n: number): Ride & { data: THREE.InstancedBufferAttribute[] } => { const data = [4, 4, 4].map((s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); return a; }); return { ride: instancedBufferAttribute(data[0]), spot: instancedBufferAttribute(data[1]), tint: instancedBufferAttribute(data[2]), data }; };
 export const singleRide = (): Ride & { values: [THREE.Vector4, THREE.Vector4, THREE.Vector4] } => { const v: [THREE.Vector4, THREE.Vector4, THREE.Vector4] = [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(0.5, 0.5, 0.5, 0)]; return { ride: uniform(v[0]), spot: uniform(v[1]), tint: uniform(v[2]), values: v }; };
 
-export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = false, windows: 'whole' | 'cracked' | 'open' = 'whole'): THREE.MeshBasicNodeMaterial {
+export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = false, windows: 'whole' | 'cracked' | 'open' = 'whole', model?: Model, dress?: Dress): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ side: both ? THREE.DoubleSide : THREE.FrontSide });
+  const extra: N = model ? attribute('color', 'vec3') : null;
+  const code: N = model ? r.tint.w : null, plate: N = model ? code.mod(32) : null, worn: N = model ? code.div(32).floor().mod(32) : null, sign: N = model ? code.div(1024).floor() : null;
+  // a taxi wears one of three roof signs: the other two shrink to nothing
+  if (model && model.kind.name === 'taxi') m.positionNode = Fn(() => { const p: N = positionLocal, k: N = extra.z; return k.greaterThan(-0.5).and(k.lessThan(2.5)).and(k.sub(sign).abs().greaterThan(0.5)).select(vec3(0, 0.5, 0), p); })();
   m.colorNode = Fn(() => {
-    const u: N = attribute('uv', 'vec2'), pic: N = (texture(sheet.colour, u) as N).rgb, mask: N = (texture(sheet.mask, u) as N).rgb.toVar(), shine: N = (texture(sheet.glow, u) as N).rgb.toVar();
+    const u: N = attribute('uv', 'vec2'), pic: N = (texture(sheet.colour, u) as N).rgb.toVar(), mask: N = (texture(sheet.mask, u) as N).rgb.toVar(), shine: N = (texture(sheet.glow, u) as N).rgb.toVar(), metal: N = float(0).toVar(), tint: N = r.tint.xyz.toVar();
+    if (model && dress) {
+      // these sheets keep metal in the third channel; what glows red is a tail lamp
+      metal.assign(mask.b); shine.mulAssign(mix(float(0.42), float(1), smoothstep(0.02, 0.08, shine.r).mul(step(shine.g, shine.r.mul(0.35))))); mask.z.assign(smoothstep(0.02, 0.08, shine.r).mul(step(shine.g, shine.r.mul(0.35))));
+      const kind: N = (varying(extra.z) as N).toVar(), at2: N = extra.xy, B = uniformArray(model.looks.map((l) => new THREE.Color().fromArray(l.colours[1])), 'color') as N, C = uniformArray(model.looks.map((l) => new THREE.Color().fromArray(l.colours[2])), 'color') as N, li: N = worn.toInt();
+      const isPlate: N = step(5.5, kind).mul(step(kind, 6.5)), isGlass: N = step(6.5, kind).mul(step(kind, 7.5)), wheel: N = step(4.5, kind).mul(step(kind, 5.5));
+      if (model.kind.name === 'taxi') {
+        const which = uniformArray(model.looks.map((l) => new THREE.Vector2(l.pattern, l.firm)), 'vec2').element(li) as N, two: N = smoothstep(0.35, 0.65, (texture(dress.patterns, u) as N).depth(which.x.add(0.5).toInt()).rg), ink: N = (texture(dress.letters, at2) as N).depth(which.y.add(0.5).toInt()).mul(float(1).sub(isPlate)).toVar();
+        tint.assign(mix(mix(tint, B.element(li), two.r), C.element(li), two.g)); tint.assign(tint.mul(float(1).sub(ink.a)).add(ink.rgb)); shine.mulAssign(mix(vec3(1), tint, mask.r)); shine.mulAssign(float(1).sub(step(-0.5, kind).mul(step(kind, 2.5)).mul(0.86)));
+      } else if (model.kind.name === 'box') { const twoTone = uniformArray(model.looks.map((l) => new THREE.Vector2(l.two ? 1 : 0, 0)), 'vec2').element(li) as N; tint.assign(mix(tint, B.element(li), smoothstep(1.555, 1.565, varying(attribute('position', 'vec3').y).mul(both ? 1 : model.kind.high)).mul(twoTone.x))); }
+      const cell: N = vec2(plate.mod(PLATES[0]), plate.div(PLATES[0]).floor()).add(at2.mul(0.97).add(0.015)).div(vec2(...PLATES)), number: N = (texture(dress.plates, cell) as N).rgb;
+      pic.assign(mix(mix(pic, number, isPlate), vec3(0.0022, 0.0028, 0.003), isGlass)); mask.assign(mix(mix(mask, vec3(0, 0.25, 0), isPlate), vec3(0, 1, 0), isGlass)); shine.assign(mix(mix(shine, number.mul(0.012), isPlate), vec3(0), isGlass)); metal.mulAssign(float(1).sub(isPlate.max(isGlass))); mask.y.mulAssign(float(1).sub(wheel.mul(0.7)));
+    }
     const n0: N = normalize(normalWorld), eye: N = normalize(positionWorld.sub(cameraPosition)), n: N = dot(n0, eye).greaterThan(0).select(n0.negate(), n0);
     const psi: N = r.ride.z, fwd: N = vec3(psi.sin(), 0, psi.cos().negate()), side: N = vec3(psi.cos(), 0, psi.sin()), off: N = positionWorld.sub(r.spot.xyz);
     const at: N = vec3(r.ride.x.add(dot(off, fwd)), r.ride.y.add(dot(off, side)), off.y).toVar(), nr: N = vec3(dot(n, fwd), dot(n, side), n.y).toVar();
     // road film: grey-brown dust low down and on the tail
     const w: N = map4(grime.wear, at.xz.add(r.spot.xz).div(3)), dirt: N = smoothstep(0.75, 0.15, off.y).mul(0.5).add(0.1).mul(w.w.mul(0.7).add(0.4));
-    if (windows === 'open') Discard(mask.g.greaterThan(0.5)); // the frame around it stays
-    let base: N = mix(pic, pic.mul(r.tint.xyz), mask.r);
+    if (windows === 'open') Discard(model ? extra.z.greaterThan(6.5) : mask.g.greaterThan(0.5)); // the frame around it stays
+    let base: N = mix(pic, pic.mul(tint), mask.r);
     if (windows === 'cracked') {
       // long cracks that stay whole lines, finer ones only from close by: far away they would turn into white dots
       const p: N = attribute('position', 'vec3'), away: N = positionWorld.sub(cameraPosition).length(), big: N = mx_worley_noise_vec2(p.mul(4.5).add(mx_noise_float(p.mul(9)).mul(0.12))), small: N = mx_worley_noise_vec2(p.mul(17));
@@ -306,7 +323,7 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     // straight highlight of the nearest lamps, so far cars still catch the light
     const coat: N = f.mul(0.9).add(mix(float(0.045), float(0.07), mask.g)).mul(gloss).mul(gutter).mul(float(1).sub(dirt));
     const brake: N = r.ride.w, on: N = mix(float(1), brake.mul(5).add(0.75), mask.b);
-    const face: N = hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1))));
+    const face: N = hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(model ? mirror.mul(pic).mul(metal).mul(gutter).mul(float(1).sub(dirt)).mul(0.55) : vec3(0)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1))));
     // the back of a torn or bent panel is bare dark metal, never the paint again
     return both ? mix(vec3(0.011, 0.0105, 0.01), face, float(frontFacing as N)) : face;
   })() as N;
