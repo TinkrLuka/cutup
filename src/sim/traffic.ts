@@ -944,13 +944,16 @@ export class Traffic {
     road.at(this.s[i], p);
     let tx = p.x + Math.cos(p.psi) * this.d[i];
     let tz = p.z + Math.sin(p.psi) * this.d[i];
-    let tyaw = p.psi + this.yaw[i];
+    let tyaw = p.psi + this.yaw[i], wide = this.halfWid[i];
     if (body) {
-      if (crash.y[slot] > 1.3) return; // flying over
-      tx = crash.x[slot]; tz = crash.z[slot]; tyaw = crash.yaw(slot);
+      // the height counts from its wheels, and those are on top when it lies on its roof
+      const up = crash.upright[slot], tilt = Math.sqrt(Math.max(0, 1 - up * up)), tall = this.height[i], [ux, uz] = crash.roofward(slot);
+      if (crash.y[slot] + Math.min(0, up) * tall - tilt * wide > 1.3) return; // flying over
+      tx = crash.x[slot] + ux * tall / 2; tz = crash.z[slot] + uz * tall / 2; tyaw = crash.yaw(slot); // on its side it is as wide as it was tall
+      if (Math.abs(ux * Math.cos(tyaw) + uz * Math.sin(tyaw)) > tilt * 0.7) wide = Math.abs(up) * wide + tilt * tall / 2;
     }
     const me = car.pose;
-    if (!this.overlap(me.x, me.z, me.yaw, HALF_LENGTH, HALF_BODY, tx, tz, tyaw, this.halfLen[i], this.halfWid[i])) return;
+    if (!this.overlap(me.x, me.z, me.yaw, HALF_LENGTH, HALF_BODY, tx, tz, tyaw, this.halfLen[i], wide)) return;
     const h = this.hit; // normal points from the player to the other car
     const mass = this.massOf(i);
     // Forgiving hits: the player's car counts as heavier than it is, so it shoves cars aside and rolls on.
