@@ -9,7 +9,8 @@ import { Route } from '../sim/route.ts';
 import { Endless, type Part, type Placed } from '../sim/endless.ts';
 import { panels, tubes, tunnel } from './tunnel.ts';
 import { bridge, rainbow, tiles, water } from './bridge.ts';
-import { osaka, osakaLots } from './osaka.ts';
+import { osakaMaterials } from './osaka.ts';
+import { osakaHouses, osakaShape, type OsakaHouse } from './osakaShape.ts';
 import { street, streetFloor, streetMaterials, type StreetStuff } from './street.ts';
 import type { Pose } from '../sim/car.ts';
 import { buildCity, skyline, type City } from './city.ts';
@@ -41,7 +42,7 @@ export class Tokyo {
   /** the road you drive on, and while building: the piece being built and the group it goes into */
   private road: Road; private shape: Shape;
   private route!: Route; private into: THREE.Group; private span = { from: 0, to: 0, screens: 0, share: 0.67, streets: false, signs: [] as number[], tone: null as number[] | null, mouth: null as [number, number] | null, water: false };
-  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material }; private streets: StreetStuff | null = null;
+  private stuff!: { asphalt: THREE.Material; plain: THREE.Material; concrete: THREE.Material; metal: THREE.Material; glow: THREE.Material; panels: THREE.Material; tubes: THREE.Material; water: THREE.Material; rainbow: THREE.Material; tiles: THREE.Material }; private streets: StreetStuff | null = null; private osaka: ReturnType<typeof osakaMaterials> | null = null;
   private groups = new Map<Part, THREE.Group>(); private sky: THREE.Group | null = null; private ground!: THREE.Mesh;
   private sheet: SignSheet = signs();
   private wetRoad: THREE.Mesh[] = []; private plainRoad: THREE.Mesh[] = [];
@@ -96,7 +97,7 @@ export class Tokyo {
       this.route = part; this.into = g;
       this.span = { from: 0, to: n, screens: 0, share: plan.screens ?? 0, streets: false, signs: plan.signs ?? [], tone: plan.lamp, mouth, water: plan.look === 'bridge' };
       if (part.street) this.streets ??= streetMaterials(this.mirror, this.sheet);
-      this.city = buildCity(part, this.sheet, { seed: plan.seed, rows: plan.look === 'bridge' ? [[0, 26], [n - 26, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, own: plan.place === 'osaka' ? osakaLots(part) : undefined, ...(part.street ? { street: { from: part.street[0], to: part.street[1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } } : {}) });
+      this.city = buildCity(part, this.sheet, { seed: plan.seed, rows: plan.look === 'bridge' ? [[0, 26], [n - 26, n]] : mouth ? [[0, mouth[0] - 6], [mouth[1] + 6, n]] : [[0, n]], rings: 3, far: false, fenced: true, own: plan.place === 'osaka' ? osakaHouses(part) : undefined, ...(part.street ? { street: { from: part.street[0], to: part.street[1], sides: plan.street!.crossings.filter((c) => c.side).map((c) => [c.at - c.side - 14, c.at + c.side + 14] as [number, number]) } } : {}) });
       this.fill();
     }
     this.into = this.group;
@@ -196,7 +197,7 @@ export class Tokyo {
     }
     const place = low && (route as Part).plan.place;
     if (low) for (const one of street(route as Part, this.streets!, c, m, l, place === 'osaka' ? [] : undefined)) this.keep(one, one.renderOrder);
-    if (place === 'osaka') { const o = osaka(route, this.city.lots, this.mirror, c, m, l); for (const one of o.meshes) this.keep(one, one.renderOrder); this.mirrorLess.push(o.water); }
+    if (place === 'osaka') { const look = this.osaka ??= osakaMaterials(this.mirror); osakaShape(route as Part, this.city.lots.filter((b): b is OsakaHouse => 'first' in b), c, m, l, (shape, stuff, order) => { const one = this.keep(shape.mesh(look[stuff]), order); if (stuff === 'osaka-water') this.mirrorLess.push(one); }); }
     if (mouth) { const t = new Shape(route), rows = new Shape(route); tunnel(route, mouth, c, t, m, l, rows); this.keep(t.mesh(this.stuff.panels), -4); this.keep(rows.mesh(this.stuff.tubes), -5); }
     if (this.span.water) {
       const a = 34, b = to - 34, sea = new Shape(route), lit = new Shape(route), road = new Shape(route); bridge(route, a, b, c, l, lit, road); this.keep(road.mesh(this.stuff.tiles), 2); this.keep(lit.mesh(this.stuff.rainbow), -5);

@@ -1,4 +1,5 @@
 import { Road, type RoadPoint } from './road.ts';
+import { OSAKA, type OsakaPlan } from './osakaPlan.ts';
 import { Rng } from './rng.ts';
 import { Route, bend, piece, type Piece } from './route.ts';
 
@@ -21,8 +22,8 @@ export interface StreetPlan {
   level?: number;
   /** how far the paving runs on past the pavement (8 m) */
   under?: number;
-  /** covered stretch: light, but no lamp posts */
-  roof?: [number, number];
+  /** covered stretches: light, but no lamp posts and no rain */
+  roof?: [number, number][];
 }
 export interface PartPlan {
   name: string; look: Look; /** plain road that only leads from one place to the next */ joiner?: boolean; pieces: Piece[];
@@ -33,7 +34,7 @@ export interface PartPlan {
   /** where the tunnel mouth and its end are */
   tunnel?: [number, number];
   /** look 'street': which street it is, and how it is laid out */
-  place?: string; street?: StreetPlan;
+  place?: string; street?: StreetPlan; osaka?: OsakaPlan;
   /** road signs across the road, and the share of sound walls */
   signs?: number[]; screens?: number; seed: number;
 }
@@ -53,9 +54,7 @@ export const PLANS: PartPlan[] = [
   { name: 'shibuya', look: 'street', place: 'shibuya', lamp: [1, 0.9, 0.76], seed: 58,
     street: { glow: [0.3, 0.25, 0.36], walk: 4.2, crossings: [{ at: 272, kind: 'zebra', side: 5 }, { at: 510, kind: 'scramble', side: 11 }, { at: 646, kind: 'zebra', side: 0 }, { at: 782, kind: 'zebra', side: 6 }] },
     pieces: [...upTo(486, [go(60), go(150, 0), go(90, 0), turn(340, 18, 0)]), plaza(13), go(38, 0), turn(300, -26, 0), go(150, 0), turn(420, 10, 0), go(50, 0), go(150, H), go(60)] },
-  { name: 'osaka canal', look: 'street', place: 'osaka', lamp: [1, 0.72, 0.46], seed: 61,
-    street: { glow: [0.5, 0.22, 0.1], walk: 3, crossings: [{ at: 408, kind: 'zebra', side: 0 }, { at: 680, kind: 'zebra', side: 0 }], level: 1.5, under: 0, roof: [715, 845] },
-    pieces: [go(60), go(150, 1.5), go(80, 1.5), turn(420, 14, 1.5), go(75, 1.5), turn(340, -26, 1.5), go(174, 1.5), go(150, H), go(60)] },
+  OSAKA.make(new Rng(61), 0),
   // short pieces of city highway that lead from one to the next
   { name: 'long bends', joiner: true, look: 'highway', pieces: [go(34), turn(230, 24), turn(190, -32), go(34)], lamp: WARM, screens: 0.5, seed: 41 },
   { name: 'old town', joiner: true, look: 'highway', pieces: [go(34), turn(170, -40), turn(210, 26), go(40)], lamp: SODIUM, screens: 0.15, seed: 77 },
@@ -90,7 +89,9 @@ export class Endless extends Road {
   constructor(seed = 3, first?: string) {
     super(1, true);
     this.rnd = new Rng(seed);
-    this.lib = PLANS.map((p) => new Part(p));
+    // "osaka canal#7" tries the layout of seed 7
+    const [name, again] = (first ?? '').split('#'); if (first) first = name;
+    this.lib = PLANS.map((p) => new Part(again && p.name === name && name === OSAKA.name ? OSAKA.make(new Rng(Number(again)), 0) : p));
     this.put(this.lib.find((p) => p.plan.name === first) ?? this.lib[0], 0, 0, 0, 0);
     this.ensure(0);
   }

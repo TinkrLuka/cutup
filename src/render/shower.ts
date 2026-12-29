@@ -34,7 +34,7 @@ export class Shower {
     return 1 - Math.max(0, Math.min(1, (s - hole[0] + 4) / 8)) * Math.max(0, Math.min(1, (hole[1] - s + 4) / 8));
   }
   /** a covered stretch of street keeps the drops off, but its road stays as wet as it is drawn */
-  private roofed(s: number): boolean { const p = this.endless?.on(s), roof = p?.part.plan.street?.roof; return !!p && !!roof && s > p.s0 + roof[0] && s < p.s0 + roof[1]; }
+  private roofed(s: number): boolean { const p = this.endless?.on(s), roof = p?.part.plan.street?.roof; return !!roof?.some((r) => s > p!.s0 + r[0] && s < p!.s0 + r[1]); }
   private depth(s: number, d: number): number { const open = this.open(s); return this.puddles.depth(s, d, open < 1 ? Math.min(this.weather.wet, 0.82) * (1 - open) + this.weather.wet * open : this.weather.wet); }
 
   /** camera: still in the flat world the cars live in. ox, oz: what is taken off all places there */

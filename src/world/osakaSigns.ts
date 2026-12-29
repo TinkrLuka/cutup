@@ -1,16 +1,14 @@
 import * as THREE from 'three/webgpu';
+import { BOARDS, GATE, SHEET, SHOPS, SMALL, TALL } from './osakaSheet.ts';
 import type { Sign } from './signs.ts';
 
 // One picture sheet for the Osaka canal street: boards, hanging signs, shop fronts, small signs. Every shop, brand and figure is made up.
 
-const W = 2048, H = 4096;
+const { w: W, h: H } = SHEET;
 const SANS = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", sans-serif', MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", serif', ROUND = '"Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif';
 
-export interface OsakaSheet { texture: THREE.Texture; boards: Sign[]; tall: Sign[]; shops: Sign[]; small: Sign[]; gate: Sign }
-/** corners of a sign in the sheet, half a dot in from its rim */
-export const cut = (s: Sign): [number, number, number, number] => [(s.x + 1) / W, (s.y + 1) / H, (s.w - 2) / W, (s.h - 2) / H];
 
-export function osakaSigns(): OsakaSheet {
+export function osakaSigns(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   const TAU = Math.PI * 2;
@@ -45,17 +43,16 @@ export function osakaSigns(): OsakaSheet {
     (w, h) => { fill(w, h, '#0c0c10', '#1c1406'); g.strokeStyle = '#ffc24a'; g.lineWidth = 8; g.strokeRect(34, 34, w - 68, h - 68); say('黄金湯', w / 2, h * 0.4, w * 0.8, 240, '#ffd873', MINCHO, 800); say('川風サウナ 露天 朝風呂', w / 2, h * 0.79, w * 0.72, 68, '#ff9a4a'); },
     (w, h) => { fill(w, h, '#ff4a1a', '#c4000a'); for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#ffd23a' : '#ff8a1a'; g.beginPath(); const x = 60 + i * 115; g.moveTo(x - 80, h); g.quadraticCurveTo(x - 60, h * 0.7, x, h * 0.5 - (i % 3) * 30); g.quadraticCurveTo(x + 70, h * 0.75, x + 80, h); g.fill(); } say('火の輪焼肉', w / 2, h * 0.36, w * 0.88, 210, '#fff', SANS, 900, '#5a0000', 26); say('食べ放題 二時間 飲み物つき', w / 2, h * 0.82, w * 0.8, 72, '#3a0000', SANS, 900, '#ffe9a0', 12); },
   ];
-  const boards = big.map((f, i) => { const s = { x: (i % 2) * 1024, y: (i >> 1) * 512, w: 1024, h: 512 }; clip(s, () => f(1024, 512)); return s; });
+  big.forEach((f, i) => clip(BOARDS[i], () => f(1024, 512)));
 
   // hanging signs, 128 x 512
   const hang: [string, string, string, string?][] = [['たこ焼き月蛸', '#e81414', '#fff36a'], ['串かつ宵闇', '#ffc400', '#a00010'], ['お好み焼き', '#fff4d8', '#d01010'], ['居酒屋みずかげ', '#140a06', '#ffae3a', MINCHO], ['ふぐ料理', '#0a4aa0', '#ffffff', MINCHO], ['黄金湯', '#1a1206', '#ffd873', MINCHO], ['ラーメン雲丸', '#ffffff', '#d40f14'], ['火の輪焼肉', '#c4000a', '#ffffff'], ['回転寿司', '#ffffff', '#0a3a8a', MINCHO], ['カラオケ夜光', '#ff2a7a', '#ffffff', ROUND], ['喫茶こもれび', '#4a1c0c', '#ffe0a8', MINCHO], ['占いの館', '#4a1080', '#ffd0ff', MINCHO], ['金魚酒場', '#ff5a1a', '#ffffff', ROUND], ['うどんこより', '#fdf6e0', '#222222', MINCHO], ['焼き鳥とり灯', '#7a0a06', '#ffd76a'], ['お好み焼雲丸', '#f07800', '#ffffff'], ['二階へどうぞ', '#ffe14a', '#1a1a1a'], ['餃子ほし屋', '#0c7a3c', '#fff36a'], ['酒と肴', '#0c0c0e', '#ff4a3a', MINCHO], ['くすり川辺', '#ffffff', '#e0101a'], ['大衆演芸場', '#ffd34a', '#c00012', MINCHO], ['古着ねこみち', '#18a0b8', '#ffffff', ROUND], ['立ち飲み', '#b80a10', '#fff1c4'], ['うなぎ川灯', '#2a1206', '#ffc04a', MINCHO], ['千灯横丁', '#d8000c', '#ffffff', MINCHO], ['明石焼', '#ffa81a', '#5a1404'], ['ホテル水鏡', '#241048', '#ffd6f4'], ['射的と輪投げ', '#ff7a00', '#ffffff', ROUND], ['かき氷', '#dff6ff', '#0a5ac0', ROUND], ['質屋えびす坂', '#ffd400', '#101010'], ['天ぷら', '#fff8e8', '#b86a00', MINCHO], ['営業中', '#e00010', '#ffffff']];
-  const tall = hang.map(([t, back, ink, face], i) => { const s = { x: (i % 16) * 128, y: 2048 + (i >> 4) * 512, w: 128, h: 512 }; clip(s, () => { fill(128, 512, back); g.strokeStyle = ink; g.lineWidth = 6; g.strokeRect(8, 8, 112, 496); down(t, 64, 26, 486, 96, ink, face ?? SANS); }); return s; });
+  hang.forEach(([t, back, ink, face], i) => clip(TALL[i], () => { fill(128, 512, back); g.strokeStyle = ink; g.lineWidth = 6; g.strokeRect(8, 8, 112, 496); down(t, 64, 26, 486, 96, ink, face ?? SANS); }));
 
   // ground floors, 512 x 256 (7.2 m x 3.6 m): name board, lit room behind glass or a counter, cloth over the door, menus
   const front: [string, string, string, number][] = [['月蛸屋', '#d80f10', '#fff36a', 0], ['宵闇串かつ', '#ff9d00', '#8a0008', 1], ['雲丸らーめん', '#fff1cf', '#c80c12', 2], ['居酒屋みずかげ', '#2a1408', '#ffc060', 3], ['おみやげ千灯', '#e8231a', '#ffffff', 4], ['お好み焼き雲丸', '#b80c0c', '#ffffff', 0], ['金魚酒場', '#ff6a1a', '#ffffff', 3], ['くすり川辺', '#ffffff', '#e0101a', 4]];
-  const shops = front.map(([name, back, ink, kind], i) => {
-    const s = { x: (i % 4) * 512, y: 3072 + (i >> 2) * 256, w: 512, h: 256 };
-    clip(s, () => {
+  front.forEach(([name, back, ink, kind], i) => {
+    clip(SHOPS[i], () => {
       fill(512, 256, '#2a1408', '#1a0d06');
       const f = g.createLinearGradient(0, 70, 0, 256); f.addColorStop(0, '#ffe2a6'); f.addColorStop(0.6, '#e89a4a'); f.addColorStop(1, '#7a3a14'); g.fillStyle = f; g.fillRect(10, 70, 492, 176);
       if (kind === 4) for (let y = 0; y < 4; y++) for (let x = 0; x < 30; x++) { const q = Math.floor(x / 3) * 5 + y * 3 + i, tall = 20 + (q * 7) % 9; g.fillStyle = `hsl(${[8, 28, 42, 12, 200, 48, 350, 110][q % 8]} ${35 + (q * 11) % 40}% ${32 + (x * 7 + y * 13) % 22}%)`; g.fillRect(16 + x * 16, 112 - tall + y * 38, 13, tall); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(18 + x * 16, 116 - tall + y * 38, 9, 5); if (!x) { g.fillStyle = '#4a240c'; g.fillRect(12, 112 + y * 38, 490, 6); g.fillStyle = '#ffe9b0'; for (let z = 0; z < 10; z++) g.fillRect(26 + z * 48, 113 + y * 38, 18, 5); } }
@@ -69,7 +66,7 @@ export function osakaSigns(): OsakaSheet {
       for (const x of [0, 252]) { const e = g.createLinearGradient(x, 0, x + 256, 0); e.addColorStop(0, 'rgba(14,4,0,.6)'); e.addColorStop(0.22, 'rgba(14,4,0,0)'); e.addColorStop(0.78, 'rgba(14,4,0,0)'); e.addColorStop(1, 'rgba(14,4,0,.6)'); g.fillStyle = e; g.fillRect(x, 66, 256, 190); }
       g.fillStyle = '#2a1206'; for (const x of [4, 252, 502]) g.fillRect(x, 66, 7, 190);
       g.fillStyle = back; g.fillRect(0, 0, 512, 66); say(name, 256, 35, 420, 54, ink, kind === 3 ? MINCHO : SANS, 900);
-    }); return s;
+    });
   });
 
   // small square signs, 256 x 256
@@ -83,12 +80,11 @@ export function osakaSigns(): OsakaSheet {
     () => { fill(256, 256, '#e01212'); say('大入', 128, 134, 220, 116, '#fff', MINCHO); },
     () => { fill(256, 256, '#ff2a7a', '#7a10a0'); say('夜光', 128, 104, 210, 100, '#fff', ROUND); say('カラオケ', 128, 196, 200, 50, '#ffef6a', ROUND); },
   ];
-  const small = little.map((f, i) => { const s = { x: i * 256, y: 3584, w: 256, h: 256 }; clip(s, f); return s; });
+  little.forEach((f, i) => clip(SMALL[i], f));
   // over both ends of the arcade, 2048 x 256
-  const gate = { x: 0, y: 3840, w: 2048, h: 256 };
-  clip(gate, () => { fill(2048, 256, '#d4000c', '#8a0006'); g.strokeStyle = '#ffcf4a'; g.lineWidth = 12; g.strokeRect(18, 18, 2012, 220); say('千灯筋商店街', 1024, 136, 1300, 190, '#fff', MINCHO, 800, '#5a0000', 18); for (const x of [190, 1858]) { rays(x, 128, 86, 12, '#ffcf4a'); disc(x, 128, 50, '#fff'); say('灯', x, 132, 80, 66, '#d4000c', MINCHO); } });
+  clip(GATE, () => { fill(2048, 256, '#d4000c', '#8a0006'); g.strokeStyle = '#ffcf4a'; g.lineWidth = 12; g.strokeRect(18, 18, 2012, 220); say('千灯筋商店街', 1024, 136, 1300, 190, '#fff', MINCHO, 800, '#5a0000', 18); for (const x of [190, 1858]) { rays(x, 128, 86, 12, '#ffcf4a'); disc(x, 128, 50, '#fff'); say('灯', x, 132, 80, 66, '#d4000c', MINCHO); } });
 
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false; texture.anisotropy = 8; texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter;
-  return { texture, boards, tall, shops, small, gate };
+  return texture;
 }

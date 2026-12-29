@@ -220,7 +220,7 @@ function signal(part: Part, m: Shape, l: Shape, s: number): void {
 
 /** Street lamps where the shaders expect their light: every 34 m on the left, over the lanes. Between them round lamps on both sides. */
 function lamps(part: Part, m: Shape, l: Shape): void {
-  const [a, b] = part.street!, tone = part.plan.lamp, roof = part.plan.street!.roof, covered = (s: number): boolean => !!roof && s > roof[0] - 1 && s < roof[1] + 1, green = [0.035, 0.06, 0.055, 0.6];
+  const [a, b] = part.street!, tone = part.plan.lamp, roof = part.plan.street!.roof, covered = (s: number): boolean => !!roof?.some((r) => s > r[0] - 1 && s < r[1] + 1), green = [0.035, 0.06, 0.055, 0.6];
   for (let k = 0; (k + 0.5) * LAMP.gap < part.length; k++) {
     const s = (k + 0.5) * LAMP.gap; if (s < a - 14 || s > b + 14 || covered(s)) continue;
     const d = -part.edge(s) - 0.62, y = part.height(s) > 0.1 ? -part.height(s) : 0; let was = V3(s, d, 7.7);
