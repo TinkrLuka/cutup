@@ -216,7 +216,7 @@ if (way < 0) board(lit, s - 0.72, 0, 8, 4.4, 1.05, [2, 0, 0, 0.75], cut(BOARD.pl
   // the wood in stretches along the road, so what is behind you or far off to the side costs nothing
   const pickOf = (a: number[][], ids1: number[]): number[][] => ids1.map((i) => a[i]), BINS = 5, bins = Array.from({ length: BINS * 2 }, (): number[] => []);
   cedars.forEach((_, i) => { bins[Math.min(BINS - 1, Math.floor(along[i] / n * BINS)) + (away[i] < 26 ? 0 : BINS)].push(i); });
-  const crowds = [...bins.map((ids1, i) => crowd(i < BINS ? 'tree' : 'grove', pickOf(cedars, ids1), pickOf(glows, ids1))), crowd('bush', bushes, bushLight), crowd('blossom', blooms, bloomLight)].filter((q) => q.many);
+  const crowds = [...bins.map((ids1, i) => crowd(i < BINS ? 'tree' : 'grove', pickOf(cedars, ids1), pickOf(glows, ids1))), crowd('bush', bushes, bushLight), crowd(plan.snow ? 'leaf' : 'blossom', blooms, bloomLight)].filter((q) => q.many);
 
   // ---- the small town at the foot of the mountain, its lights seen from above
   const first: Lot[] = []; for (let i = 0; i < 1100 && first.length < 270; i++) {

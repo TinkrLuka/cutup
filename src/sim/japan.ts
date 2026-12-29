@@ -65,7 +65,7 @@ export const LINKS: Link[] = [
   { a: 'fujiyoshida', ga: 'Kofu', b: 'magome', gb: 'Tokyo', busy: WILD, via: [stop('white tunnel', 'Misaka Tunnel', 138.77, 35.56)] },
   { a: 'fujiyoshida', ga: 'Hakone', b: 'minatomirai', gb: 'Kyoto', busy: WILD, via: [stop('pass', 'Lake Ashi', 139.0, 35.2)] },
   // the snow country behind the mountains
-  { a: 'magome', ga: 'Kyoto', b: 'shirakawa', gb: 'Takayama', busy: WILD, via: [stop('pass', 'Takayama', 137.25, 36.13)] },
+  { a: 'magome', ga: 'Kyoto', b: 'shirakawa', gb: 'Takayama', busy: WILD, via: [stop('pass', 'Takayama', 137.25, 36.13), stop('white tunnel', 'Hida Tunnel', 137.0, 36.2)] },
   { a: 'shirakawa', ga: 'Kanazawa', b: 'kanazawa', gb: 'Shirakawa', busy: WILD, via: [stop('white tunnel', 'Gokayama Tunnel', 136.87, 36.42)] },
   { a: 'kanazawa', ga: 'Kyoto', b: 'gion', gb: 'Nagano', busy: WILD, via: [stop('pass', 'Hokuriku road', 136.2, 35.75)] },
   { a: 'kabukicho', ga: 'Nagano', b: 'kanazawa', gb: 'Tokyo', busy: WILD, via: [stop('yellow tunnel', 'Usui Tunnel', 138.65, 36.35), stop('pass', 'Nagano', 138.18, 36.65)] },

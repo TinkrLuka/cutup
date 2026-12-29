@@ -75,7 +75,7 @@ export class Country extends Endless {
   }
   private wayOut(gate: number): Exit {
     const t = this.town!, g = t.gates[gate], trip = this.tripFrom(t.name, gate), w = this.toWorld(g.x, g.y); let best: Exit | null = null, room = -1e9;
-    for (let k = 0; k < 6 && room < CLEAR; k++) { const e = { gate, trip, chain: [{ part: new Part({ ...rampUp(this.luck), ...moodBy(t.map.style), town: { x: g.x, y: g.y, out: g.out, box: t.map.box, end: false } }), s0: 0, x: w.x, z: w.z, psi: t.psi + g.out }] }, r = Math.min(this.outside(e.chain[0]) * 2, ...this.others(gate).map((o) => apart(e.chain, o))); if (r > room) { room = r; best = e; } }
+    for (let k = 0; k < 6 && room < CLEAR; k++) { const e = { gate, trip, chain: [{ part: new Part({ ...rampUp(this.luck), ...moodBy(t.map.style), ...this.winter(trip, -1), town: { x: g.x, y: g.y, out: g.out, box: t.map.box, end: false } }), s0: 0, x: w.x, z: w.z, psi: t.psi + g.out }] }, r = Math.min(this.outside(e.chain[0]) * 2, ...this.others(gate).map((o) => apart(e.chain, o))); if (r > room) { room = r; best = e; } }
     return best!;
   }
   /** least metres between a ramp, after its first bend, and the edge of the town */
@@ -93,6 +93,13 @@ export class Country extends Endless {
     }
     this.exits = keep;
   }
+  /** Is it deep winter here? The weather changes in the middle of a tunnel. */
+  snowAt(s: number): number { if (this.inTown) return this.town?.map.snow ? 1 : 0; const p = this.on(s), { snow, tunnel } = p.part.plan; return snow ? snow[tunnel && s - p.s0 > (tunnel[0] + tunnel[1]) / 2 ? 1 : 0] : 0; }
+  /** The weather on the way: deep winter before the tunnel, behind it, or on both sides. at: number of the stop; between: on the road that leads to it */
+  private winter(t: Trip, at: number, between = false): Partial<PartPlan> {
+    const via = t.back ? [...t.link.via].reverse() : t.link.via, here = AREAS[t.back ? t.link.b : t.link.a].snow ? 1 : 0, there = AREAS[t.to].snow ? 1 : 0; if (!here && !there) return {};
+    const turn = via.findIndex((q) => q.theme.includes('tunnel')); return { snow: [at <= turn ? here : there, at < turn || (between && at === turn) ? here : there] };
+  }
   /** Where the way out of a town leads. */
   private tripFrom(town: string, gate: number): Trip {
     const name = gatesOf(AREAS[town])[gate].name, own = LINKS.filter((l) => (l.a === town && l.ga === name) || (l.b === town && l.gb === name)), link = own[Math.floor(this.luck.next() * own.length)] ?? LINKS[0], back = !(link.a === town && link.ga === name);
@@ -103,11 +110,11 @@ export class Country extends Endless {
   /** The next part of a trip, or null when only the town is left. */
   private onward(t: Trip): Part | null {
     const stops = t.back ? [...t.link.via].reverse() : t.link.via;
-    if (t.joiner && t.i < stops.length) { t.joiner = false; const stop = stops[t.i++]; return this.fresh(themeOf(stop.theme), stop.name === 'Rainbow Bridge' ? undefined : { white: true, ...this.fujiFrom(t) }); }
+    if (t.joiner && t.i < stops.length) { t.joiner = false; const stop = stops[t.i++]; return this.fresh(themeOf(stop.theme), stop.name === 'Rainbow Bridge' ? undefined : { white: true, ...this.fujiFrom(t), ...this.winter(t, t.i - 1) }); }
     if (t.i < stops.length) { // between the mountains and on the lonely roads there are no towers
       t.joiner = true; const from = AREAS[t.back ? t.link.b : t.link.a], wild = t.link.busy[1] <= WILD[1], hills = stops[t.i].theme === 'pass' || stops[t.i - 1]?.theme === 'pass';
-      return this.fresh(themeOf('highway'), { ...(t.i ? wild || hills ? COUNTRYSIDE : {} : moodBy(from.style)), ...(t.i ? this.fujiFrom(t) : {}) }); }
-    if (t.i === stops.length) { t.i++; const to = AREAS[t.to], g = gatesOf(to)[t.gate]; return new Part({ ...rampDown(this.luck), ...moodBy(to.style), town: { x: g.x, y: g.y, out: g.out, box: to.box, end: true } }); }
+      return this.fresh(themeOf('highway'), { ...(t.i ? wild || hills ? COUNTRYSIDE : {} : moodBy(from.style)), ...(t.i ? this.fujiFrom(t) : {}), ...this.winter(t, t.i, true) }); }
+    if (t.i === stops.length) { t.i++; const to = AREAS[t.to], g = gatesOf(to)[t.gate]; return new Part({ ...rampDown(this.luck), ...moodBy(to.style), ...this.winter(t, stops.length), town: { x: g.x, y: g.y, out: g.out, box: to.box, end: true } }); }
     return null;
   }
   /** on the roads around the mountain it is there to be seen */

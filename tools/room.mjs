@@ -13,7 +13,7 @@ const tries = Number(process.argv[2]) || 9, rng = new Rng(77), key = (n) => `${n
 const ramps = [undefined, 'post'].map((style) => ({ joiner: true, make: (r) => ({ ...rampUp(r), ...moodBy(style) }) }));
 const most = [...THEMES, ...ramps].map((t) => {
   const parts = Array.from({ length: 150 }, () => new Part(t.make(rng, 0))).sort((a, b) => b.length - a.length), some = [...parts.slice(0, tries - 3), ...parts.slice(-3)], by = {};
-  for (const p of some) {
+  for (const p of some.flatMap((q) => [q, new Part({ ...q.plan, snow: [1, 1] })])) { // each once more in winter
     const mine = {}; for (const n of buildPart(p, paperSheet()).map(need)) { shape.set(key(n), n); (mine[key(n)] ??= []).push(n); }
     for (const k in mine) for (const side of ['corners', 'faces']) mine[k].map((n) => n[side]).sort((a, b) => b - a).forEach((v, i) => { const l = ((by[k] ??= {})[side] ??= []); l[i] = Math.max(l[i] ?? 0, v); });
   }

@@ -150,7 +150,7 @@ export class Tokyo {
     const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(FAR_OFF); light.fill(0);
     for (let j = 0; j < f.ny; j++) put.set(made.deep.subarray(j * f.nx, (j + 1) * f.nx), j * TOWN_SIZE);
     for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
-    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps; night.snow.value = t.map.snow ? 1 : 0; night.quarter.value.set(...(t.map.quarter ?? [0, 0, 0]));
+    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb', 'retro'].includes(t.map.style ?? '') && !t.map.marks?.some((m) => m[0] === 'skytower'); night.paving.value = ({ wood: 1, post: 2, suburb: 3, retro: 3 } as Record<string, number>)[t.map.style ?? ''] ?? (t.map.marks?.some((m) => m[0] === 'thunder') ? 5 : 4); this.lampsOfTown = made.lamps; night.quarter.value.set(...(t.map.quarter ?? [0, 0, 0]));
     this.toPour = made.meshes.map((raw) => ({ raw, t }));
   }
   private toPour: { raw: Raw; t: Town }[] = [];
@@ -237,7 +237,7 @@ export class Tokyo {
       const town: N = c.mul(vec3(1, 0.79, 0.56).mul(lamp.mul(1.15).add(0.1))).toVar();
       If(night.rural.greaterThan(0.01), () => { // the country: gardens, meadows and gravel yards, narrow lanes with a lamp here and there
         const lane: N = max(band(da, 2.3), band(db, 2.3)), g3: N = map4(grime.wear, q.div(47)).toVar(), grass: N = surface(SURFACE.grass, q, 3.1).mul(mix(vec3(0.5, 0.56, 0.34), vec3(0.46, 0.4, 0.27), smoothstep(0.35, 0.7, g3.y))), gravel: N = vec3(0.15, 0.138, 0.12).mul(g2.x.mul(0.6).add(0.6));
-        const field: N = mix(mix(grass, gravel, smoothstep(0.52, 0.66, g1.w.mul(0.6).add(g3.z.mul(0.45)))), vec3(0.075, 0.074, 0.075).mul(g1.z.mul(0.7).add(0.6)), lane), spill: N = exp(d1(da, db).mul(-0.09));
+        const field: N = mix(mix(grass, gravel, smoothstep(0.52, 0.66, g1.w.mul(0.6).add(g3.z.mul(0.45)))).mul(night.snow.oneMinus()).add(vec3(0.36, 0.38, 0.425).mul(g1.z.mul(0.35).add(0.7)).mul(night.snow)), vec3(0.075, 0.074, 0.075).mul(g1.z.mul(0.7).add(0.6)), lane), spill: N = exp(d1(da, db).mul(-0.09));
         town.assign(mix(town, field.mul(vec3(1, 0.86, 0.68).mul(mix(lamp, float(0.13), smoothstep(0.25, 1.1, w)).mul(0.9).add(spill.mul(0.1)).add(0.17))), night.rural));
       });
       return hazed(town);
@@ -267,6 +267,7 @@ export class Tokyo {
   update(view: Pose, traffic: Traffic, brake: boolean, clock: number): void {
     this.show(view.s); this.along = view.s;
     const route = this.road, endless = route instanceof Endless ? route : null, me = route.at(view.s, { x: 0, z: 0, psi: 0, k: 0 }), cars = night.cars.array as THREE.Vector4[], sizes = night.sizes.array as THREE.Vector4[];
+    if (route instanceof Country) night.snow.value = route.snowAt(view.s);
     night.time.value = clock; night.half.value = route.edge(view.s, 1); night.first.value = route instanceof Route ? route.parts.gate[0] + 40 : 0;
     const hole = endless?.tunnel(view.s), inside = !!hole && view.s > hole[0] && view.s < hole[1];
     if (endless) {
