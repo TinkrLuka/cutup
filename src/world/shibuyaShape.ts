@@ -96,7 +96,7 @@ export function shibuyaShape(part: Part, t: Town, c: Shape, m: Shape, l: Shape, 
       for (let i = 0; i < 4; i++) { const e = d + (i - 1.5) * w / 4; m.pipe([s, e, y - 0.1], [s - 1, e, y - 0.3], 0.03, undefined, 5, STEEL); l.box(s - 1, e, y - 0.32, 0.18, 0.5, 0.1, [1, 0.95, 0.85, 8]); }
     }
     // drinks machines against the wall between the shops
-    if (rnd.next() < 0.45) for (let i = 0; i < 2; i++) { const s = h.to - 1 - i * 1.15, d = k * (h.d - 0.45); m.box(s, d, KERB, 1.02, 0.72, 1.9, [0.5, 0.52, 0.55, 0.5]); const o = d - k * 0.37, v = VENDING; if (k > 0) panel(S, [s + 0.48, o], [s - 0.48, o], KERB + 0.08, KERB + 1.84, [0, -1, 0], v, [1.5]); else panel(S, [s - 0.48, o], [s + 0.48, o], KERB + 0.08, KERB + 1.84, [0, 1, 0], v, [1.5]); }
+    if (rnd.next() < 0.45) for (let i = 0; i < 2; i++) { const s = h.to - 1 - i * 1.15, d = k * (h.d - 0.45); m.box(s, d, KERB, 1.02, 0.72, 1.9, [0.5, 0.52, 0.55, 0.5]); const o = d - k * 0.37, v = VENDING[i]; if (k > 0) panel(S, [s + 0.48, o], [s - 0.48, o], KERB + 0.08, KERB + 1.84, [0, -1, 0], v, [1.5]); else panel(S, [s - 0.48, o], [s + 0.48, o], KERB + 0.08, KERB + 1.84, [0, 1, 0], v, [1.5]); }
   } }
   go(part);
 

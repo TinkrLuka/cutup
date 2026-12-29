@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
 import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, MACHIYA, PAVE, PLASTER, STONEWALL, TIN } from './homesShape.ts';
-import { fronts, rooms, surface, SURFACE } from './photos.ts';
+import { fronts, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
 
@@ -54,12 +54,15 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       const clay: N = mix(vec3(0.44, 0.33, 0.19), vec3(0.62, 0.58, 0.5), step(0.5, fract(seed.mul(17)))).mul(conc.x.mul(0.35).add(0.7)).mul(conc.y.mul(-0.4).add(1));
       // slats: thin and close; from afar an even tone
       const slats = (gap: number, w: number, v: N, wv: N): N => mix(cover(abs(fract(v.div(gap)).sub(0.5)).mul(gap), w / 2, wv), float(w / gap), smoothstep(gap * 0.3, gap * 0.8, wv));
-      const home: N = step(id2, mix(float(0.62), float(0.4), upper)), paper: N = mix(vec3(1, 0.7, 0.36), vec3(1, 0.82, 0.56), id).mul(smoothstep(-0.4, 1.6, y).mul(0.55).add(0.4)).mul(wear.x.mul(0.25).add(0.85)), pane: N = max(cover(abs(fract(x.div(bay).mul(4)).sub(0.5)).sub(0.5).abs().mul(bay.div(4)), 0.014, wx), cover(abs(fract(y.div(0.42)).sub(0.5)).sub(0.5).abs().mul(0.42), 0.012, wy));
-      const inside: N = paper.mul(mix(float(1), float(0.12), pane)).mul(home.mul(0.95).add(0.012)), lattice: N = slats(0.085, 0.042, x, wx);
-      const win: N = step(0.28, y).mul(step(y, high.sub(0.32))), blind: N = upper.mul(step(0.45, id)), reed: N = slats(0.03, 0.02, y, wy).mul(0.4).add(0.6);
-      const isWall: N = step(0.8, id).mul(upper.oneMinus()).add(step(id, 0.32).mul(upper)).clamp(0, 1);
-      c.assign(mix(mix(mix(vec3(0.02, 0.015, 0.012), vec3(0.42, 0.3, 0.15).mul(reed), blind), dark, lattice.mul(blind.oneMinus())), dark, win.oneMinus())); shine.assign(inside.mul(win).mul(mix(float(1).sub(lattice), float(0.22).mul(reed.oneMinus().mul(2)), blind)).mul(1.05));
-      c.assign(mix(c, clay, isWall)); shine.mulAssign(isWall.oneMinus());
+      const home: N = step(fract(id.mul(131.3)), mix(float(0.72), float(0.5), upper)), tall: N = high.sub(0.6), inY: N = y.sub(0.28).div(tall), which: N = floor(id2.mul(8));
+      // paper windows with the lamp behind them, and now and then the shadow of what stands in the room
+      const paper: N = (texture(street, vec2(mod(which, 4).add(x.div(bay).clamp(0.01, 0.99)).mul(0.125), floor(which.div(4)).add(inY.oneMinus().clamp(0.01, 0.99)).mul(0.25))) as N).grad(p.dFdx().div(vec2(bay.mul(8), tall.mul(4))), p.dFdy().div(vec2(bay.mul(8), tall.mul(4)))).rgb;
+      const slatted: N = step(id, 0.34).mul(upper.oneMinus()), lattice: N = slats(0.085, 0.042, x, wx).mul(slatted), win: N = step(0.28, y).mul(step(y, high.sub(0.32)));
+      // reed blinds, let down as far as each house likes
+      const down: N = tall.mul(id2.mul(0.7).add(0.3)), hangs: N = high.sub(0.32).sub(y), blind: N = upper.mul(step(0.55, id)).mul(step(hangs, down)), cord: N = cover(abs(fract(x.div(bay).mul(3)).sub(0.5)).mul(bay.div(3)), 0.008, wx), hem: N = cover(abs(hangs.sub(down)), 0.025, wy), reed: N = slats(0.03, 0.02, y, wy).mul(0.45).add(0.55).mul(wear.x.mul(0.4).add(0.7)).mul(max(cord, hem).mul(-0.5).add(1));
+      const isWall: N = step(0.84, id).mul(upper.oneMinus()).add(step(id, 0.24).mul(upper)).clamp(0, 1), lit: N = paper.mul(vec3(1, 0.8, 0.52)).mul(home.mul(0.62));
+      c.assign(mix(mix(mix(paper.mul(0.3), vec3(0.2, 0.135, 0.07).mul(reed), blind), dark, lattice), dark, win.oneMinus())); shine.assign(lit.mul(win).mul(lattice.oneMinus()).mul(mix(float(1), reed.oneMinus().mul(0.35), blind)));
+      c.assign(mix(c, clay.mul(vec3(0.62, 0.56, 0.5)), isWall)); shine.mulAssign(isWall.oneMinus());
       const frame: N = max(post, beam); c.assign(mix(c, dark, frame)); shine.mulAssign(frame.oneMinus());
     }).ElseIf(is(BOARDS), () => { c.assign(wood.mul(1.6).add(vec3(0.024, 0.014, 0.009)).mul(wear.x.mul(0.6).add(0.7))); })
     .ElseIf(is(PLASTER), () => { const v: N = cover(abs(mod(p.x, 0.95).sub(0.475)).sub(0.475).abs(), 0.06, wx); c.assign(mix(vec3(0.6, 0.56, 0.48).mul(conc.x.mul(0.3).add(0.72)).mul(conc.y.mul(-0.5).add(1)), wood.mul(1.4).add(0.012), max(v, cover(abs(p.y.sub(0.08)), 0.09, wy)))); })
@@ -99,7 +102,7 @@ function shopLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
     const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), wide: N = k.y, high: N = k.z, seed: N = k.x, wx: N = fwidth(p.x).max(0.0015), wy: N = fwidth(p.y).max(0.0015), at: N = roadPlace().toVar(), n: N = roadNormal();
-    const eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, right: N = normalize(cross(vec3(0, 1, 0), nor)), into: N = dot(eye, nor).negate().max(0.04), dir: N = vec2(dot(eye, right), eye.y).div(into);
+    const eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, right: N = normalize(cross(vec3(0, 1, 0), nor)), into: N = dot(eye, nor).negate().max(0.04), dir: N = vec2(dot(eye, right), eye.y).div(into).toVar(); dir.x.divAssign(abs(dir.x).mul(0.34).add(1)); // seen along the street a room opens towards you a little, or there would be nothing but its side wall
     // follow the look to the walls of the room, then find that spot in the picture
     const deep = 5, tx: N = dir.x.greaterThan(0).select(wide.sub(p.x), p.x).div(abs(dir.x).max(1e-3)), ty: N = dir.y.greaterThan(0).select(high.sub(p.y), p.y).div(abs(dir.y).max(1e-3)), t: N = min(min(tx, ty), deep), hit: N = p.add(dir.mul(t)), near: N = float(6).div(t.add(6));
     const q: N = vec2(hit.x.div(wide).sub(0.5).mul(near).add(0.5), hit.y.div(high).sub(0.5).mul(near).negate().add(0.5)).clamp(0.004, 0.996), room: N = k.w.max(0), cell: N = vec2(mod(room, 4), floor(room.div(4)));

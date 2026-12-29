@@ -18,6 +18,8 @@ export const leaves = new THREE.Texture(); leaves.colorSpace = THREE.SRGBColorSp
 export const rooms = new THREE.Texture(); rooms.colorSpace = THREE.SRGBColorSpace; rooms.flipY = false; rooms.generateMipmaps = true; rooms.minFilter = THREE.LinearMipmapLinearFilter; rooms.anisotropy = 8;
 /** photographed adverts of made-up shops: sixteen wide ones above, sixteen tall ones below */
 export const ads = new THREE.Texture(); ads.colorSpace = THREE.SRGBColorSpace; ads.flipY = false; ads.generateMipmaps = true; ads.minFilter = THREE.LinearMipmapLinearFilter; ads.anisotropy = 16;
+/** paper windows of old houses, four by two on the left; two drinks machines on the right. Drawn for this game */
+export const street = new THREE.Texture(); street.colorSpace = THREE.SRGBColorSpace; street.flipY = false; street.generateMipmaps = true; street.minFilter = THREE.LinearMipmapLinearFilter; street.anisotropy = 16;
 /** a picture that does not arrive must not stop the game: its surface stays dark */
 const into = (t: THREE.Texture, name: string): Promise<void> => new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}town/${name}.webp`).then((l) => { t.image = l.image; t.needsUpdate = true; }, () => { console.warn(`picture ${name} is missing`); });
 let loading: Promise<unknown> | null = null;
@@ -25,6 +27,7 @@ export const loadPhotos = (): Promise<unknown> => loading ??= Promise.all([
   into(rooms, 'rooms'),
   into(leaves, 'leaves'),
   into(ads, 'ads'),
+  into(street, 'street'),
   Promise.all(SURFACES.map(async (n, i) => (surfaces.image.data as Uint8Array).set(await fetched(n), i * SIDE * SIDE * 4))).then(() => { surfaces.needsUpdate = true; }),
   // the fourth channel of a front says where glass is
   Promise.all(FRONTS.map(async (_, i) => { const [p, m] = await Promise.all([fetched(`facade-${i}`), fetched(`mask-${i}`)]); for (let k = 0; k < p.length; k += 4) p[k + 3] = m[k]; (fronts.image.data as Uint8Array).set(p, i * SIDE * SIDE * 4); })).then(() => { fronts.needsUpdate = true; }),

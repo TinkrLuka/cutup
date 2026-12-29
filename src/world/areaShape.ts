@@ -277,7 +277,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
         turn++; if (y0 > 16 && rnd.next() < 0.3) break; }
       lit(l, 8, 12);
     });
-    if (rnd.next() < 0.2 && busy < 5) { const e = rnd.range(0.2, 0.8) * s.l, x = s.a[0] + ux * e + s.n[0] * 0.45, y = s.a[1] + uy * e + s.n[1] * 0.45; if (f(x, y) < -0.8) { metal.box(x, y, 0, Math.atan2(s.n[0], s.n[1]), 1.02, 0.72, 1.86, [0.5, 0.5, 0.52, 0.5]); board(sign, [x, y], s.n, 0.94, 0.1, 1.7, VENDING, 0.375, 1); sources.push({ x: x + s.n[0], y: y + s.n[1], h: 1.4, c: [0.9, 0.96, 1], power: 0.06 }); } }
+    if (rnd.next() < 0.2 && busy < 5) { const e = rnd.range(0.2, 0.8) * s.l, x = s.a[0] + ux * e + s.n[0] * 0.45, y = s.a[1] + uy * e + s.n[1] * 0.45; if (f(x, y) < -0.8) { metal.box(x, y, 0, Math.atan2(s.n[0], s.n[1]), 1.02, 0.72, 1.86, [0.5, 0.5, 0.52, 0.5]); board(sign, [x, y], s.n, 1, 0.03, 1.83, VENDING[Math.abs(Math.round(x * 7)) % 2], 0.375, 1); sources.push({ x: x + s.n[0], y: y + s.n[1], h: 1.4, c: [0.9, 0.96, 1], power: 0.06 }); } }
   }
 
   // ---- trees along the wide streets and where the map has them; poles and wires in the narrow ones
