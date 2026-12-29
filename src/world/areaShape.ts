@@ -260,9 +260,11 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     }
   });
   // bars lie along the way of the cars, so across the way of the people
+  const zebras: { p: Spot; q: Spot; w: number }[] = [], under = (x: number, y: number): boolean => zebras.some((z) => { const dx = z.q[0] - z.p[0], dy = z.q[1] - z.p[1], l = Math.hypot(dx, dy) || 1, t = ((x - z.p[0]) * dx + (y - z.p[1]) * dy) / l; return t > -0.5 && t < l + 0.5 && Math.abs((x - z.p[0]) * dy - (y - z.p[1]) * dx) / l < z.w / 2 + 0.3; }); // no bar lies on another crossing
   for (const w of map.walks) {
     const a = w[0], b = w[w.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 2.5) continue; const big = map.scramble && Math.hypot((a[0] + b[0]) / 2 - map.scramble[0], (a[1] + b[1]) / 2 - map.scramble[1]) < 9, wide = big ? 7 : l > 14 ? 4.4 : 3.6;
-    let run = 0; for (let i = 1; i < w.length; i++) { const p = w[i - 1], q = w[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L; for (let t = run ? 0.95 - run : 0; t < L; t += 0.95) { const X = p[0] + ux * t, Y = p[1] + uy * t; if (gone(X, Y)) continue; let from = -wide / 2, to = wide / 2; while (from < to && f(X - uy * from, Y + ux * from) < 0.3) from += 0.3; while (to > from && f(X - uy * to, Y + ux * to) < 0.3) to -= 0.3; if (to - from > 0.8) paint.strip([X - uy * from, Y + ux * from], [X - uy * to, Y + ux * to], 0.46, 0.0102, [PAINT]); } run = (run + L) % 0.95; }
+    let run = 0; for (let i = 1; i < w.length; i++) { const p = w[i - 1], q = w[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L; for (let t = run ? 0.95 - run : 0; t < L; t += 0.95) { const X = p[0] + ux * t, Y = p[1] + uy * t; if (gone(X, Y)) continue; let from = -wide / 2, to = wide / 2; while (from < to && (f(X - uy * from, Y + ux * from) < 0.3 || under(X - uy * from, Y + ux * from))) from += 0.3; while (to > from && (f(X - uy * to, Y + ux * to) < 0.3 || under(X - uy * to, Y + ux * to))) to -= 0.3; if (to - from > 0.8) paint.strip([X - uy * from, Y + ux * from], [X - uy * to, Y + ux * to], 0.46, 0.0102, [PAINT]); } run = (run + L) % 0.95; }
+    for (let i = 1; i < w.length; i++) zebras.push({ p: w[i - 1], q: w[i], w: wide });
   }
 
   // ---- traffic lights: a post at the left kerb, an arm over the lanes, lamps side by side
