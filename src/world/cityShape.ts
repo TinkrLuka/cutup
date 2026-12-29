@@ -3,7 +3,7 @@ import type { Mood } from '../sim/places.ts';
 import type { RoadPoint } from '../sim/road.ts';
 import { Rng } from '../sim/rng.ts';
 import { spot, type Sheet, type Sign } from './measures.ts';
-import { raw, type Raw } from './raw.ts';
+import { join, raw, type Raw } from './raw.ts';
 
 // Buildings around the route, as plain boxes. What their walls show is in city.ts.
 // Kinds: 0 flats with open corridors, 1 offices, 2 small tiled blocks, 3 far towers.
@@ -108,6 +108,19 @@ export function skyline(road: Route, sheet: Sheet): City {
     lots.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, a: rng.range(-0.4, 0.4), w: rng.range(20, 38), l: rng.range(20, 38), h, kind: h > 60 ? 3 : 1, seed: rng.next(), s: -1e4, d: 0 });
   }
   return dress(road, lots, sheet);
+}
+
+/** The houses along the far quay, see shore.ts, around the viewer. Their corners carry the middle of the house in `lean`. */
+export function waterfront(sheet: Sheet): Raw[] {
+  const rng = new Rng(61), lots: Lot[] = [];
+  for (let a = 0; a < Math.PI * 2 - 0.03;) {
+    const l = rng.range(16, 38), w = rng.range(12, 17), t = l / 420, m = a + t / 2, r = 415 + w / 2 + rng.range(0, 3);
+    lots.push({ x: Math.cos(m) * r, z: Math.sin(m) * r, a: m, w, l, h: rng.next() < 0.25 ? rng.range(24, 38) : rng.range(9, 23), kind: rng.next() < 0.4 ? 0 : 1, seed: rng.next(), s: -1e4, d: 0 });
+    a += t + (rng.next() < 0.25 ? rng.range(0.02, 0.05) : 0.004);
+  }
+  const out: Raw[] = [];
+  for (const b of lots) for (const r of dress({ length: 0 } as Route, [b], sheet).meshes) { for (let i = 0; i < r.attrs.lean.a.length; i += 3) { r.attrs.lean.a[i] = b.x; r.attrs.lean.a[i + 2] = b.z; } out.push(r); }
+  return [join(out)];
 }
 
 function dress(road: Route, lots: Lot[], sheet: Sheet, neon = 0.3): City {

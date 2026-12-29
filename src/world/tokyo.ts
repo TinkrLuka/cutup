@@ -14,6 +14,7 @@ import { advert, facade } from './city.ts';
 import { baked, lit, movers, paint } from './loop.ts';
 import { blossomMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
 import { lampFace, yard } from './harbour.ts';
+import { Shore } from './shore.ts';
 import { skyline } from './cityShape.ts';
 import { build, buildPart, lampOf } from './build.ts';
 import { Pool, type Slot } from './pool.ts';
@@ -90,6 +91,7 @@ export class Tokyo {
     const roof: N = vec2(x, z).div(y.max(0.05).add(0.12)), cloud: N = map4(grime.wear, roof.mul(0.11)).y.mul(0.65).add(map4(grime.wear, roof.mul(0.31).add(0.4)).z.mul(0.35));
     scene.backgroundNode = mix(vec3(0.05, 0.037, 0.036), vec3(0.0065, 0.0075, 0.0135), smoothstep(-0.02, 0.36, y)).mul(patchy).add(mix(vec3(0.036, 0.024, 0.019), vec3(0.012, 0.01, 0.011), smoothstep(0, 0.7, y)).mul(smoothstep(0.38, 0.8, cloud)).mul(smoothstep(-0.02, 0.1, y))).add(moon(normalWorldGeometry, y));
   }
+  private shore: Shore | null = null; private along = 0;
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
@@ -106,7 +108,7 @@ export class Tokyo {
     for (const r of rooms as unknown as Room[]) this.pool.add(r);
     for (const p of road.chain) { this.stand(p); for (const s of this.standing.get(p.part)!.slots!) s.root.visible = true; }
     this.toShow.length = 0; this.pool.late = 0;
-    this.sky = new THREE.Group(); for (const r of skyline(road.chain[0].part, this.sheet).meshes) { const s = new Pool(this.sky as THREE.Group, (stuff, geo) => this.dress(stuff, geo)).pour(r); s.root.visible = true; } this.group.add(this.sky);
+    this.sky = new THREE.Group(); for (const r of skyline(road.chain[0].part, this.sheet).meshes) { const s = new Pool(this.sky as THREE.Group, (stuff, geo) => this.dress(stuff, geo)).pour(r); s.root.visible = true; } this.group.add(this.sky); this.shore = new Shore(this.sheet, this.ground); this.group.add(this.shore.group);
     road.onPlace = (p) => this.stand(p); road.onPlan = (part) => this.ask(part);
     if (road.coming) this.ask(road.coming);
   }
@@ -195,7 +197,7 @@ export class Tokyo {
 
   /** Lamps near the car light its body; cars near you light the road. */
   update(view: Pose, traffic: Traffic, brake: boolean, clock: number): void {
-    this.show(view.s);
+    this.show(view.s); this.along = view.s;
     const route = this.road, endless = route instanceof Endless ? route : null, me = route.at(view.s, { x: 0, z: 0, psi: 0, k: 0 }), cars = night.cars.array as THREE.Vector4[], sizes = night.sizes.array as THREE.Vector4[];
     night.time.value = clock; night.half.value = route.edge(view.s, 1); night.first.value = route instanceof Route ? route.parts.gate[0] + 40 : 0;
     const hole = endless?.tunnel(view.s), inside = !!hole && view.s > hole[0] && view.s < hole[1];
@@ -238,7 +240,7 @@ export class Tokyo {
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
-    if (this.sky) { this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; }
+    if (this.sky) { this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
