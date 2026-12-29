@@ -2,6 +2,7 @@ import type { AreaMap } from '../sim/area.ts';
 import asakusa from './asakusa.json' with { type: 'json' };
 import denenchofu from './denenchofu.json' with { type: 'json' };
 import dotonbori from './dotonbori.json' with { type: 'json' };
+import fujiyoshida from './fujiyoshida.json' with { type: 'json' };
 import ginza from './ginza.json' with { type: 'json' };
 import gion from './gion.json' with { type: 'json' };
 import himeji from './himeji.json' with { type: 'json' };
@@ -14,4 +15,4 @@ import tokyotower from './tokyotower.json' with { type: 'json' };
 import yanaka from './yanaka.json' with { type: 'json' };
 
 // Every place with a street map of its own. Street plans and house outlines: (c) OpenStreetMap contributors, ODbL.
-export const AREAS: Record<string, AreaMap> = Object.fromEntries([shibuya, kabukicho, ginza, tokyotower, asakusa, yanaka, denenchofu, minatomirai, magome, gion, dotonbori, himeji, onomichi].map((m) => [m.name, m as unknown as AreaMap]));
+export const AREAS: Record<string, AreaMap> = Object.fromEntries([shibuya, kabukicho, ginza, tokyotower, asakusa, yanaka, denenchofu, minatomirai, fujiyoshida, magome, gion, dotonbori, himeji, onomichi].map((m) => [m.name, m as unknown as AreaMap]));

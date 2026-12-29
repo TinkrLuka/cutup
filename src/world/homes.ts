@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
-import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, TIN } from './homesShape.ts';
+import { BLOCKS, BOARDS, FUJI, HILL, HOME, KAWARA, KEEP, LACQUER, MACHIYA, PALACE, PAVE, PLASTER, RAFTERS, STONEWALL, TIN } from './homesShape.ts';
 import { fronts, rooms, street, surface, SURFACE } from './photos.ts';
 
 // How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
@@ -118,7 +118,16 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
     If(is(HILL), () => { const t: N = map4(grime.wear, at.yx.div(210)).toVar(); c.assign(vec3(0)); shine.assign(mix(vec3(0.0075, 0.0105, 0.0125), vec3(0.016, 0.021, 0.028), p.y.mul(0.8).add(t.y.mul(0.4)))); });
     const light: N = lightOn(at, n).toVar(), flat: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(3);
     // wet tiles and glass take up the glow of the sky over the city
-    return hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12))));
+    // snow under a clear night sky; the forests below it lose themselves in the dark
+    const far: N = vec3(0).toVar(); If(is(FUJI), () => {
+      // gullies run down from the rim: broad ones, narrow ones, and a fine grain; the snow reaches further down inside them
+      const broad: N = map4(grime.wear, vec2(p.x.mul(9), p.y.mul(0.9))).toVar(), fine: N = map4(grime.concrete, vec2(p.x.mul(17), p.y.mul(1.7))).toVar(), grain: N = map4(grime.concrete, vec2(p.x.mul(44), p.y.mul(5))).toVar();
+      const edge: N = float(0.57).add(broad.y.sub(0.5).mul(0.2)).add(fine.x.sub(0.5).mul(0.26)).add(grain.y.sub(0.5).mul(0.16)), snow: N = smoothstep(edge.sub(0.1), edge.add(0.16), p.y).toVar();
+      const moon: N = n.dot(normalize(vec3(-0.55, 0.62, 0.5))).mul(0.75).add(0.5).add(broad.x.sub(0.5).mul(0.3)).clamp(0.14, 1.2), rock: N = vec3(0.021, 0.022, 0.034).mul(broad.x.mul(0.5).add(fine.y.mul(0.4)).add(0.5)), low: N = smoothstep(0.04, 0.42, p.y).oneMinus();
+      far.assign(mix(mix(rock, vec3(0.17, 0.195, 0.255).mul(grain.x.mul(0.25).add(0.85)), snow).mul(moon), vec3(0.007, 0.007, 0.011), low));
+    });
+    If(is(FUJI), () => { c.assign(vec3(0)); shine.assign(vec3(0)); gloss.assign(0); });
+    return mix(vec3(0), far, step(13.5, kind)).add(hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12)))).mul(step(kind, 13.5)));
   })() as N;
   return m;
 }
