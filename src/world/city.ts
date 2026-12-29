@@ -45,6 +45,11 @@ export function facade(): THREE.MeshBasicNodeMaterial {
     const slats: N = mix(slat, float(0.5), smoothstep(0.02, 0.06, wv));
     wall = mix(wall, vec3(0.2, 0.205, 0.2).mul(slats.mul(0.75).add(0.2)).mul(b.y.mul(0.6).add(0.4)), box);
     wall = wall.mul(mix(float(1), float(0.62), step(7.5, kind).mul(step(kind, 8.5))));
+    // the underside of a building across the street: metal panels, dark joints, a round lamp in every sixth
+    const soffit: N = step(7.5, kind).mul(step(kind, 8.5)).mul(step(nor.y, -0.5)), pan: N = vec2(1.8, 0.9), pc: N = floor(uv.div(pan)), pf: N = uv.sub(pc.mul(pan)), pj: N = max(cover(min(pf.x, pan.x.sub(pf.x)), 0.008, wu), cover(min(pf.y, pan.y.sub(pf.y)), 0.008, wv)), pw: N = max(wu, wv);
+    const round: N = step(abs(mod(pc.x, 3).sub(1)), 0.5).mul(step(abs(mod(pc.y, 5).sub(2)), 0.5)), br: N = pf.sub(pan.mul(0.5)).length();
+    wall = mix(wall, vec3(0.42, 0.41, 0.39).mul(hash1(pc.x.mul(7.1).add(pc.y.mul(3.7))).mul(0.12).add(0.88)).mul(b.y.mul(0.25).add(0.8)).mul(float(1).sub(pj.mul(0.7))), soffit);
+    const downlight: N = vec3(1, 0.9, 0.75).mul(smoothstep(0.11, float(0.09).sub(pw), br).mul(5).add(exp(br.mul(-3.2)).mul(0.1))).mul(round).mul(soffit);
     wall = mix(wall, vec3(0.6, 0.63, 0.68), smoothstep(0.5, 0.9, nor.y).mul(night.snow));
 
     // window grid
@@ -105,7 +110,7 @@ export function facade(): THREE.MeshBasicNodeMaterial {
 
     const sill: N = kind.greaterThan(1.5).select(float(1), float(0)).mul(step(kind, 2.5)).mul(cover(abs(y.sub(y0).add(0.035)), 0.035, wv)).mul(step(wx.sub(0.06), min(x, step1.sub(x)))).mul(smoothstep(0.1, 0.04, wv)), drip: N = kind.greaterThan(1.5).select(float(1), float(0)).mul(step(kind, 2.5)).mul(smoothstep(0.75, 0, y0.sub(0.07).sub(y))).mul(step(y, y0.sub(0.07))).mul(smoothstep(0.1, 0, abs(ox))).mul(b.x.mul(0.6).add(0.25));
     const grid: N = mix(wall.mul(light).mul(sill.mul(0.45).add(1)).mul(drip.mul(-0.55).add(1)), mix(wall.mul(light).mul(cutEdge), pane, glass), hole);
-    let col1: N = mix(mix(grid, flats, flat.mul(float(1).sub(plain))), wall.mul(light), plain);
+    let col1: N = mix(mix(grid, flats, flat.mul(float(1).sub(plain))), wall.mul(light).add(downlight), plain);
     // roofs are dark, with the glow of the streets on their edges
     col1 = mix(col1, mix(vec3(0.05, 0.05, 0.052), vec3(0.6, 0.63, 0.68), night.snow).mul(light.add(0.012)).mul(b.y.add(0.4)), roof);
     // tall towers: red aircraft lamps are separate; here a soft dark top
