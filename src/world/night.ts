@@ -11,12 +11,17 @@ export { DOT, LAMP, TUBE };
 export type N = any;
 
 export const MAX_CARS = 14;
+/** Most a town may measure: metres of its field, and squares of its light (two metres each). */
+export const TOWN_SIZE = 1280, LIGHT_SIZE = TOWN_SIZE / 2;
+const empty = (n: number, format: THREE.PixelFormat, many: number): THREE.DataTexture => { const t = new THREE.DataTexture(new Uint16Array(n * n * many), n, n, format, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+/** light on the ground of the town, and metres to the edge of its roads */
+export const townLight = empty(LIGHT_SIZE, THREE.RGBAFormat, 4), townField = empty(TOWN_SIZE, THREE.RedFormat, 1);
 
 export const night = {
-  /** metres along and across, heading against the road, brake lamps on. 0 is the player */
-  cars: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(-1e4, 0, 0, 0))).setGroup(renderGroup) as N,
+  /** metres along and across, heading against the road, brake lamps on. 0 is the player. The second half: the same cars in the metres of the other place, town or highway */
+  cars: uniformArray(Array.from({ length: MAX_CARS * 2 }, () => new THREE.Vector4(-1e4, 0, 0, 0))).setGroup(renderGroup) as N,
   /** half length, half width, height, headlamp strength */
-  sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))).setGroup(renderGroup) as N,
+  sizes: uniformArray(Array.from({ length: MAX_CARS * 2 }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))).setGroup(renderGroup) as N,
   count: uniform(1, 'int').setGroup(renderGroup) as N,
   time: uniform(0).setGroup(renderGroup) as N,
   /** roof lamps of the police car you drive: red, blue, angle of the turning beam */
@@ -40,6 +45,11 @@ export const night = {
   /** light of the shop signs along that street */
   neon: uniform(new THREE.Vector3(0.3, 0.25, 0.36)).setGroup(renderGroup) as N,
   tones: uniformArray(Array.from({ length: 5 }, () => new THREE.Vector4(1, 0.8, 0.58, 1e9))).setGroup(renderGroup) as N,
+  /** clock of the traffic lights; where the field of the town begins, metres east and north */
+  signal: uniform(0).setGroup(renderGroup) as N,
+  townAt: uniform(new THREE.Vector2()).setGroup(renderGroup) as N,
+  /** what the narrow lanes of the town are paved with: 0 asphalt and pavement, 1 granite slabs, 2 slabs between field stones, 3 asphalt from wall to wall, 4 none: there the same picture marks lawns */
+  paving: uniform(0).setGroup(renderGroup) as N,
   byPart: uniform(0).setGroup(renderGroup) as N,
   /** colour of the lamps in the nearest tunnel */
   tube: uniform(new THREE.Vector3(...(TUBE.color as [number, number, number]))).setGroup(renderGroup) as N,
@@ -103,8 +113,22 @@ const oldLamp = (k: N): N => {
   return mix(mix(warm, sodium, step(g, 0.34)), cool, step(0.74, g));
 };
 
+/** A town has its own metres, far below 0 (sim/country.ts). There the light lies ready in a picture of the ground. */
+export const inTown = (s: N): N => step(s, -3000);
+const TOWN = -6000;
+/** metres to the edge of the road, above 0 on it. p: metres east and north, north counted as on the road */
+export const townDeep = (p: N): N => (texture(townField, p.sub(vec2(0, TOWN)).sub(night.townAt).add(0.5).div(TOWN_SIZE)) as N).level(0).r;
+/** 1 in the narrow lanes of old towns and quiet quarters */
+export const townLane = (p: N): N => (texture(townLight, p.sub(vec2(0, TOWN)).sub(night.townAt).div(2).add(0.5).div(LIGHT_SIZE)) as N).level(0).a;
+const lightOfTown = (at: N, n: N): N => {
+  const p: N = at.yx.sub(vec2(0, TOWN)).add(n.yx.mul(1.6)), e: N = (texture(townLight, p.sub(night.townAt).div(2).add(0.5).div(LIGHT_SIZE)) as N).level(0).rgb;
+  // from above on the ground, from the side on walls, and little of it higher up than the lamps
+  return e.mul(n.z.max(0).mul(0.6).add(0.4)).mul(exp(at.z.sub(5).max(0).mul(-0.11)));
+};
 /** Light arriving at a place. `at` = (along, across, up), `n` its direction in the same axes. */
 export const lampLight = (at: N, n: N, shadow?: (toLamp: N) => N): N => Fn(() => {
+  const all: N = vec3(0).toVar();
+  If(at.x.lessThan(-3000), () => { all.assign(lightOfTown(at, n)); }).Else(() => {
   const sum: N = vec3(0).toVar();
   const base: N = floor(at.x.div(LAMP.gap).sub(0.5)).toVar();
   for (const j of [-1, 0, 1, 2]) {
@@ -117,9 +141,14 @@ export const lampLight = (at: N, n: N, shadow?: (toLamp: N) => N): N => Fn(() =>
     sum.addAssign(lampColor(k).mul(shadow ? e.mul(shadow(v)) : e));
   }
   const t: N = inTunnel(at.x);
-  return mix(sum.mul(night.lamps).mul(1.9), tubeLight(at, n), t).add(neonLight(at, n).mul(inStreet(at.x)));
+  all.assign(mix(sum.mul(night.lamps).mul(1.9), tubeLight(at, n), t).add(neonLight(at, n).mul(inStreet(at.x))));
+  });
+  return all;
 })();
 
+/** The road and the streets of a town count their metres differently: a mesh that belongs to the other one looks up the second half of the cars. */
+const otherPlace = uniform(0, 'int').onObjectUpdate(({ object }) => (object?.userData.town === undefined || object.userData.town === here.town ? 0 : MAX_CARS)) as N;
+export const here = { town: false };
 const inCar = (at: N, c: N): N => { // place seen from the car: across, ahead
   const ds: N = at.x.sub(c.x), dd: N = at.y.sub(c.y), cs: N = cos(c.z), sn: N = sin(c.z);
   return vec2(dd.mul(cs).sub(ds.mul(sn)), ds.mul(cs).add(dd.mul(sn)));
@@ -128,7 +157,7 @@ const box = (p: N, half: N): N => { const q: N = abs(p).sub(half); return length
 
 /** Shadow of the player's car away from one lamp. */
 export const carShadow = (at: N) => (v: N): N => {
-  const c: N = night.cars.element(0), z: N = night.sizes.element(0);
+  const c: N = night.cars.element(otherPlace), z: N = night.sizes.element(0);
   const hit = (h: number): N => { const t: N = float(h).sub(at.z).div(max(v.z, 0.1)); return box(inCar(at.add(v.mul(t)), c), z.yx.sub(vec2(0.12, 0.2))); };
   return smoothstep(-0.22, 0.3, min(hit(0.45), hit(0.95).add(0.12))).mul(0.94).add(0.06);
 };
@@ -137,10 +166,10 @@ export const carShadow = (at: N) => (v: N): N => {
 export const carLight = (at: N, n: N): N => Fn(() => {
   const sum: N = vec3(0).toVar(), open: N = float(1).toVar();
   Loop({ start: int(0), end: night.count, type: 'int' }, ({ i }: N) => {
-    const c: N = night.cars.element(i).toVar();
+    const c: N = night.cars.element(i.add(otherPlace)).toVar(), p: N = inCar(at, c).toVar();
     // only cars whose lamps can reach this spot
-    If(at.x.sub(c.x).greaterThan(-14).and(at.x.sub(c.x).lessThan(75)), () => {
-    const z: N = night.sizes.element(i), p: N = inCar(at, c).toVar();
+    If(p.y.greaterThan(-14).and(p.y.lessThan(75)).and(abs(p.x).lessThan(24)), () => {
+    const z: N = night.sizes.element(i), ahead: N = n.x.mul(cos(c.z)).add(n.y.mul(sin(c.z))), beside: N = n.y.mul(cos(c.z)).sub(n.x.mul(sin(c.z)));
     const under: N = box(p, z.yx.sub(0.1));
     open.mulAssign(mix(float(1), smoothstep(-0.5, 0.75, under), smoothstep(1.2, 0, at.z)));
     // low beam: flat cut at lamp height, wide and short on one side, longer on the other
@@ -148,7 +177,7 @@ export const carLight = (at: N, n: N): N => Fn(() => {
     const wide: N = f.mul(0.24).add(0.9);
     const spread: N = exp(p.x.div(wide).pow(2).negate()).mul(0.75).add(exp(p.x.sub(f.mul(0.05)).div(f.mul(0.07).add(0.7)).pow(2).negate()).mul(0.65));
     const cut: N = smoothstep(0.1, -0.12, at.z.sub(0.62).add(f.mul(0.011)));
-    const facing: N = clamp(n.z.mul(0.62).div(max(f, 1).mul(0.1).add(1)).add(n.x.negate().max(0)).add(abs(n.y).mul(0.12)), 0, 1);
+    const facing: N = clamp(n.z.mul(0.62).div(max(f, 1).mul(0.1).add(1)).add(ahead.negate().max(0)).add(abs(beside).mul(0.12)), 0, 1);
     sum.addAssign(vec3(1, 0.95, 0.86).mul(spread.mul(cut).mul(facing).mul(smoothstep(0.2, 4.5, f)).mul(float(17).div(f.max(0).mul(0.09).add(1).pow(2))).mul(z.w).mul(night.heads)));
     // red spill behind
     const b: N = p.y.negate().sub(z.x);
@@ -159,7 +188,7 @@ export const carLight = (at: N, n: N): N => Fn(() => {
   // flashing roof lamps: a wash all around, with a beam that turns
   const flash: N = night.beacon;
   If(flash.x.add(flash.y).greaterThan(0.01), () => {
-    const p: N = inCar(at, night.cars.element(int(0))).toVar(), far: N = p.length(), way: N = p.div(far.max(0.01)), turn: N = vec2(sin(flash.z), cos(flash.z)), lobe: N = dot(way, turn).max(0).pow(5);
+    const p: N = inCar(at, night.cars.element(otherPlace)).toVar(), far: N = p.length(), way: N = p.div(far.max(0.01)), turn: N = vec2(sin(flash.z), cos(flash.z)), lobe: N = dot(way, turn).max(0).pow(5);
     const reach: N = smoothstep(1.2, 3.6, far).div(far.mul(far).mul(0.016).add(1));
     sum.addAssign(vec3(1, 0.03, 0.015).mul(flash.x.mul(lobe.mul(1.6).add(0.5)).mul(reach))); sum.addAssign(vec3(0.03, 0.1, 1).mul(flash.y.mul(dot(way, turn).negate().max(0).pow(5).mul(1.6).add(0.4)).mul(reach)));
   });

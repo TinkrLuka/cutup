@@ -7,7 +7,7 @@ const TENTHS = Array.from({ length: 2000 }, (_, i) => (i / 10).toFixed(1));
 
 const HELP: [string, string, string][] = [
   ['W / Up', 'Gas', ''], ['S / Down', 'Brake, reverse', ''], ['A D / Left Right', 'Steer', ''], ['Space', 'Handbrake', ''], ['Shift', 'Drift (hold while steering)', ''], ['E', 'Nitro (hold with gas)', ''], ['B', 'Look behind (hold)', ''], ['Two fingers', 'Look around', ''],
-  ['C', 'Car', 'car'], ['F', 'Siren and lights', 'siren'], ['Q', 'Handling', 'feel'], ['T', 'Traffic', 'traffic'], ['[ ]', 'Less, more traffic', ''],
+  ['C', 'Car', 'car'], ['F', 'Siren and lights', 'siren'], ['Q', 'Handling', 'feel'], 
   ['R', 'Reset and fix car', ''], ['G', 'Garage', ''], ['Esc', 'Pause', ''], ['M', 'Sound', 'sound'], ['N', 'Map', 'map'], ['V', 'Rain', 'rain'], ['H', 'Hide this list', ''],
 ];
 const TIMES = Array.from({ length: 13 }, (_, i) => `x${1 + i / 4}`);
@@ -44,7 +44,7 @@ export class Hud {
   }
 
   /** Current choice next to its key, e.g. which car is active. */
-  setLive(id: 'car' | 'traffic' | 'sound' | 'map' | 'rain' | 'feel' | 'siren', text: string): void { this.live[id].textContent = text; }
+  setLive(id: 'car' | 'sound' | 'map' | 'rain' | 'feel' | 'siren', text: string): void { this.live[id].textContent = text; }
 
   /** Message that stays until cleared with ''. */
   hold(text: string): void {

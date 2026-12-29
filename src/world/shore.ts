@@ -66,7 +66,7 @@ export class Shore {
   /** Go along with the viewer, and find the water nearest to them. */
   update(road: Endless, s: number, x: number, z: number): void {
     let near = 1200, best: [number, number, number] | null = null;
-    for (const p of road.chain) {
+    for (const p of road.near()) {
       const { deck, shore } = p.part.plan; if (!deck && !shore) continue;
       const a = p.s0 + (deck ? deck[0] : 40), b = p.s0 + (deck ? deck[1] : p.part.length - 40), far = Math.max(a - s, s - b, 0); if (far < near) { near = far; best = [a, b, shore ?? 0]; }
     }

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, max, min, mix, mod, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, step, uniform, vec2, vec3, exp } from 'three/tsl';
 import { LANES, LANE_WIDTH } from '../sim/road.ts';
-import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, inStreet, inTunnel, lampLight, map4, night, roadNormal, roadPlace, type N } from './night.ts';
+import { carLight, carShadow, cover, dotLight, grime, hash, hash1, hazed, inStreet, inTunnel, lampLight, map4, night, roadNormal, roadPlace, townDeep, type N } from './night.ts';
 import type { Mirror } from './mirror.ts';
 
 /** 0 = dry, 1 = just rained */
@@ -10,7 +10,7 @@ export const wet = uniform(0.82) as N;
 /** What a street may change before the water and the light go on: colour, paint (0..1), stones (0 asphalt, 1 smooth slabs), the lines of the highway (0 to leave them out). */
 export interface Ground { at: N; near: N; wide: N; far: N; base: N; paint: N; slab: N; dry: N }
 /** Worn, patched, damp asphalt with painted lines. `street` paints crossings, arrows and pavements into it. */
-export function asphalt(mirror: Mirror, street?: { lines: (at: N) => N; ground: (g: Ground) => void }): THREE.MeshBasicNodeMaterial {
+export function asphalt(mirror: Mirror, street?: { /** a town: no lanes, joints or repairs in rows */ free?: boolean; lines: (at: N) => N; ground: (g: Ground) => void }): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
   m.colorNode = Fn(() => {
     const at: N = roadPlace().toVar(), s: N = at.x, d: N = at.y;
@@ -24,7 +24,7 @@ export function asphalt(mirror: Mirror, street?: { lines: (at: N) => N; ground: 
 
     // wheel tracks: two per lane, polished and a little sunken
     const inLane: N = mod(d.add(LANE_WIDTH * (20 + LANES / 2)), LANE_WIDTH).sub(LANE_WIDTH / 2);
-    const track: N = smoothstep(0.5, 0.08, abs(abs(inLane).sub(0.8))).mul(step(abs(d), edge));
+    const track: N = smoothstep(0.5, 0.08, abs(abs(inLane).sub(0.8))).mul(street?.free ? 0 : step(abs(d), edge));
 
     // repairs: cut-out rectangles filled with newer or older asphalt, sealed along the edge
     const lane: N = floor(d.add(LANE_WIDTH * LANES / 2).div(LANE_WIDTH)), bay: N = floor(s.div(23)), id: N = hash(vec2(lane.add(3.1), bay));
@@ -32,14 +32,14 @@ export function asphalt(mirror: Mirror, street?: { lines: (at: N) => N; ground: 
     const half: N = fract(id.mul(23)).greaterThan(0.45).select(float(LANE_WIDTH / 2 - 0.16), float(0.75)), mid: N = fract(id.mul(23)).greaterThan(0.45).select(float(0), fract(id.mul(91)).sub(0.5).mul(1.7));
     const wob: N = wide.w.sub(0.5).mul(0.05);
     const out: N = max(abs(inLane.sub(mid)).sub(half), max(begin.sub(inBay), inBay.sub(begin.add(long)))).add(wob);
-    const has: N = step(0.66, id);
+    const has: N = street?.free ? float(0) : step(0.66, id);
     const patch: N = smoothstep(0.02, -0.02, out).mul(has), seam: N = smoothstep(0.045, 0.02, abs(out)).mul(has).mul(smoothstep(0.06, 0.02, wd));
     const newer: N = step(0.5, fract(id.mul(131)));
 
     const crack: N = wide.x.mul(smoothstep(0.62, 0.85, far.y)).mul(float(1).sub(patch)).mul(0.8);
     // steel finger joints between bridge spans, and thin cold joints between lanes
     const span: N = abs(mod(s.add(11), 41).sub(20.5)), teeth: N = abs(mod(d, 0.12).sub(0.06)).sub(0.03).mul(1.6);
-    const deck: N = street ? inStreet(s).oneMinus() : float(1); // no joints on the ground
+    const deck: N = street?.free ? float(0) : street ? inStreet(s).oneMinus() : float(1); // no joints on the ground
     const steel: N = cover(span, 0.17, ws).mul(deck), gap: N = cover(abs(span.sub(teeth.mul(smoothstep(0.05, 0.02, wd)))), 0.018, ws).mul(deck);
 
     // stone and tar
@@ -48,17 +48,17 @@ export function asphalt(mirror: Mirror, street?: { lines: (at: N) => N; ground: 
     tar = tar.mul(far.y.mul(0.5).add(slow.y.mul(0.45)).add(0.5)).mul(wide.z.mul(0.3).add(0.85));
     tar = tar.mul(mix(float(1), newer.greaterThan(0.5).select(float(0.62), float(1.28)), patch)).mul(float(1).sub(track.mul(0.17)));
     // dirt and grit that collects along the walls
-    const gutter: N = smoothstep(edge.add(0.1), edge.add(0.95), abs(d));
+    const gutter: N = street?.free ? smoothstep(0.75, 0.05, townDeep(at.yx)) : smoothstep(edge.add(0.1), edge.add(0.95), abs(d));
     tar = mix(tar, vec3(0.062, 0.055, 0.046).mul(wide.w.mul(0.7).add(0.6)), gutter.mul(0.75).mul(far.z.mul(0.6).add(0.4)));
     tar = tar.mul(float(1).sub(max(crack, seam.mul(0.9)).mul(0.86)));
     // oil down the middle of each lane
-    tar = tar.mul(float(1).sub(smoothstep(0.55, 0, abs(inLane)).mul(step(abs(d), edge)).mul(slow.z).mul(0.3)));
+    tar = tar.mul(float(1).sub(smoothstep(0.55, 0, abs(inLane)).mul(street?.free ? 0 : step(abs(d), edge)).mul(slow.z).mul(0.3)));
 
     // paint: edge lines, lane dashes 6 m long every 15 m, a little crooked, worn away on top of the stones
     const bent: N = d.add(wide.y.sub(0.5).mul(0.035));
     const toLane: N = abs(mod(bent.add(LANE_WIDTH * (20 + (LANES % 2) / 2) + LANE_WIDTH / 2), LANE_WIDTH).sub(LANE_WIDTH / 2));
     const dash: N = cover(abs(mod(s, 15).sub(7.5)), 3, ws);
-    const lines: N = max(cover(toLane, 0.07, wd).mul(dash).mul(step(abs(d), edge.sub(0.6))), cover(abs(abs(bent).sub(edge)), 0.085, wd));
+    const lines: N = street?.free ? float(0) : max(cover(toLane, 0.07, wd).mul(dash).mul(step(abs(d), edge.sub(0.6))), cover(abs(abs(bent).sub(edge)), 0.085, wd));
     const gone: N = smoothstep(0.3, 0.95, wide.w.mul(0.55).add(far.z.mul(0.3)).add(float(1).sub(h).mul(0.42)).add(patch.mul(0.5)).add(track.mul(0.1)));
     const worn: N = float(1).sub(gone.mul(0.92)), paint: N = (street ? lines.mul(street.lines(at)) : lines).mul(worn).mul(float(1).sub(steel)).toVar();
     const white: N = mix(vec3(0.34, 0.33, 0.3), vec3(0.62, 0.61, 0.57), wide.z.mul(0.6).add(stone.mul(0.4)));

@@ -113,7 +113,7 @@ function shopLook(): THREE.Material {
     const metal: N = mix(vec3(0.03), mix(vec3(0.07, 0.035, 0.018), vec3(0.2), chic), max(bar, chic));
     const open: N = mix(glass, metal, max(frame, rim));
     // shutter: steel slats that melt when they are too thin to see
-    const slat: N = mix(sin(y.mul(Math.PI * 2 / 0.11)).mul(0.3).add(0.7), float(0.7), smoothstep(0.02, 0.05, wy)), grey: N = vec3(0.22, 0.215, 0.21).mul(slat).mul(map4(grime.wear, p.div(5).add(seed)).y.mul(0.5).add(0.6)).mul(vec3(0.5, 0.42, 0.52));
+    const slat: N = mix(sin(y.mul(Math.PI * 2 / 0.11)).mul(0.3).add(0.7), float(0.7), smoothstep(0.02, 0.05, wy)), grey: N = mix(vec3(0.2, 0.2, 0.2), vec3(0.24, 0.22, 0.18), step(0.5, fract(seed.mul(7.7)))).mul(slat).mul(map4(grime.wear, p.div(5).add(seed)).y.mul(0.5).add(0.6)).mul(vec3(0.5, 0.5, 0.49));
     return hazed(mix(open, grey, shut));
   })() as N;
   return m;

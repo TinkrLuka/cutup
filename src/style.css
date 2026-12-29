@@ -166,3 +166,41 @@ body.framed #t-pedals { bottom: calc(env(safe-area-inset-bottom) + 66px); }
   #t-steer { top: 40%; }
   body.phone #toast { top: 24%; }
 }
+
+/* the map */
+#menu.map { --sea: #10161d; --land: #28313a; --road: #ffc46b; background: var(--sea); }
+#menu.map .japan { position: absolute; inset: 0; width: 100%; height: 100%; }
+#menu.map .land { fill: var(--land); stroke: #46525e; stroke-width: 1; }
+#menu.map .sea { fill: var(--sea); }
+#menu.map .roads { fill: none; stroke: var(--road); stroke-width: 2.2; stroke-linecap: round; opacity: .72; }
+#menu.map .frame { fill: none; stroke: #7d8894; stroke-width: 1; }
+#menu.map .lead { fill: none; stroke: #7d8894; stroke-width: .8; opacity: .5; }
+#menu.map svg text { fill: var(--ink); font-size: 16px; paint-order: stroke; stroke: rgb(16 22 29 / .85); stroke-width: 3.5px; stroke-linejoin: round; }
+#menu.map .big { font-size: 19px; font-weight: 600; }
+#menu.map .place { cursor: pointer; }
+#menu.map .place circle { fill: var(--ink); }
+#menu.map .place .hit { fill: transparent; }
+#menu.map .place text { font-weight: 600; }
+#menu.map .place.on circle:not(.hit) { fill: var(--road); stroke: #10161d; stroke-width: 2; }
+#menu.map .place.on text, #menu.map .place:hover text { fill: var(--road); }
+#menu.map .sight circle { fill: var(--road); }
+#menu.map .sight text { font-size: 11.5px; fill: var(--dim); stroke-width: 3px; }
+#menu.map .you { fill: none; stroke: #ff5a3c; stroke-width: 3; }
+#menu.map aside { position: absolute; left: 28px; top: 24px; bottom: 24px; width: 316px; display: flex; flex-direction: column; gap: 18px; pointer-events: none; }
+#menu.map aside > * { pointer-events: auto; }
+#menu.map figure { margin: 0; padding: 12px 12px 8px; background: rgb(12 13 15 / .88); }
+#menu.map figcaption b { display: block; font-size: 17px; font-weight: 600; }
+#menu.map figcaption span { font-size: 13px; color: var(--dim); }
+#menu.map figure svg { display: block; width: 100%; max-height: 40vh; margin-top: 8px; }
+#menu.map .streets { fill: none; stroke: #8b95a0; stroke-linecap: round; stroke-linejoin: round; }
+#menu.map .gate circle { fill: var(--road); }
+#menu.map .gate text { font-size: 12.5px; fill: var(--road); }
+#menu.map .me { fill: #ff5a3c; stroke: #10161d; stroke-width: 1.5; }
+#menu.map .chosen { margin-top: auto; padding: 14px 16px 16px; background: rgb(12 13 15 / .88); }
+#menu.map .chosen h2 { font-size: 30px; line-height: 1.1; font-weight: 700; color: var(--ink); }
+#menu.map .chosen p { margin: 4px 0 12px; color: var(--dim); }
+#menu.map .chosen button { padding: 10px 14px; background: var(--ink); color: #111315; font-weight: 600; }
+#menu.map .chosen button kbd { color: #4b5057; }
+#menu.map .close { position: absolute; right: 28px; top: 24px; width: auto; padding: 8px 12px; background: rgb(255 255 255 / .1); }
+#menu.map .close:hover { background: rgb(255 255 255 / .2); }
+#menu.map .credit { position: absolute; right: 28px; bottom: 8px; font-size: 11px; color: var(--dim); }

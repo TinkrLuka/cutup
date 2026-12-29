@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BOARDS, CLOSED, FISH, GATE, NAMES, NEWS, SCREENS, SIGNS, SLIDES, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
+import { BOARDS, CLOSED, FISH, GATE, MORE, NAMES, NEWS, SCREENS, SIGNS, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -65,6 +65,8 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   // names above the shop windows, 1024 x 128
   const N: [string, string, string, string, string?][] = [['月見屋ラーメン', '#c4141a', '#ffffff', '深夜三時まで'], ['ドラッグあおぞら', '#0a63c8', '#ffffff', '薬・化粧品'], ['喫茶ゆうべ', '#2e160c', '#ffd694', 'SINCE 1968', MINCHO], ['コンビニ よりみち', '#ffffff', '#e8500a', '24時間営業'], ['古着ねこや', '#12905c', '#ffffff', 'USED & VINTAGE', ROUND], ['ゲーム銀河', '#1a10a0', '#6ffbff', 'クレーンゲーム'], ['焼鳥とり助', '#120e0c', '#ff9a2a', '炭火', MINCHO], ['カモメ堂', '#f0f4f8', '#0a50b0', '靴とかばん'], ['ほしぞらカラオケ', '#e8187a', '#ffffff', '学生割引', ROUND], ['でんきの流星', '#e0101a', '#ffffff', '免税'], ['花屋すみれ', '#f2e6ff', '#6a2fc0', '花束 鉢植え', ROUND], ['牛丼まんぷく', '#f08a00', '#2a1008', '並盛 四百円']];
   N.forEach(([t, back, ink, sub, face], i) => a.cell(NAMES[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; line(g, t, w * 0.4, h * 0.53, w * 0.66, 92, face); line(g, sub, w * 0.86, h * 0.54, w * 0.22, 40, FONT, 700); g.globalAlpha = 0.7; g.fillRect(0, h - 7, w, 7); g.globalAlpha = 1; }));
+  const M: [string, string, string, string, string?][] = [['コンビニ まるはち', '#0a7a3c', '#ffffff', '24時間営業'], ['古本よみびと', '#efe3c4', '#3a2410', '本・漫画', MINCHO], ['仕立屋いとまき', '#15161a', '#f0e6d2', 'WEAR', MINCHO], ['和菓子こはる', '#5a1a30', '#ffe9d0', 'おみやげ', MINCHO], ['定食かまど', '#1a1410', '#ffce7a', '昼も夜も', MINCHO], ['青果やおはち', '#1e6b2c', '#fff7c8', '産地直送'], ['珈琲と本 灯台', '#f2ede2', '#24364a', 'COFFEE'], ['うどん三番町', '#0d2a52', '#ffffff', '手打ち', MINCHO]];
+  M.forEach(([t, back, ink, sub, face], i) => a.cell(MORE[i], (g, w, h) => { fill(g, w, h, back); g.fillStyle = ink; line(g, t, w * 0.4, h * 0.53, w * 0.66, 92, face); line(g, sub, w * 0.86, h * 0.54, w * 0.22, 40, FONT, 700); }));
   // small square signs, 256 x 256
   const Q: [string, string, string, string?][] = [['2F 焼肉', '#b01016', '#ffe25a'], ['3F 酒場', '#14100c', '#ffb040'], ['4F 歯科', '#ffffff', '#0a78b8'], ['5F 麻雀', '#0c6a38', '#ffffff'], ['6F 占い', '#4a1488', '#ffd0ff'], ['空室有', '#ffd000', '#101010'], ['両替', '#0a7a40', '#ffffff'], ['駐車場', '#0a58c8', '#ffffff'], ['酒', '#ffffff', '#c01018'], ['茶', '#0c5a30', '#f4f0d0'], ['湯', '#c01830', '#ffffff'], ['宿', '#101838', '#ffd890'], ['本', '#f4e8c8', '#40240c'], ['質', '#ffe000', '#d01010']];
   Q.forEach(([t, back, ink], i) => a.cell(SMALL[i], (g, w, h) => { fill(g, w, h, back); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 7; g.strokeRect(12, 12, w - 24, h - 24); const [p, q] = t.split(' '); if (q) { line(g, p, w / 2, h * 0.3, w * 0.7, 76); line(g, q, w / 2, h * 0.68, w * 0.78, 104); } else line(g, t, w / 2, h * 0.53, w * 0.76, 170); }));
@@ -73,17 +75,10 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   a.cell(CLOSED, (g, w, h) => { fill(g, w, h, '#ffd21a'); g.fillStyle = '#101010'; line(g, '夜間工事 通行止め', w / 2, h * 0.54, w * 0.92, 60); });
   a.cell(GATE, (g, w, h) => { fill(g, w, h, '#0a1050', '#5a10a0'); g.fillStyle = '#fff'; line(g, '渋谷ひかり坂商店街', w / 2, h * 0.54, w * 0.74, 104); for (const x of [80, w - 80]) put(g, 'star', x, h / 2, 0.5); });
 
-  // pictures for the big screens, 1024 x 640 each
-  const s = new Sheet(SCREENS[0], SCREENS[1]), show: ((g: G, w: number, h: number) => void)[] = [
-    (g, w, h) => { fill(g, w, h, '#18d8c8', '#0a58d8'); for (let i = 0; i < 70; i++) { g.globalAlpha = 0.25; dot(g, (i * 137) % w, (i * 271) % h, 6 + (i % 5) * 6, '#fff'); } g.globalAlpha = 1; g.save(); g.translate(250, 330); g.rotate(-0.16); g.fillStyle = '#e8f8ff'; g.beginPath(); g.roundRect(-105, -230, 210, 460, 34); g.fill(); g.fillStyle = '#0ab0d8'; g.fillRect(-105, -130, 210, 260); g.fillStyle = '#fff'; down(g, 'みずいろ', 0, 0, 236, 66, ROUND); g.restore(); g.fillStyle = '#fff'; line(g, 'みずいろソーダ', 690, 250, 600, 104, ROUND); line(g, 'しゅわっと、夜。', 690, 390, 520, 62, ROUND); },
-    (g, w, h) => { fill(g, w, h, '#1a0a4a', '#e0187a'); for (let i = 0; i < 28; i++) { const t = 90 + 230 * Math.abs(Math.sin(i * 1.7)) * Math.abs(Math.cos(i * 0.6)); g.fillStyle = `hsl(${185 + i * 6} 100% 62%)`; g.fillRect(24 + i * 35.5, h - t, 25, t); } g.fillStyle = '#fff'; line(g, '夜間飛行', w / 2, 170, 760, 176, MINCHO); line(g, '新曲 本日発売  YAKAN HIKOU', w / 2, 306, 760, 48); },
-    (g, w, h) => { fill(g, w, h, '#ff9ac0', '#ff5a8a'); put(g, 'cat', 300, 340, 2.5); g.fillStyle = '#fff'; line(g, 'ねこのひげ', 760, 230, 460, 92, ROUND); line(g, '会いにきてね', 760, 350, 420, 62, ROUND); line(g, '坂の上 4F', 760, 450, 300, 50, ROUND); },
-    (g, w, h) => { fill(g, w, h, '#0a1024', '#0c3a6a'); for (let i = 0; i < 60; i++) { const q = i * Math.PI / 30, r = i % 5 ? 208 : 192; g.strokeStyle = i % 5 ? '#6fb8e0' : '#fff'; g.lineWidth = i % 5 ? 3 : 8; g.beginPath(); g.moveTo(300 + Math.cos(q) * r, 320 + Math.sin(q) * r); g.lineTo(300 + Math.cos(q) * 226, 320 + Math.sin(q) * 226); g.stroke(); } g.strokeStyle = '#8ff8ff'; g.lineWidth = 12; g.beginPath(); g.moveTo(300, 320); g.lineTo(300, 160); g.moveTo(300, 320); g.lineTo(410, 384); g.stroke(); g.fillStyle = '#fff'; line(g, '夜光時計', 760, 270, 440, 110, MINCHO, 600); line(g, '暗いほど、美しい。', 760, 400, 430, 48, MINCHO, 500); },
-    (g, w, h) => { fill(g, w, h, '#e01a10', '#8a0808'); put(g, 'bowl', 320, 370, 2.4); g.fillStyle = '#fff04f'; line(g, '月見屋', 760, 230, 440, 150); g.fillStyle = '#fff'; line(g, '一杯、月まで。', 760, 390, 430, 62); },
-    (g, w, h) => { fill(g, w, h, '#2a0a5a', '#08081c'); for (let i = 0; i < 9; i++) { g.strokeStyle = `hsl(${280 + i * 14} 100% 62%)`; g.lineWidth = 9; g.beginPath(); g.arc(w / 2, h * 0.98, 120 + i * 52, Math.PI, Math.PI * 2); g.stroke(); } g.fillStyle = '#fff'; line(g, 'ゲーム銀河', w / 2, h * 0.42, 800, 150); g.fillStyle = '#7ffcff'; line(g, '五階から地下二階まで', w / 2, h * 0.63, 700, 54); }];
-  show.forEach((f, i) => s.cell(SLIDES[i], (g, w, h) => { g.scale(1, h / 640); f(g, w, 640); }));
+  // what runs over the big screens between the adverts
+  const s = new Sheet(SCREENS[0], SCREENS[1]);
   s.cell(NEWS, (g, w, h) => { fill(g, w, h, '#000'); g.fillStyle = '#ffb020'; line(g, '渋谷の夜 晴れのち雨 気温十八度 ★ 終電まであと少し ★ 屋上の金魚すくい 今夜も開催', w / 2, h * 0.54, w * 0.985, 72); });
-  s.g.clearRect(0, 1800, 512, 248);
+  s.g.clearRect(0, 120, 512, 248);
   s.cell(FISH, (g) => { g.translate(256, 124); g.scale(2, 1.7); // a goldfish with veil fins, looking right
     const body = g.createLinearGradient(0, -50, 0, 50); body.addColorStop(0, '#ff3a10'); body.addColorStop(0.6, '#ff7a1a'); body.addColorStop(1, '#fff0d8');
     const fin = g.createLinearGradient(-120, 0, -20, 0); fin.addColorStop(0, '#ffd8b0'); fin.addColorStop(1, '#ff4a14'); g.fillStyle = fin;

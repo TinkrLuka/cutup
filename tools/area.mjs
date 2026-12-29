@@ -1,0 +1,107 @@
+// Turns a piece of the OpenStreetMap (c) OpenStreetMap contributors, ODbL) into the small file a place of the game is made from:
+// streets with their lanes, junctions with lights, crossings, houses with their heights, trees. Nothing in it leads nowhere.
+//   node tools/area.mjs recipe.json    writes src/areas/<name>.json
+import { readFileSync, writeFileSync } from 'node:fs';
+const R = JSON.parse(readFileSync(process.argv[2])), osm = JSON.parse(readFileSync(new URL(R.from, `file://${process.argv[2].startsWith('/') ? '' : process.cwd() + '/'}${process.argv[2]}`)));
+const [lat0, lon0] = R.centre, kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110950, turn = (R.turn ?? 0) * Math.PI / 180;
+/** metres east and north of the middle (turned, if the recipe says so) */
+const at = (g) => { const x = (g.lon - lon0) * kx, y = (g.lat - lat0) * ky; return [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn)]; };
+const [x0, y0, x1, y1] = R.box, inside = (p, more = 0) => p[0] > x0 - more && p[0] < x1 + more && p[1] > y0 - more && p[1] < y1 + more;
+const r1 = (v) => Math.round(v * 10) / 10, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const ways = osm.elements.filter((e) => e.type === 'way');
+
+// ---- streets, cut where they meet
+const LANES = { trunk: 3, primary: 2, secondary: 2, tertiary: 1, trunk_link: 1, secondary_link: 1, tertiary_link: 1, unclassified: 1, residential: 1, living_street: 1, pedestrian: 1, service: 1 };
+const skip = new Set(R.skip ?? []), also = new Set(R.also ?? []);
+const drive = ways.filter((w) => { const t = w.tags ?? {}, h = t.highway; return h && !skip.has(w.id) && !skip.has(t.name) && !skip.has(t['name:en']) && (also.has(w.id) || (LANES[h] && !(R.walk ? ['service'] : ['pedestrian', 'service']).includes(h))) && !(Number(t.layer) < 0) && t.area !== 'yes' && !(h.startsWith('motorway')); });
+const used = new Map(); for (const w of drive) for (const n of w.nodes) used.set(n, (used.get(n) ?? 0) + 1);
+const pos = new Map(); for (const w of drive) w.nodes.forEach((n, i) => pos.set(n, at(w.geometry[i])));
+let links = [];
+for (const w of drive) {
+  const t = w.tags, h = t.highway, one = t.oneway === 'yes' || t.oneway === '-1', all = Number(t.lanes) || (one ? LANES[h] : LANES[h] * 2);
+  let f = one ? all : Math.max(1, Math.ceil(all / 2)), r = one ? 0 : Math.max(1, Math.floor(all / 2)); const narrow = ['residential', 'unclassified', 'living_street', 'service', 'pedestrian'].includes(h);
+  const over = R.lanes?.[t.name] ?? R.lanes?.[t['name:en']]; if (over) [f, r] = one ? [over, 0] : [Math.ceil(over / 2), Math.floor(over / 2)];
+  const nodes = t.oneway === '-1' ? [...w.nodes].reverse() : w.nodes; let from = 0;
+  for (let i = 1; i < nodes.length; i++) if (i === nodes.length - 1 || used.get(nodes[i]) > 1) { links.push({ a: nodes[from], b: nodes[i], ids: nodes.slice(from, i + 1), f, r, narrow, big: /trunk|primary|secondary/.test(h), name: t['name:en'] ?? t.name ?? '', layer: Number(t.layer) || 0 }); from = i; }
+}
+for (const l of links) l.pts = l.ids.map((n) => pos.get(n));
+// cut at the border: a street that crosses it ends there, in a gate or not at all
+const gates = [];
+links = links.flatMap((l) => {
+  const out = []; let run = [], seq = 0; const put = (p, id) => run.push({ p, id });
+  for (let i = 0; i < l.pts.length; i++) {
+    const p = l.pts[i], q = l.pts[i - 1];
+    if (i && inside(p) !== inside(q)) { let lo = 0, hi = 1; for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (inside([q[0] + (p[0] - q[0]) * m, q[1] + (p[1] - q[1]) * m]) === inside(q)) lo = m; else hi = m; } const e = [q[0] + (p[0] - q[0]) * lo, q[1] + (p[1] - q[1]) * lo], id = `cut${l.ids[0]}-${l.ids.at(-1)}-${seq++}`; pos.set(id, e); put(e, id); if (inside(q)) { out.push(run); run = []; } }
+    if (inside(p)) put(p, l.ids[i]);
+  }
+  if (run.length > 1) out.push(run);
+  return out.filter((o) => o.length > 1).map((o) => ({ ...l, pts: o.map((q) => q.p), ids: o.map((q) => q.id), a: o[0].id, b: o.at(-1).id }));
+});
+// ways out: the border end closest to each gate of the recipe
+for (const g of R.gates) {
+  const ends = links.flatMap((l) => [l.a, l.b].map((n) => [n, l.f + l.r])).filter(([n]) => String(n).startsWith('cut')).sort((a, b) => dist(pos.get(a[0]), g.at) - 8 * a[1] - dist(pos.get(b[0]), g.at) + 8 * b[1]);
+  const n = ends[0]?.[0]; if (!n || dist(pos.get(n), g.at) > 60) { console.log('NO WAY OUT near', g, n && pos.get(n)); continue; }
+  gates.push({ node: n, to: g.to, name: g.name });
+}
+/** nodes a hand's breadth apart are one */
+const near = R.join ?? 5; { const all = [...new Set(links.flatMap((l) => [l.a, l.b]))], same = new Map(), find = (n) => { while (same.has(n)) n = same.get(n); return n; };
+  for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) { const a = find(all[i]), b = find(all[k]); if (a !== b && !String(a).startsWith('cut') && !String(b).startsWith('cut') && dist(pos.get(a), pos.get(b)) < near && !gates.some((g) => g.node === a || g.node === b)) same.set(b, a); }
+  for (const l of links) { l.a = find(l.a); l.b = find(l.b); l.pts[0] = pos.get(l.a); l.pts[l.pts.length - 1] = pos.get(l.b); }
+  links = links.filter((l) => l.a !== l.b || l.pts.length > 3); }
+const keepNodes = new Set(gates.map((g) => g.node));
+// no dead ends: take away streets that lead nowhere until none is left
+for (;;) { const deg = new Map(); for (const l of links) for (const n of [l.a, l.b]) deg.set(n, (deg.get(n) ?? 0) + 1); const before = links.length; links = links.filter((l) => l.a !== l.b && [l.a, l.b].every((n) => deg.get(n) > 1 || keepNodes.has(n))); if (links.length === before) break; }
+// only what hangs together with the first gate
+{ const seen = new Set([gates[0].node]), todo = [gates[0].node]; while (todo.length) { const n = todo.pop(); for (const l of links) for (const [p, q] of [[l.a, l.b], [l.b, l.a]]) if (p === n && !seen.has(q)) { seen.add(q); todo.push(q); } } links = links.filter((l) => seen.has(l.a)); }
+// join pieces where nothing else meets
+for (let again = true; again;) { again = false; const by = new Map(); for (const l of links) for (const n of new Set([l.a, l.b])) by.set(n, [...(by.get(n) ?? []), l]);
+  for (const [n, ls] of by) { if (ls.length !== 2 || ls[0] === ls[1] || keepNodes.has(n)) continue; let [p, q] = ls; if (p.b !== n && q.b === n) [p, q] = [q, p];
+    const flip = (l) => ({ ...l, a: l.b, b: l.a, ids: [...l.ids].reverse(), pts: [...l.pts].reverse(), f: l.r, r: l.f });
+    if (p.b !== n) { if (p.r === 0 && q.r === 0) continue; p = flip(p); } if (q.a !== n) q = flip(q);
+    if ((p.r === 0) !== (q.r === 0) || (p.f === 0) !== (q.f === 0) || p.a === q.b) continue;
+    links = links.filter((l) => l !== ls[0] && l !== ls[1]); links.push({ ...p, b: q.b, ids: [...p.ids, ...q.ids.slice(1)], pts: [...p.pts, ...q.pts.slice(1)], f: Math.max(p.f, q.f), r: Math.max(p.r, q.r), big: p.big || q.big, narrow: p.narrow && q.narrow, name: p.name || q.name }); again = true; break; } }
+const nodes = [], ids = new Map(), node = (n) => { if (!ids.has(n)) { ids.set(n, nodes.length); nodes.push(pos.get(n).map(r1)); } return ids.get(n); };
+const half = (l) => l.narrow && l.f + l.r <= 2 ? (l.r ? 3.4 : 2.9) : (l.f + l.r) * 1.6 + 0.7;
+// the way out is wide enough for the road that follows, in both directions
+for (const l of links) if (keepNodes.has(l.a) || keepNodes.has(l.b)) { if (l.f + l.r < 4) { l.f = l.r = 2; } l.narrow = false; l.gate = true; }
+const streets = links.map((l) => ({ a: node(l.a), b: node(l.b), p: l.pts.map((p) => p.map(r1)), w: r1(half(l)), f: l.f, r: l.r, ...(l.big ? { big: 1 } : {}), ...(l.name ? { n: l.name } : {}) }));
+
+// ---- lights and crossings
+const points = osm.elements.filter((e) => e.type === 'node').map((e) => ({ ...e, p: at(e) })).filter((e) => inside(e.p));
+const lights = points.filter((e) => e.tags?.highway === 'traffic_signals' || e.tags?.crossing === 'traffic_signals').map((e) => e.p);
+const deg = nodes.map((_, i) => streets.filter((s) => s.a === i).length + streets.filter((s) => s.b === i).length);
+const signals = nodes.map((p, i) => i).filter((i) => deg[i] > 2 && lights.some((q) => dist(nodes[i], q) < 22));
+const nearest = (p) => { let best = null; for (const [k, s] of streets.entries()) for (let i = 1; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)), d = Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); if (!best || d < best.d) best = { d, k, q: [a[0] + dx * t, a[1] + dy * t], a: Math.atan2(dx, dy), w: s.w }; } return best; };
+const crossings = []; for (const e of points.filter((e) => e.tags?.highway === 'crossing' || e.tags?.crossing)) { const n = nearest(e.p); if (n && n.d < 3 && !crossings.some((c) => dist(c, n.q) < 7) && nodes.every((p, i) => deg[i] < 3 || dist(p, n.q) > 5)) crossings.push([r1(n.q[0]), r1(n.q[1]), Math.round(n.a * 100) / 100, n.w]); }
+
+// painted crossings, along the way people walk
+const walks = ways.filter((w) => w.tags?.footway === 'crossing' && !/unmarked/.test(w.tags.crossing ?? '') && w.tags['crossing:markings'] !== 'no' && !(Number(w.tags.layer) < 0)).map((w) => w.geometry.map(at)).filter((p) => p.every((q) => inside(q))).filter((p) => { const m = p[p.length >> 1], n = nearest(m); return n && n.d < n.w + 3; }).map((p) => p.map((q) => q.map(r1)));
+
+// ---- houses
+const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+const houses = [], MORE = R.more ?? 60;
+for (const w of ways) {
+  const t = w.tags ?? {}; if (!t.building || skip.has(w.id)) continue;
+  let p = w.geometry.map(at); if (dist(p[0], p.at(-1)) < 0.05) p.pop();
+  const mid = p.reduce((m, q) => [m[0] + q[0] / p.length, m[1] + q[1] / p.length], [0, 0]); if (!inside(mid, MORE)) continue;
+  if (area(p) < 0) p.reverse(); const big = area(p); if (big < 14) continue;
+  // no corners closer than half a metre, none on a straight line
+  p = p.filter((q, i) => { const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length], c = Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / (dist(a, b) || 1); return dist(a, q) > 0.5 && c > 0.12; }); if (p.length < 3) continue;
+  const n = nearest(mid), rnd = (Math.abs(Math.sin(w.id * 12.9898)) * 43758.5) % 1;
+  const levels = Number(t['building:levels']), high = parseFloat(t.height) || (levels ? levels * 3.6 + 1.5 : 0) || Math.min(46, (big > 300 ? 24 : big > 90 ? 17 : 9) * (0.7 + rnd * 0.9) * (R.tall ?? 1), R.low ?? 99);
+  const low = parseFloat(t.min_height) || 0;
+  houses.push({ p: p.map((q) => q.map(r1)), h: r1(Math.max(3, high)), ...(low ? { y: r1(low) } : {}), ...(t.building === 'train_station' || t.building === 'roof' || t.bridge ? { over: 1 } : {}), ...(R.kinds?.[w.id] ? { k: R.kinds[w.id] } : {}), id: w.id, d: n?.d });
+}
+houses.sort((a, b) => a.d - b.d); for (const h of houses) { delete h.d; if (!R.debug) delete h.id; }
+const lines = (test) => ways.filter((w) => test(w.tags ?? {})).map((w) => ({ p: w.geometry.map(at), t: w.tags })).filter((l) => l.p.some((q) => inside(q, MORE))).map((l) => ({ p: l.p.map((q) => q.map(r1)), layer: Number(l.t.layer) || 0, lanes: Number(l.t.lanes) || 0 }));
+/** closed outlines that touch the box, with few corners */
+const shapes = (test, least) => ways.filter((w) => test(w.tags ?? {}) && !(Number(w.tags.layer) < 0) && w.geometry.length > 3 && dist(at(w.geometry[0]), at(w.geometry.at(-1))) < 1).map((w) => { let p = w.geometry.map(at); p.pop(); if (area(p) < 0) p.reverse(); p = p.filter((q, i) => { const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length]; return dist(a, q) > 1 && Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / (dist(a, b) || 1) > 0.3; }); return p.map((q) => q.map(r1)); }).filter((p) => p.length > 2 && area(p) > least && p.some((q) => inside(q, 40)));
+/** rows of trees, one every nine metres */
+const rows = ways.filter((w) => w.tags?.natural === 'tree_row').flatMap((w) => { const p = w.geometry.map(at), all = []; let next = 0; for (let i = 1; i < p.length; i++) { const l = dist(p[i - 1], p[i]); for (; next < l; next += 9) all.push([p[i - 1][0] + (p[i][0] - p[i - 1][0]) * next / l, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * next / l]); next -= l; } return all; }).filter((p) => inside(p));
+const out = { ...(R.give ?? {}), name: R.name, box: R.box, nodes, streets, gates: gates.map((g) => ({ node: ids.get(g.node), to: g.to, name: g.name })), signals, crossings, walks, houses, trees: [...points.filter((e) => e.tags?.natural === 'tree').map((e) => e.p), ...rows].map((p) => p.map(r1)), ponds: shapes((t) => t.natural === 'water' && t.water !== 'river', 150), greens: shapes((t) => ['wood', 'scrub'].includes(t.natural) || ['park', 'garden'].includes(t.leisure), 60), rails: lines((t) => t.railway === 'rail' && !(Number(t.layer) < 0) && t.tunnel !== 'yes'), decks: lines((t) => /^motorway/.test(t.highway ?? '')), water: lines((t) => !!t.waterway && t.tunnel !== 'yes' && t.tunnel !== 'culvert') };
+writeFileSync(new URL(`../src/areas/${R.name}.json`, import.meta.url), JSON.stringify(out));
+console.log(R.name, 'nodes', nodes.length, 'streets', streets.length, 'gates', out.gates.length, 'signals', signals.length, 'crossings', crossings.length, 'houses', houses.length, 'trees', out.trees.length, 'rails', out.rails.length, 'decks', out.decks.length, 'dead ends', deg.filter((d, i) => d < 2 && !out.gates.some((g) => g.node === i)).length, Math.round(JSON.stringify(out).length / 1000) + ' kB');
+if (process.argv[3]) { // a drawing to look at
+  const S = 2, W = (x1 - x0) * S, H = (y1 - y0) * S, X = (p) => `${((p[0] - x0) * S).toFixed(1)},${((y1 - p[1]) * S).toFixed(1)}`;
+  writeFileSync(process.argv[3], `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#ddd"/>${houses.map((h) => `<polygon points="${h.p.map(X).join(' ')}" fill="${h.over ? '#bbf' : `rgb(${200 - Math.min(h.h, 160)},${190 - Math.min(h.h, 160)},150)`}" stroke="#777" stroke-width=".5"/>`).join('')}${streets.map((s) => `<polyline points="${s.p.map(X).join(' ')}" fill="none" stroke="${s.big ? '#444' : '#666'}" stroke-linecap="round" stroke-width="${s.w * 2 * S}"/>`).join('')}${streets.map((s) => `<polyline points="${s.p.map(X).join(' ')}" fill="none" stroke="#ff0" stroke-width="1"/>`).join('')}${crossings.map((c) => `<circle cx="${X(c).split(',')[0]}" cy="${X(c).split(',')[1]}" r="4" fill="#fff"/>`).join('')}${signals.map((i) => `<circle cx="${X(nodes[i]).split(',')[0]}" cy="${X(nodes[i]).split(',')[1]}" r="6" fill="red"/>`).join('')}${out.gates.map((g) => `<text x="${X(nodes[g.node]).split(',')[0]}" y="${X(nodes[g.node]).split(',')[1]}" font-size="26" fill="blue">${g.name}</text>`).join('')}</svg>`);
+}

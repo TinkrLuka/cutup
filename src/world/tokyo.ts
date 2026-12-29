@@ -12,7 +12,7 @@ import { rainbow, tiles, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { advert, facade } from './city.ts';
 import { baked, lit, movers, paint } from './loop.ts';
-import { blossomMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
+import { blossomMaterial, leafMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
 import { lampFace, yard } from './harbour.ts';
 import { streetMaterials } from './street.ts';
 import { shibuyaMaterials } from './shibuya.ts';
@@ -22,9 +22,16 @@ import { skyline } from './cityShape.ts';
 import { build, buildPart, lampOf } from './build.ts';
 import { Pool, type Slot } from './pool.ts';
 import type { Raw } from './raw.ts';
+import { AREAS } from '../areas/index.ts';
+import { Country, TOWN, giveField, type Town } from '../sim/country.ts';
+import { fieldOf, type Field, type Net, type Spot } from '../sim/area.ts';
+import { areaMaterials } from './area.ts';
+import { homeMaterials } from './homes.ts';
+import { loadPhotos } from './photos.ts';
+import { buildTown, type TownMade } from './areaShape.ts';
 import type { Room } from './room.ts';
 import rooms from './rooms.json' with { type: 'json' };
-import { HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, inFront, loadMaps, map4, mapsReady, night, type N } from './night.ts';
+import { HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, here, inFront, loadMaps, map4, mapsReady, night, townField, townLight, LIGHT_SIZE, TOWN_SIZE, type N } from './night.ts';
 import { Mirror } from './mirror.ts';
 import { Shape } from './shape.ts';
 import { asphalt, concrete, glow, metal } from './surface.ts';
@@ -35,6 +42,8 @@ const ask = (k: string, d: number): number => Number(new URLSearchParams(locatio
 const SMOOTH = ask('aa', 4), BLUR = ask('blur', 0);
 
 /** The Tokyo night map: everything you see except the cars. */
+/** what the picture of the streets holds where there is no town, as half a float */
+const FAR_OFF = THREE.DataUtils.toHalfFloat(-14);
 export class Tokyo {
   readonly group = new THREE.Group();
   readonly mirror = new Mirror();
@@ -73,13 +82,13 @@ export class Tokyo {
   plain = false;
 
   constructor(route: Route | Endless, scene: THREE.Scene) {
-    this.road = route; this.shape = new Shape(route); this.pool = new Pool(this.group, (stuff, geo) => this.dress(stuff, geo));
+    this.road = route; this.shape = new Shape(route); this.pool = new Pool(this.group, (stuff, geo) => this.dress(stuff, geo)); this.townPool = new Pool(this.group, (stuff, geo) => this.dress(stuff, geo));
     loadMaps();
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
       wall: facade(), advert: inFront(advert(this.sheet.texture)), board: inFront(board(this.sheet.texture)), halo: halo(), yard: yard(), lampFace: lampFace(),
-      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror) };
-    this.stuff.bush = this.stuff.tree;
+      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), leaf: leafMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror), ...areaMaterials(this.mirror), ...homeMaterials() };
+    this.stuff.bush = this.stuff.tree; this.stuff['area-quay'] = this.stuff['area-home'];
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {
@@ -98,7 +107,7 @@ export class Tokyo {
   /** the mesh or meshes for one material */
   private dress(stuff: string, geo: THREE.BufferGeometry): THREE.Object3D[] {
     if (stuff === 'halo') { const s = new THREE.Sprite(this.stuff.halo as unknown as THREE.SpriteMaterial); s.geometry = geo; return [s]; }
-    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'osaka-water') this.mirrorLess.push(m); if (stuff !== 'asphalt' && stuff !== 'street-floor') return [m];
+    const m = new THREE.Mesh(geo, this.stuff[stuff]); if (stuff === 'grove' || stuff === 'osaka-water' || stuff === 'area-water' || stuff === 'area-quay') this.mirrorLess.push(m); if (stuff === 'area-paint') { this.wetRoad.push(m); this.mirrorLess.push(m); return [m]; } if (stuff !== 'asphalt' && stuff !== 'street-floor' && stuff !== 'area-floor') return [m];
     const plain = new THREE.Mesh(geo, this.stuff.plain); plain.visible = false; this.wetRoad.push(m); this.mirrorLess.push(m); this.plainRoad.push(plain);
     return [m, plain];
   }
@@ -106,32 +115,76 @@ export class Tokyo {
   /** The endless road. What you see at the start is worked out here and now, everything after it by the helper while you drive. */
   private parts(road: Endless): void {
     night.byPart.value = 1;
-    for (const p of road.chain) this.made.set(p.part, buildPart(p.part, this.sheet));
+    const land = road instanceof Country ? road : null, begin = land ? land.exits.flatMap((e) => e.chain) : road.chain;
+    for (const p of begin) this.made.set(p.part, buildPart(p.part, this.sheet));
     // meshes for everything that can be on the road at once (tools/room.mjs counts them), so none is made while you drive
     for (const r of rooms as unknown as Room[]) this.pool.add(r);
-    for (const p of road.chain) { this.stand(p); for (const s of this.standing.get(p.part)!.slots!) s.root.visible = true; }
+    for (const p of begin) { this.stand(p); for (const s of this.standing.get(p.part)!.slots!) s.root.visible = true; }
     this.toShow.length = 0; this.pool.late = 0;
-    this.sky = new THREE.Group(); for (const r of skyline(road.chain[0].part, this.sheet).meshes) { const s = new Pool(this.sky as THREE.Group, (stuff, geo) => this.dress(stuff, geo)).pour(r); s.root.visible = true; } this.group.add(this.sky); this.shore = new Shore(this.sheet, this.ground); this.group.add(this.shore.group);
+    this.sky = new THREE.Group(); for (const r of skyline(begin[0].part, this.sheet).meshes) { const s = new Pool(this.sky as THREE.Group, (stuff, geo) => this.dress(stuff, geo)).pour(r); s.root.visible = true; } this.group.add(this.sky); this.shore = new Shore(this.sheet, this.ground); this.group.add(this.shore.group);
     road.onPlace = (p) => this.stand(p); road.onPlan = (part) => this.ask(part);
     if (road.coming) this.ask(road.coming);
+    if (land) {
+      const t = land.town!; this.towns.set(t.name, buildTown(t.map, t.field)); this.found(t); this.pourTown(1e9); for (const s of this.townSlots) s.root.visible = true; this.toRaise.length = 0; this.townPool.late = 0;
+      land.onSoon = (name) => this.askTown(name); land.onTown = (q) => this.found(q); land.onGone = () => this.clearTown(); land.onSwap = () => this.places();
+      this.places();
+    }
+  }
+
+  // ---- the town
+  private towns = new Map<string, TownMade>(); private townSlots: Slot[] = []; private toRaise: Slot[] = []; private raised: Slot | null = null; private lampsOfTown: Float32Array = new Float32Array(0); private waits: Town | null = null; private askedTown = '';
+  /** towers on the horizon: only around the big cities */
+  private cityAround = true;
+  private townPool!: Pool; private lit4 = [-1, -1, -1, -1];
+  /** Have a town worked out in the background. */
+  private askTown(name: string): void {
+    if (this.towns.has(name) || this.askedTown === name) return; this.help(); this.askedTown = name; const { wide, tall, green } = this.sheet; this.helper!.postMessage({ id: ++this.asks, town: name, sheet: { wide, tall, green } });
+  }
+  /** A town is set down in the world. */
+  private found(t: Town): void {
+    if (this.townSlots.length || this.toPour.length) this.clearTown();
+    const made = this.towns.get(t.name); if (!made) { this.waits = t; this.askTown(t.name); return; }
+    this.waits = null; this.towns.delete(t.name); // its numbers now belong to the graphics chip; another visit works them out again
+    const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(FAR_OFF); light.fill(0);
+    for (let j = 0; j < f.ny; j++) put.set(made.deep.subarray(j * f.nx, (j + 1) * f.nx), j * TOWN_SIZE);
+    for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
+    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb'].includes(t.map.style ?? ''); night.paving.value = ({ wood: 1, post: 2, suburb: 3 } as Record<string, number>)[t.map.style ?? ''] ?? 4; this.lampsOfTown = made.lamps;
+    this.toPour = made.meshes.map((raw) => ({ raw, t }));
+  }
+  private toPour: { raw: Raw; t: Town }[] = [];
+  /** Give the next meshes of a town their numbers. All at once would hold up the picture. */
+  private pourTown(most: number): void {
+    for (const { raw, t } of this.toPour.splice(0, most)) { const q = this.townPool.pour(raw); q.root.matrix.makeRotationY(-t.psi).setPosition(t.x, 0, t.z); q.root.matrixWorldNeedsUpdate = true; for (const m of q.meshes) { m.userData.s0 = TOWN; m.userData.town = true; } this.townSlots.push(q); this.toRaise.push(q); }
+  }
+  private clearTown(): void { this.toPour.length = 0; for (const s of this.townSlots) this.townPool.free(s); this.townSlots.length = this.toRaise.length = 0; this.raised = null; }
+  /** Which metres count now: those of the town or those of the road. */
+  private places(): void { here.town = (this.road as Country).inTown; }
+  /** The four lamps of the town closest to you light the body of the car. */
+  private townLamps(land: Country, view: Pose): void {
+    const l = this.lampsOfTown, x = view.d, y = view.s - TOWN, near: { k: number; d: number }[] = []; for (let k = 0; k < l.length / 7; k++) { const d = Math.hypot(l[k * 7] - x, l[k * 7 + 1] - y); if (d < 34) near.push({ k, d }); }
+    near.sort((a, b) => a.d - b.d); near.length = Math.min(4, near.length); const keep = this.lit4.map((k) => near.some((n) => n.k === k) ? k : -1); for (const n of near) if (!keep.includes(n.k)) keep[keep.indexOf(-1)] = n.k; this.lit4 = keep;
+    keep.forEach((k, i) => { const q = this.lights[i]; if (k < 0) { q.intensity = 0; return; } const d = near.find((n) => n.k === k)!.d, w = land.toWorld(l[k * 7], l[k * 7 + 1]); q.position.set(w.x, l[k * 7 + 2], w.z); q.color.setRGB(l[k * 7 + 3], l[k * 7 + 4], l[k * 7 + 5]); q.intensity = 150 * l[k * 7 + 6] * Math.min(1, Math.max(0, (34 - d) / 12)); q.updateMatrixWorld(); });
   }
 
   /** Have a part worked out in the background. */
-  private ask(part: Part): void {
+  private help(): void {
     if (!this.helper) {
       this.helper = new Worker(new URL('./works.ts', import.meta.url), { type: 'module' });
-      this.helper.onmessage = ({ data }: MessageEvent<{ id: number; made: Raw[] }>) => { const p = this.asked.get(data.id); this.asked.delete(data.id); if (p) { this.made.set(p, data.made); this.fill(p); } };
+      this.helper.onmessage = ({ data }: MessageEvent<{ id: number; made: Raw[]; town?: string; field?: Field; net?: Net; rim?: Spot[][] }>) => { if (data.town) { giveField(data.town, data.field!, data.net, data.rim); this.towns.set(data.town, data.made as unknown as TownMade); this.askedTown = ''; if (this.waits?.name === data.town) this.found(this.waits); return; } const p = this.asked.get(data.id); this.asked.delete(data.id); if (p) { this.made.set(p, data.made); this.fill(p); } };
       // no helper to be had: do it here, better a short stop than no road
-      this.helper.onerror = () => { for (const p of this.asked.values()) { this.made.set(p, buildPart(p, this.sheet)); this.fill(p); } this.asked.clear(); };
+      this.helper.onerror = () => { for (const p of this.asked.values()) { this.made.set(p, buildPart(p, this.sheet)); this.fill(p); } this.asked.clear(); if (this.askedTown) { const n = this.askedTown, f = fieldOf(AREAS[n]); this.askedTown = ''; giveField(n, f); this.towns.set(n, buildTown(AREAS[n], f)); if (this.waits) this.found(this.waits); } };
     }
+  }
+  private ask(part: Part): void {
+    this.help();
     const id = ++this.asks, { wide, tall, green } = this.sheet; this.asked.set(id, part);
-    this.helper.postMessage({ id, plan: part.plan, sheet: { wide, tall, green } });
+    this.helper!.postMessage({ id, plan: part.plan, sheet: { wide, tall, green } });
   }
 
   /** A part is set down on the road: old ones make room, its meshes go up as soon as they are worked out. */
   private stand(at: Placed): void {
     const road = this.road as Endless;
-    for (const [part, s] of this.standing) if (!road.chain.some((q) => q.part === part)) { for (const q of s.slots ?? []) this.pool.free(q); this.standing.delete(part); this.toShow = this.toShow.filter((q) => q.busy); }
+    for (const [part, s] of this.standing) if (!road.holds(part)) { for (const q of s.slots ?? []) this.pool.free(q); this.standing.delete(part); this.toShow = this.toShow.filter((q) => q.busy); }
     this.standing.set(at.part, { at, slots: null }); this.fill(at.part);
   }
   private fill(part: Part): void {
@@ -140,13 +193,16 @@ export class Tokyo {
     s.slots = made.map((r) => this.pool.pour(r));
     for (const q of s.slots) {
       q.root.matrix.makeRotationY(-s.at.psi).setPosition(s.at.x, 0, s.at.z); q.root.matrixWorldNeedsUpdate = true;
-      for (const m of q.meshes) m.userData.s0 = s.at.s0;
+      for (const m of q.meshes) { m.userData.s0 = s.at.s0; m.userData.town = false; }
       this.toShow.push(q);
     }
   }
   /** One new mesh a picture, still far ahead: each brings a few megabytes to the graphics chip. */
   private show(s: number): void {
     if (this.shown) { for (const m of this.shown.meshes) m.frustumCulled = !(m as THREE.Sprite).isSprite; this.shown.fresh = false; this.shown = null; }
+    if (this.raised) { for (const m of this.raised.meshes) m.frustumCulled = !(m as THREE.Sprite).isSprite; this.raised.fresh = false; this.raised = null; }
+    if (this.toPour.length) this.pourTown((this.road as Country).inTown || (this.road as Country).toEnd?.(s) < 150 ? 1e9 : 2);
+    for (let i = 0; i < 2 && this.toRaise.length; i++) { const q = this.toRaise.shift()!; q.root.visible = true; if (i === 0 && q.fresh) { this.raised = q; for (const m of q.meshes) m.frustumCulled = false; } }
     const next = this.toShow[0]; if (!next) return;
     let near = false; for (const p of this.standing.values()) if (p.slots?.includes(next) && p.at.s0 < s + 350) near = true;
     if (near) { for (const q of this.toShow) { q.root.visible = true; } this.toShow.length = 0; return; } // put here from somewhere else: all at once
@@ -154,11 +210,11 @@ export class Tokyo {
   }
 
   /** While loading, every mesh is drawn once, so none is new to the graphics chip when it comes up later. */
-  warm(on: boolean): void { this.pool.warm(on); this.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.frustumCulled = !on; }); }
+  warm(on: boolean): void { this.pool.warm(on); if (!on) for (const s of this.townSlots) s.fresh = false; this.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.frustumCulled = !on; }); }
 
   /** world position of a place on the road */
   spot(p: number[]): number[] { return this.shape.world(p[0], p[1], p[2]); }
-  ready(): Promise<unknown> { return mapsReady(); }
+  ready(): Promise<unknown> { return Promise.all([mapsReady(), loadPhotos()]); }
 
   private below(): void {
     // the ground far below
@@ -208,21 +264,25 @@ export class Tokyo {
       night.tunnel.value.set(hole![0], hole![1]); const t = endless.tubeNear(view.s); if (t) night.tube.value.set(t[0], t[1], t[2]);
       const low = endless.street(view.s), glow = low[1] > -1e5 && endless.on((low[0] + low[1]) / 2).part.plan.street?.glow; night.street.value.set(low[0], low[1]); if (glow) night.neon.value.fromArray(glow);
       moonlit.value += ((endless.on(view.s).part.plan.look === 'pass' ? 1 : 0) - moonlit.value) * 0.02;
-      (night.tones.array as THREE.Vector4[]).forEach((t, i) => { const p = endless.chain[i]; if (p) t.set(p.part.plan.lamp[0], p.part.plan.lamp[1], p.part.plan.lamp[2], p.s0); else t.w = 1e9; });
+      (night.tones.array as THREE.Vector4[]).forEach((t, i) => { const p = endless.near()[i]; if (p) t.set(p.part.plan.lamp[0], p.part.plan.lamp[1], p.part.plan.lamp[2], p.s0); else t.w = 1e9; });
     }
-    cars[0].set(view.s, view.d, view.yaw - me.psi, brake ? 1 : 0.14); sizes[0].set(2.2, 0.92, 1.2, 1);
+    const turnNow = view.yaw - me.psi, hx = Math.cos(turnNow), hy = Math.sin(turnNow), land = route instanceof Country ? route : null; night.signal.value = traffic.streets.clock;
+    cars[0].set(view.s, view.d, turnNow, brake ? 1 : 0.14); sizes[0].set(2.2, 0.92, 1.2, 1);
     let n = 1;
     for (let far = 0; far < 3 && n < MAX_CARS; far++) for (let i = 0; i < traffic.live.length && n < MAX_CARS; i++) {
-      const ds = traffic.s[i] - view.s;
-      if (!traffic.live[i] || ds < [-12, 45, -60][far] || ds >= [45, 130, -12][far]) continue;
+      const along = traffic.s[i] - view.s, beside = traffic.d[i] - view.d, ds = traffic.town[i] ? along * hx + beside * hy : along;
+      if (!traffic.live[i] || (traffic.town[i] && Math.abs(beside * hx - along * hy) > 45) || ds < [-12, 45, -60][far] || ds >= [45, 130, -12][far]) continue;
       cars[n].set(traffic.s[i], traffic.d[i], traffic.yaw[i], traffic.braking[i] ? 1 : 0.12);
       sizes[n++].set(traffic.halfLen[i], traffic.halfWid[i], traffic.height[i], 0.85);
     }
     night.count.value = n;
+    if (land?.town) for (let i = 0; i < n; i++) { // the same cars in the metres of the other place
+      const c = cars[i]; land.at(c.x, me); const x = me.x + Math.cos(me.psi) * c.y, z = me.z + Math.sin(me.psi) * c.y, w = me.psi + c.z; land.elsewhere(x, z, me); cars[MAX_CARS + i].set(me.x, me.z, w - me.psi, c.w); if (i === 0) land.at(view.s, me);
+    }
     streetSize.value.set(route.edge(view.s, 1), inside ? TUBE.high : LAMP.high); glareMost.value += ((inside ? 4 : 16) - glareMost.value) * 0.05;
     // seen from the car, in its own flat road axes: along, across, up. World place from the same lamp numbers the road uses
     const base = Math.floor(view.s / LAMP.gap - 0.5), shape = this.shape;
-    if (inside) for (let i = 0; i < 4; i++) { // two lamps of each row stand for the many
+    if (land?.inTown) this.townLamps(land, view); else if (inside) for (let i = 0; i < 4; i++) { // two lamps of each row stand for the many
       const step = TUBE.gap * 3, k = Math.floor(view.s / step) + (i >> 1), side = i % 2 ? 1 : -1, l = this.lights[((k % 2) + 2) % 2 * 2 + (i % 2)], ds = k * step - view.s;
       l.color.setRGB(night.tube.value.x, night.tube.value.y, night.tube.value.z); l.intensity = 21 * Math.max(0, 1 - Math.abs(ds) / step);
       l.position.fromArray(shape.world(k * step, side * TUBE.out, TUBE.high)); l.updateMatrixWorld();
@@ -244,7 +304,7 @@ export class Tokyo {
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
-    if (this.sky) { this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
+    if (this.sky) { this.sky.visible = this.cityAround; this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.y = here.town && ((this.road as Country).town?.map.canal || (this.road as Country).town?.map.ponds?.length) ? -9 : -0.12; this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;

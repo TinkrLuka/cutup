@@ -181,7 +181,7 @@ export function harbour(route: Route, side: number, seed: number, c: Shape, l: S
   };
 
   /** one straight quay */
-  const quay = (s0: number, len: number): void => {
+  const quay = (s0: number, len: number, cranes: boolean): void => {
     const s = s0 + len / 2, p = route.at(s, { x: 0, z: 0, psi: 0, k: 0 }), near = 25, wide = 74, half = len / 2;
     const d = side * near; yard.stand(p.x + Math.cos(p.psi) * d, 2.8, p.z + Math.sin(p.psi) * d, p.psi, side); lamps.stand(p.x + Math.cos(p.psi) * d, 2.8, p.z + Math.sin(p.psi) * d, p.psi, side);
     yard.face([[-half, 0, 0], [-half, 0, wide], [half, 0, wide], [half, 0, 0]], [[0, 0], [0, wide], [len, wide], [len, 0]], GROUND, rng.next(), len, wide, [0.13, 0.13, 0.125], [0, 1, 0]);
@@ -195,10 +195,11 @@ export function harbour(route: Route, side: number, seed: number, c: Shape, l: S
     }
     // two blocks of stacks with a lane between them
     for (let x = -half + 5; x < half - 45;) { const l = Math.min(half - 5 - x, 12.75 * Math.floor(rng.range(4, 7)) + 1); block(x, x + l, 6.4, 5, 4); block(x, x + l, 24.5, 6, 5); x += l + 11; }
-    const paint = some([[0.42, 0.43, 0.42], [0.3, 0.035, 0.025], [0.05, 0.14, 0.3], [0.4, 0.4, 0.37]]), band = paint[0] > 0.35 ? some([[0.33, 0.035, 0.025], [0.04, 0.13, 0.3]]) : [0.42, 0.42, 0.4], many = len > 200 ? 3 : 2;
+    const paint = some([[0.42, 0.43, 0.42], [0.3, 0.035, 0.025], [0.05, 0.14, 0.3], [0.4, 0.4, 0.37]]), band = paint[0] > 0.35 ? some([[0.33, 0.035, 0.025], [0.04, 0.13, 0.3]]) : [0.42, 0.42, 0.4], many = cranes ? (len > 200 ? 3 : 2) : 0;
     for (let i = 0; i < many; i++) crane((i - (many - 1) / 2) * (len / many) + rng.range(-7, 7), 46, paint, band, rng.next() < 0.4);
     if (rng.next() < 0.8) ship(rng.range(-12, 12), wide + 2.2, Math.min(230, len * rng.range(0.85, 1)));
   };
-  for (let s = a + rng.range(50, 80); s < b - 190;) { const len = Math.min(b - 25 - s, rng.range(170, 250)); quay(s, len); s += len + rng.range(60, 130); }
+  // cranes stand together on one quay in three; between the quays lies open water with the lights of the far shore
+  for (let s = a + rng.range(50, 80), i = Math.floor(rng.range(0, 3)); s < b - 190; i++) { const len = Math.min(b - 25 - s, rng.range(170, 250)); quay(s, len, i % 3 === 0); s += len + rng.range(90, 260); }
   out.push(yard.raw(), { ...lamps.raw(), stuff: 'lampFace', order: -5 });
 }

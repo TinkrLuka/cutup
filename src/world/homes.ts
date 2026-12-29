@@ -1,0 +1,115 @@
+import * as THREE from 'three/webgpu';
+import { Discard, Fn, If, abs, attribute, cameraPosition, cos, cross, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalWorldGeometry, normalize, positionWorld, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { carLight, cover, grime, hash, hash1, hazed, lampLight, map4, roadNormal, roadPlace, type N } from './night.ts';
+import { BLOCKS, BOARDS, HILL, HOME, KAWARA, KEEP, MACHIYA, PAVE, PLASTER, STONEWALL, TIN } from './homesShape.ts';
+import { fronts, rooms, surface, SURFACE } from './photos.ts';
+
+// How houses look: fronts of city blocks from photographs, wooden houses, tiled roofs, garden walls, the white castle.
+
+export type HomeStuff = 'area-wall' | 'area-home' | 'area-shop';
+export const homeMaterials = (): Record<HomeStuff, THREE.Material> => ({ 'area-wall': frontLook(), 'area-home': homeLook(), 'area-shop': shopLook() });
+/** light on a wall or roof of a town: street lamps, cars, the glow of the streets from below, the night sky from above */
+const lightOn = (at: N, n: N): N => lampLight(at, n).add(carLight(at, n).xyz).add(vec3(1, 0.76, 0.54).mul(exp(at.z.max(0).mul(-0.07)).mul(0.1))).add(vec3(0.02, 0.023, 0.034).mul(n.z.max(0).mul(0.8).add(0.55)));
+
+/** City fronts. uv: windows across and floors up; data: seed, which picture, windows across and floors up in it */
+function frontLook(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.colorNode = Fn(() => {
+    const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), at: N = roadPlace().toVar(), n: N = roadNormal(), seed: N = k.x, shift: N = vec2(floor(seed.mul(173)), floor(seed.mul(61)));
+    const pic: N = (texture(fronts, vec2(p.x.add(shift.x).div(k.z), p.y.add(shift.y).div(k.w).negate())) as N).depth(k.y.add(0.5).floor().toInt()).toVar(), glass: N = pic.a;
+    const cell: N = floor(p), id: N = hash(cell.add(seed.mul(311))).toVar(), row: N = hash1(cell.y.add(seed.mul(97))), id2: N = fract(id.mul(57.31)), id3: N = fract(id.mul(913.7)), w: N = max(fwidth(p.x), fwidth(p.y));
+    const office: N = step(k.y, 1.5).add(step(2.5, k.y).mul(step(k.y, 5.5))).clamp(0, 1), on: N = step(id, mix(float(0.34), mix(float(0.12), float(0.85), step(0.68, row)), office));
+    const eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, into: N = dot(eye, nor).negate().max(0.03), up: N = eye.y.negate();
+    // stains and unevenness, so no two houses look the same
+    const old: N = map4(grime.concrete, vec2(at.x.add(at.y), at.z.negate()).div(9).add(seed)).toVar(), wide: N = map4(grime.wear, vec2(at.x.sub(at.y), at.z).div(23).add(seed.mul(3))).toVar();
+    const tint: N = mix(vec3(1.05, 0.98, 0.88), vec3(0.88, 0.95, 1.04), fract(seed.mul(29))).mul(fract(seed.mul(83)).mul(0.45).add(0.62)), run: N = smoothstep(0.4, 0.95, old.y.mul(0.6).add(wide.z.mul(0.5)));
+    const wall: N = pic.rgb.mul(tint).mul(old.x.mul(0.4).add(0.75)).mul(run.mul(-0.42).add(1)).mul(lightOn(at, n));
+    // a lit room: the curtain or blind of the photo glows, bare glass shows a ceiling lamp and a pale wall
+    const q: N = fract(p), lum: N = dot(pic.rgb, vec3(0.3, 0.6, 0.1)), warm: N = mix(mix(vec3(1, 0.74, 0.46), vec3(1, 0.86, 0.68), id2), mix(vec3(0.86, 0.95, 1), vec3(1, 0.92, 0.78), step(0.6, id2)), office);
+    const strip: N = smoothstep(0.035, 0.015, abs(q.y.sub(0.8).sub(up.mul(0.12)))).mul(office), room: N = mix(vec3(0.3, 0.27, 0.23), vec3(0.52, 0.5, 0.46), smoothstep(0.35, 0.75, q.y)).mul(step(0.35, fract(floor(q.x.mul(7).add(id3.mul(9))).mul(0.618).add(id))).mul(0.4).add(0.6)).add(strip.mul(1.6).mul(smoothstep(0.35, 0.1, w)));
+    const lit: N = mix(room, pic.rgb.mul(1.5).add(0.06), smoothstep(0.16, 0.42, lum)).mul(warm).mul(id3.mul(0.9).add(0.35));
+    const sky: N = mix(vec3(0.05, 0.042, 0.042), vec3(0.014, 0.017, 0.026), smoothstep(-0.25, 0.35, eye.y)), mirror: N = float(1).sub(into).pow(4).mul(0.85).add(0.07);
+    const dark: N = pic.rgb.mul(0.07).mul(lightOn(at, n).add(0.1)).add(sky.mul(mirror).mul(id2.mul(0.5).add(0.75)).mul(1.5));
+    return hazed(mix(wall, mix(dark, lit.add(sky.mul(mirror)), on), glass));
+  })() as N;
+  return m;
+}
+
+/** Everything made of wood, tiles, plaster and stone. uv: metres. data: kind, seed, width, height */
+function homeLook(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.colorNode = Fn(() => {
+    const k: N = attribute('data', 'vec4'), kind: N = k.x, seed: N = k.y, p: N = uv().toVar(), at: N = roadPlace().toVar(), n: N = roadNormal().toVar(), wx: N = fwidth(p.x).max(0.001), wy: N = fwidth(p.y).max(0.001), is = (v: number): N => abs(kind.sub(v)).lessThan(0.5);
+    const c: N = vec3(0.2).toVar(), shine: N = vec3(0).toVar(), gloss: N = float(0).toVar(), wear: N = map4(grime.wear, vec2(p.x, p.y.negate()).div(7).add(seed.mul(5))).toVar(), conc: N = map4(grime.concrete, vec2(p.x, p.y.negate()).div(5).add(seed)).toVar();
+    const wood: N = surface(SURFACE.wood, p.add(seed.mul(7)), 2.4).toVar(), eye: N = normalize(positionWorld.sub(cameraPosition));
+    If(is(KAWARA), () => {
+      // rows of curved clay tiles: a round rib every 27 cm, a step every 24 cm down the slope
+      const col: N = fract(p.x.div(0.27)), rib: N = abs(col.sub(0.5)).mul(2), step1: N = fract(p.y.div(0.24)), id: N = hash(floor(vec2(p.x.div(0.27), p.y.div(0.24))).add(seed.mul(9))), near: N = smoothstep(0.12, 0.03, max(wx, wy)), near2: N = smoothstep(0.4, 0.1, wx);
+      const round: N = mix(float(0.62), smoothstep(0.15, 0.95, rib).mul(0.75).add(0.3), near2), lap: N = mix(float(1), smoothstep(0, 0.14, step1).mul(0.6).add(0.45), near), moss: N = smoothstep(0.55, 0.85, wear.y.mul(0.7).add(wear.w.mul(0.4)));
+      c.assign(mix(mix(vec3(0.105, 0.108, 0.116), vec3(0.15, 0.13, 0.11), step(0.8, fract(seed.mul(3.1)))), vec3(0.075, 0.08, 0.05), moss.mul(0.45)).mul(round).mul(lap).mul(mix(float(0.85), id.mul(0.4).add(0.65), near)).mul(1.35)); gloss.assign(round.mul(lap).mul(0.9));
+    }).ElseIf(is(MACHIYA), () => {
+      // bays between posts: lattice with light behind it, sliding doors, clay walls
+      const n1: N = floor(k.z.div(1.9)).max(1), bay: N = k.z.div(n1), b: N = floor(p.x.div(bay)), x: N = p.x.sub(b.mul(bay)), id: N = hash1(b.add(seed.mul(71))), id2: N = fract(id.mul(37.7)), upper: N = step(3.02, p.y), y: N = mix(p.y, p.y.sub(3.02), upper), high: N = mix(float(2.72), k.w.sub(3.02), upper);
+      const post: N = cover(min(x, bay.sub(x)), 0.075, wx), beam: N = max(max(cover(abs(p.y.sub(2.86)), 0.15, wy), step(k.w.sub(0.16), p.y)), step(p.y, 0.16)), dark: N = wood.mul(1.5).add(vec3(0.03, 0.017, 0.01));
+      const clay: N = mix(vec3(0.44, 0.33, 0.19), vec3(0.62, 0.58, 0.5), step(0.5, fract(seed.mul(17)))).mul(conc.x.mul(0.35).add(0.7)).mul(conc.y.mul(-0.4).add(1));
+      // slats: thin and close; from afar an even tone
+      const slats = (gap: number, w: number, v: N, wv: N): N => mix(cover(abs(fract(v.div(gap)).sub(0.5)).mul(gap), w / 2, wv), float(w / gap), smoothstep(gap * 0.3, gap * 0.8, wv));
+      const home: N = step(id2, mix(float(0.62), float(0.4), upper)), paper: N = mix(vec3(1, 0.7, 0.36), vec3(1, 0.82, 0.56), id).mul(smoothstep(-0.4, 1.6, y).mul(0.55).add(0.4)).mul(wear.x.mul(0.25).add(0.85)), pane: N = max(cover(abs(fract(x.div(bay).mul(4)).sub(0.5)).sub(0.5).abs().mul(bay.div(4)), 0.014, wx), cover(abs(fract(y.div(0.42)).sub(0.5)).sub(0.5).abs().mul(0.42), 0.012, wy));
+      const inside: N = paper.mul(mix(float(1), float(0.12), pane)).mul(home.mul(0.95).add(0.012)), lattice: N = slats(0.085, 0.042, x, wx);
+      const win: N = step(0.28, y).mul(step(y, high.sub(0.32))), blind: N = upper.mul(step(0.45, id)), reed: N = slats(0.03, 0.02, y, wy).mul(0.4).add(0.6);
+      const isWall: N = step(0.8, id).mul(upper.oneMinus()).add(step(id, 0.32).mul(upper)).clamp(0, 1);
+      c.assign(mix(mix(mix(vec3(0.02, 0.015, 0.012), vec3(0.42, 0.3, 0.15).mul(reed), blind), dark, lattice.mul(blind.oneMinus())), dark, win.oneMinus())); shine.assign(inside.mul(win).mul(mix(float(1).sub(lattice), float(0.22).mul(reed.oneMinus().mul(2)), blind)).mul(1.05));
+      c.assign(mix(c, clay, isWall)); shine.mulAssign(isWall.oneMinus());
+      const frame: N = max(post, beam); c.assign(mix(c, dark, frame)); shine.mulAssign(frame.oneMinus());
+    }).ElseIf(is(BOARDS), () => { c.assign(wood.mul(1.6).add(vec3(0.024, 0.014, 0.009)).mul(wear.x.mul(0.6).add(0.7))); })
+    .ElseIf(is(PLASTER), () => { const v: N = cover(abs(mod(p.x, 0.95).sub(0.475)).sub(0.475).abs(), 0.06, wx); c.assign(mix(vec3(0.6, 0.56, 0.48).mul(conc.x.mul(0.3).add(0.72)).mul(conc.y.mul(-0.5).add(1)), wood.mul(1.4).add(0.012), max(v, cover(abs(p.y.sub(0.08)), 0.09, wy)))); })
+    .ElseIf(is(STONEWALL), () => { const big: N = surface(SURFACE.stone, p, 5.2), one: N = surface(SURFACE.stone, p.add(3.3), 13); c.assign(big.mul(one.mul(0.8).add(0.55)).mul(0.95).mul(smoothstep(0.3, 0.8, wear.y).mul(-0.35).add(1))); })
+    .ElseIf(is(PAVE), () => { c.assign(surface(SURFACE.pavers, p, 2.2).mul(1.2).mul(wear.y.mul(0.5).add(0.7))); gloss.assign(0.6); })
+    .ElseIf(is(TIN), () => { c.assign(mix(surface(SURFACE.tin, p, 2.1), surface(SURFACE.rust, p, 2.4), step(0.6, fract(seed.mul(41)))).mul(wear.x.mul(0.5).add(0.6))); gloss.assign(0.3); })
+    .ElseIf(is(HOME), () => {
+      // two floors of a plain family house: panels, sliding windows with shutter boxes, pipes
+      const tone: N = fract(seed.mul(19.7)), paint: N = mix(mix(vec3(0.62, 0.56, 0.45), vec3(0.68, 0.66, 0.6), step(0.3, tone)), mix(vec3(0.4, 0.34, 0.27), vec3(0.44, 0.46, 0.47), step(0.78, tone)), step(0.56, tone));
+      const panel: N = mix(cover(abs(fract(p.y.div(0.45)).sub(0.5)).sub(0.5).abs().mul(0.45), 0.008, wy), float(0), smoothstep(0.02, 0.08, wy)), joint: N = cover(abs(mod(p.x, 3.03).sub(1.51)).sub(1.51).abs(), 0.01, wx);
+      c.assign(paint.mul(conc.x.mul(0.3).add(0.75)).mul(smoothstep(0.35, 0.95, conc.y.mul(0.7).add(wear.z.mul(0.4))).mul(-0.45).add(1)).mul(max(panel, joint).mul(-0.45).add(1)).mul(0.85));
+      const fh: N = float(2.75), row: N = floor(p.y.div(fh)), n1: N = floor(k.z.div(3.2)).max(1), bay: N = k.z.div(n1), b: N = floor(p.x.div(bay)), id: N = hash(vec2(b.add(seed.mul(53)), row.add(seed.mul(17)))), id2: N = fract(id.mul(91.7)), id3: N = fract(id.mul(517.3)), x: N = p.x.sub(b.add(0.5).mul(bay)), y: N = p.y.sub(row.mul(fh));
+      const w2: N = mix(float(0.42), float(0.84), step(0.4, id2)), lowEdge: N = mix(float(1.05), float(0.3), step(0.72, id2).mul(step(0.5, row))), ox: N = w2.sub(abs(x)), oy: N = min(y.sub(lowEdge), float(2.08).sub(y)), hole: N = smoothstep(wx.negate(), wx, ox).mul(smoothstep(wy.negate(), wy, oy)).mul(step(0.16, id3)).mul(step(k.z, 1.6).oneMinus()), frame: N = float(1).sub(smoothstep(0.03, 0.05, min(min(ox, oy), abs(x)))).mul(hole);
+      const on: N = step(id, 0.2), shut: N = step(0.62, id).mul(step(id, 0.86)), fold: N = sin(x.mul(id3.mul(20).add(34)).add(sin(x.mul(9)).mul(1.5))).mul(0.1).add(0.85), curtain: N = mix(vec3(1, 0.72, 0.42), vec3(1, 0.86, 0.66), id2).mul(fold).mul(smoothstep(0, 2.2, y).mul(0.4).add(0.5)), slat: N = mix(sin(y.mul(Math.PI * 2 / 0.09)).mul(0.25).add(0.75), float(0.75), smoothstep(0.02, 0.05, wy));
+      const box1: N = cover(abs(y.sub(2.16)), 0.09, wy).mul(step(abs(x), w2.add(0.06))).mul(step(0.16, id3)).mul(step(k.z, 1.6).oneMinus());
+      c.assign(mix(c, mix(mix(vec3(0.012, 0.014, 0.018), vec3(0.34, 0.33, 0.31).mul(slat), shut), vec3(0.3, 0.3, 0.31), frame), hole)); c.assign(mix(c, vec3(0.36, 0.35, 0.33), box1)); shine.assign(curtain.mul(on).mul(shut.oneMinus()).mul(hole).mul(frame.oneMinus()).mul(0.8)); gloss.assign(hole.mul(on.oneMinus()).mul(shut.oneMinus()).mul(0.8));
+      const pipe: N = cover(abs(p.x.sub(0.22)), 0.04, wx); c.assign(mix(c, vec3(0.42, 0.41, 0.38), pipe));
+    }).ElseIf(is(BLOCKS), () => { // garden walls of concrete blocks
+      const row: N = floor(p.y.div(0.2)), u: N = p.x.div(0.4).add(row.mul(0.5)), j: N = max(cover(abs(fract(u).sub(0.5)).sub(0.5).abs().mul(0.4), 0.006, wx), cover(abs(fract(p.y.div(0.2)).sub(0.5)).sub(0.5).abs().mul(0.2), 0.006, wy)).mul(smoothstep(0.05, 0.015, wy)).mul(step(0, k.z));
+      c.assign(mix(vec3(0.28, 0.27, 0.255), vec3(0.4, 0.39, 0.37), conc.x).mul(conc.y.mul(-0.55).add(1)).mul(hash(vec2(floor(u), row)).mul(0.14).add(0.86)).mul(j.mul(-0.45).add(1)).mul(smoothstep(0.35, 0, p.y).mul(-0.4).add(1)));
+    }).ElseIf(is(KEEP), () => { // white plaster under flood light, narrow barred windows
+      const y: N = p.y.sub(floor(p.y.div(20)).mul(20)), g: N = float(3.1), x: N = mod(p.x, g).sub(g.mul(0.5)), tall: N = step(4, k.w), h: N = mix(float(0.55), float(1), step(3.5, k.w)), hole: N = cover(abs(x), 0.42, wx).mul(cover(abs(fract(p.y.div(4.4)).mul(4.4).sub(2.4)), 0.62, wy)).mul(step(3.9, k.w)).mul(step(1.4, p.x)).mul(step(p.x, k.z.sub(1.4))), bars: N = mix(cover(abs(mod(x, 0.17).sub(0.085)), 0.03, wx), float(0.35), smoothstep(0.03, 0.1, wx));
+      c.assign(mix(vec3(0.82, 0.82, 0.78).mul(conc.x.mul(0.18).add(0.84)).mul(conc.y.mul(-0.22).add(1)), vec3(0.05, 0.04, 0.035).add(bars.mul(0.4)), hole)); const under: N = smoothstep(1.7, 0.1, k.w.sub(p.y)).mul(0.62).oneMinus(), side: N = n.x.mul(-0.32).add(n.y.mul(0.2)).add(0.72), spots: N = cos(p.x.mul(2.1)).mul(0.09).add(0.91); shine.assign(c.mul(vec3(1, 0.95, 0.82)).mul(0.88).mul(h).mul(under).mul(side).mul(spots).mul(smoothstep(0, 6, p.y).mul(-0.25).add(1.1))); void y; void tall;
+    });
+    // a road may lead through the hills: they open up before you
+    If(is(HILL).and(positionWorld.sub(cameraPosition).length().lessThan(170)), () => { Discard(); });
+    If(is(HILL), () => { const t: N = map4(grime.wear, at.yx.div(210)).toVar(); c.assign(vec3(0)); shine.assign(mix(vec3(0.0075, 0.0105, 0.0125), vec3(0.016, 0.021, 0.028), p.y.mul(0.8).add(t.y.mul(0.4)))); });
+    const light: N = lightOn(at, n).toVar(), flat: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(3);
+    // wet tiles and glass take up the glow of the sky over the city
+    return hazed(c.mul(light).add(shine).add(vec3(0.05, 0.047, 0.055).mul(gloss).mul(flat.mul(0.9).add(0.12))));
+  })() as N;
+  return m;
+}
+
+/** Shop windows. uv: metres. data: seed, width, height, which room (below 0: closed for the night) */
+function shopLook(): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial();
+  m.colorNode = Fn(() => {
+    const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), wide: N = k.y, high: N = k.z, seed: N = k.x, wx: N = fwidth(p.x).max(0.0015), wy: N = fwidth(p.y).max(0.0015), at: N = roadPlace().toVar(), n: N = roadNormal();
+    const eye: N = normalize(positionWorld.sub(cameraPosition)), nor: N = normalWorldGeometry, right: N = normalize(cross(vec3(0, 1, 0), nor)), into: N = dot(eye, nor).negate().max(0.04), dir: N = vec2(dot(eye, right), eye.y).div(into);
+    // follow the look to the walls of the room, then find that spot in the picture
+    const deep = 5, tx: N = dir.x.greaterThan(0).select(wide.sub(p.x), p.x).div(abs(dir.x).max(1e-3)), ty: N = dir.y.greaterThan(0).select(high.sub(p.y), p.y).div(abs(dir.y).max(1e-3)), t: N = min(min(tx, ty), deep), hit: N = p.add(dir.mul(t)), near: N = float(6).div(t.add(6));
+    const q: N = vec2(hit.x.div(wide).sub(0.5).mul(near).add(0.5), hit.y.div(high).sub(0.5).mul(near).negate().add(0.5)).clamp(0.004, 0.996), room: N = k.w.max(0), cell: N = vec2(mod(room, 4), floor(room.div(4)));
+    // the size of a dot in the picture comes from the glass, or it would jump at the corners of the room
+    const g: N = vec2(p.x.div(wide), p.y.div(high)), pic: N = (texture(rooms, cell.add(q).div(4)) as N).grad(g.dFdx().div(4).mul(near), g.dFdy().div(4).mul(near)).rgb;
+    const bays: N = floor(wide.div(2.3)).max(1), bay: N = wide.div(bays), inBay: N = mod(p.x, bay), rim: N = max(cover(min(inBay, bay.sub(inBay)), 0.03, wx), max(cover(abs(p.y.sub(2.4)), 0.025, wy), max(step(p.y, 0.14), step(high.sub(0.06), p.y)))), door: N = cover(abs(abs(inBay.sub(bay.mul(0.5))).sub(0.03)), 0.012, wx).mul(step(abs(floor(p.x.div(bay)).sub(floor(bays.mul(0.5)))), 0.5)).mul(step(p.y, 2.4));
+    const steel: N = mix(vec3(0.24, 0.24, 0.245), vec3(0.05, 0.045, 0.04), step(0.5, fract(seed.mul(13.1)))).mul(lightOn(at, n).add(0.08)), sheen: N = float(1).sub(into).pow(4).mul(0.5).add(0.03);
+    const open: N = mix(pic.mul(1.2).mul(sheen.oneMinus()).add(vec3(0.13, 0.11, 0.12).mul(sheen)), steel, max(rim, door));
+    const old: N = map4(grime.wear, p.div(5).add(seed)).toVar(), slat: N = mix(sin(p.y.mul(Math.PI * 2 / 0.075)).mul(0.28).add(0.72), float(0.72), smoothstep(0.015, 0.04, wy)), grey: N = mix(vec3(0.34, 0.34, 0.33), vec3(0.3, 0.27, 0.21), step(0.5, fract(seed.mul(7.7)))).mul(slat).mul(old.y.mul(0.22).add(0.78)).mul(smoothstep(0, 0.7, p.y).mul(0.3).add(0.7)).mul(cover(min(inBay, bay.sub(inBay)), 0.05, wx).mul(0.35).add(1)).mul(cover(abs(p.y.sub(0.06)), 0.05, wy).mul(-0.6).add(1)).mul(step(cover(abs(p.y.sub(0.95)), 0.025, wy).mul(cover(abs(inBay.sub(bay.mul(0.5))), 0.09, wx)), 0.5).mul(0.7).add(0.3)).mul(lightOn(at, n));
+    return hazed(mix(open, grey, step(k.w, -0.5)));
+  })() as N;
+  return m;
+}

@@ -1,3 +1,4 @@
+import { Country } from './country.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { K } from './knobs.ts';
 import { type Road, type RoadPoint, type RoadPos } from './road.ts';
@@ -88,7 +89,8 @@ export class CrashWorld {
   private bx: Float64Array; private by: Float64Array; private bz: Float64Array; // speed just before a step
   private bw: Float64Array; // and spin
   private walls: RAPIER.Collider[] = [];
-  private along: Float64Array; private spot: RoadPos = { s: 0, d: 0 };
+  /** road metre each body was last seen at */
+  readonly along: Float64Array; private spot: RoadPos = { s: 0, d: 0 };
   private kind: typeof HIGHWAY | null = null;
   private wallAt = new Int32Array(WALLS).fill(-1e9);
   private ground: RAPIER.Collider;
@@ -161,7 +163,7 @@ export class CrashWorld {
   activate(slot: number, shape: Shape, x: number, z: number, yaw: number, vx: number, vz: number, yawRate: number, s = NaN): void {
     if (this.active[slot]) return;
     this.along[slot] = s;
-    if (this.count === 0) { this.ox = x; this.oz = z; this.wallAt.fill(-1e9); this.placeGround(); }
+    if (this.count === 0) { this.ox = x; this.oz = z; this.wallsX = 1e9; this.wallAt.fill(-1e9); this.placeGround(); }
     Object.assign(this.shapes[slot], shape);
     const { halfWid: w, halfLen: l, height: h, truck } = shape;
     const c = (this.cog[slot] = truck ? h * K.middleTruck : h * K.middle);
@@ -602,7 +604,7 @@ export class CrashWorld {
   /** Keep numbers small on long runs: move the whole crash world back to its centre. */
   private rebase(x: number, z: number): void {
     const dx = x - this.ox, dz = z - this.oz;
-    this.ox = x; this.oz = z;
+    this.ox = x; this.oz = z; this.wallsX = 1e9;
     for (let i = 0; i < this.slots; i++) {
       if (!this.active[i]) continue;
       const p = this.bodies[i].translation(this.a) as V;
@@ -612,7 +614,24 @@ export class CrashWorld {
     this.wallAt.fill(-1e9);
   }
 
+  private wallsX = 1e9; private wallsZ = 1e9; private face = { nx: 0, nz: 0 };
+  /** The walls of the streets around the bodies. */
+  private townWalls(road: Country, x: number, z: number): void {
+    if (this.kind !== null || Math.hypot(x - this.wallsX, z - this.wallsZ) > 14) {
+      this.kind = null; this.wallAt.fill(-1e9); this.wallsX = x; this.wallsZ = z; const l = road.walls(x, z, 75, this.walls.length);
+      this.walls.forEach((c, i) => {
+        const w = l[i]; c.setEnabled(!!w); if (!w) return;
+        const dx = w[2] - w[0], dz = w[3] - w[1], long = Math.hypot(dx, dz) || 1e-3, yaw = Math.atan2(dx, -dz); // the road lies on the left, the wall reaches out to the right
+        this.t.x = 0.4; this.t.y = 4; this.t.z = long / 2 + 0.03; c.setHalfExtents(this.t);
+        this.t.x = w[0] + dx / 2 + Math.cos(yaw) * 0.4 - this.ox; this.t.y = 0; this.t.z = w[1] + dz / 2 + Math.sin(yaw) * 0.4 - this.oz; c.setTranslation(this.t);
+        this.rot.x = this.rot.z = 0; this.rot.y = Math.sin(-yaw / 2); this.rot.w = Math.cos(yaw / 2); c.setRotation(this.rot);
+      });
+    }
+  }
+
   private moveWalls(road: Road, focus: number): void {
+    if (road instanceof Country && road.inTown) { let n = 0, x = 0, z = 0; for (let i = 0; i < this.slots; i++) if (this.active[i]) { n++; x += this.x[i]; z += this.z[i]; } if (this.active[0]) { x = this.x[0]; z = this.z[0]; n = 1; } this.townWalls(road, x / n, z / n); return; }
+    this.wallsX = 1e9;
     const kind = road.finish < Infinity ? STREETS : HIGHWAY;
     if (kind !== this.kind) { this.kind = kind; this.wallAt.fill(-1e9); this.walls.forEach((c, i) => c.setEnabled(i < kind.many * 2)); }
     const { long: piece, many } = kind, first = Math.floor((focus - kind.behind) / piece);
@@ -644,7 +663,8 @@ export class CrashWorld {
   private keepIn(i: number, road: Road, focus: number): void {
     const o = this.spot, h = this.shapes[i];
     road.project(this.x[i], this.z[i], Number.isFinite(this.along[i]) ? this.along[i] : focus, o);
-    const s = (this.along[i] = o.s);
+    const s = (this.along[i] = o.s), town = road instanceof Country && road.inTown ? road : null, lean = this.face;
+    if (town && town.wall(o.s, o.d, lean) > Math.hypot(h.halfWid, h.halfLen, h.height)) return;
     if (Math.abs(o.d) + Math.hypot(h.halfWid, h.halfLen, h.height) < road.edge(s, Math.sign(o.d))) return;
     const q = i * 4, x = this.q[q], y = this.q[q + 1], z = this.q[q + 2], w = this.q[q + 3];
     let most = 0.02, nx = 0, nz = 0, px = 0, pz = 0;
@@ -652,6 +672,7 @@ export class CrashWorld {
       const a = (n & 1 ? 1 : -1) * h.halfWid, b = n & 2 ? h.height : 0.22, c = (n & 4 ? 1 : -1) * h.halfLen;
       const wx = this.x[i] + (1 - 2 * (y * y + z * z)) * a + 2 * (x * y - w * z) * b + 2 * (x * z + w * y) * c, wz = this.z[i] + 2 * (x * z - w * y) * a + 2 * (y * z + w * x) * b + (1 - 2 * (x * x + y * y)) * c;
       road.project(wx, wz, s, o);
+      if (town) { const deep = -town.wall(o.s, o.d, lean); if (deep > most) { most = deep; px = wx; pz = wz; nx = lean.nx; nz = lean.nz; } continue; }
       const side = Math.sign(o.d), over = Math.abs(o.d) - road.edge(o.s, side);
       if (over <= most) continue;
       most = over; px = wx; pz = wz;

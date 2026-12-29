@@ -2,7 +2,7 @@ import { DEFAULT_CAMERA, PRESETS, type CameraTune, type PresetId, type Tune } fr
 import { STOCK } from './garage/stock.ts';
 import { allSliders, type Slider } from './tuning.ts';
 
-/** what a player can change while playing: how busy the road is, the camera, the volume */
+/** what a player can change while playing: the camera, the volume */
 const KEY = 'cutup.player.v1';
 /** every slider, only read and written with ?tune in the address */
 const DEV = 'cutup.tune.v1';
@@ -10,7 +10,7 @@ const DEV = 'cutup.tune.v1';
 const OLD = ['cutup.settings.v2', 'cutup.settings.v1'];
 export const BACKUP = 'cutup.settings.backup';
 const CARS = PRESETS;
-const players = (id: string): boolean => id === 'density' || id.startsWith('camera.');
+const players = (id: string): boolean => id.startsWith('camera.');
 
 export class Settings {
   readonly tunes: Record<PresetId, Tune> = { grip: { ...STOCK.grip }, drift: { ...STOCK.drift }, cop: { ...STOCK.cop }, copdrift: { ...STOCK.copdrift } };
