@@ -48,6 +48,8 @@ export const night = {
   /** clock of the traffic lights; where the field of the town begins, metres east and north */
   signal: uniform(0).setGroup(renderGroup) as N,
   townAt: uniform(new THREE.Vector2()).setGroup(renderGroup) as N,
+  /** what the narrow lanes of the town are paved with: 0 asphalt and pavement, 1 granite slabs, 2 slabs between field stones, 3 asphalt from wall to wall */
+  paving: uniform(0).setGroup(renderGroup) as N,
   byPart: uniform(0).setGroup(renderGroup) as N,
   /** colour of the lamps in the nearest tunnel */
   tube: uniform(new THREE.Vector3(...(TUBE.color as [number, number, number]))).setGroup(renderGroup) as N,
@@ -116,6 +118,8 @@ export const inTown = (s: N): N => step(s, -3000);
 const TOWN = -6000;
 /** metres to the edge of the road, above 0 on it. p: metres east and north, north counted as on the road */
 export const townDeep = (p: N): N => (texture(townField, p.sub(vec2(0, TOWN)).sub(night.townAt).add(0.5).div(TOWN_SIZE)) as N).level(0).r;
+/** 1 in the narrow lanes of old towns and quiet quarters */
+export const townLane = (p: N): N => (texture(townLight, p.sub(vec2(0, TOWN)).sub(night.townAt).div(2).add(0.5).div(LIGHT_SIZE)) as N).level(0).a;
 const lightOfTown = (at: N, n: N): N => {
   const p: N = at.yx.sub(vec2(0, TOWN)).add(n.yx.mul(1.6)), e: N = (texture(townLight, p.sub(night.townAt).div(2).add(0.5).div(LIGHT_SIZE)) as N).level(0).rgb;
   // from above on the ground, from the side on walls, and little of it higher up than the lamps

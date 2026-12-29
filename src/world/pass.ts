@@ -45,6 +45,16 @@ export function treeMaterial(whole = false): THREE.MeshBasicNodeMaterial {
     return mix(smoothstep(-0.05, 0.05, rough.sub(need)), float(1), smoothstep(0.03, 0.09, wide).max(kind.oneMinus()));
   });
 }
+/** Broad-leaved street trees, lit by the lamps among them. */
+export function leafMaterial(): THREE.MeshBasicNodeMaterial {
+  return grown((kind, deep, light, n, high) => {
+    const leaf: N = mix(vec3(0.05, 0.085, 0.022), mix(vec3(0.13, 0.19, 0.05), vec3(0.2, 0.19, 0.05), light.w), deep), bark: N = vec3(0.13, 0.105, 0.08), up: N = exp(high.sub(3.5).abs().mul(-0.12));
+    return mix(bark, leaf, kind).mul(light.xyz.mul(up).mul(n.y.mul(0.25).add(0.95)).mul(1.7).add(vec3(0.05, 0.045, 0.045)));
+  }, (kind) => { // every card is a twig of small leaves
+    const k: N = varying(attribute('glow', 'vec3')), q: N = k.xy.mul(3.4).add(k.z), cell: N = floor(q), own: N = hash1(cell.x.add(cell.y.mul(7.1))), v: N = fract(q).sub(0.5).sub(vec2(own.sub(0.5), fract(own.mul(17)).sub(0.5)).mul(0.4)), a: N = own.mul(6.28), r: N = vec2(v.x.mul(cos(a)).sub(v.y.mul(sin(a))), v.x.mul(sin(a)).add(v.y.mul(cos(a))).mul(1.9)).length(), wide: N = fwidth(q.x).max(fwidth(q.y));
+    return mix(mix(smoothstep(wide, wide.negate(), r.sub(0.44)), float(0.6), smoothstep(0.35, 0.9, wide)), float(1), kind.oneMinus());
+  });
+}
 export function blossomMaterial(): THREE.MeshBasicNodeMaterial {
   return grown((kind, deep, light, n, high) => {
     const petals: N = mix(vec3(0.62, 0.3, 0.38), vec3(0.98, 0.72, 0.78), deep), bark: N = vec3(0.09, 0.055, 0.045), under: N = n.y.mul(-0.35).add(0.75), glow: N = light.xyz.mul(1.6).add(vec3(0.05, 0.035, 0.03));

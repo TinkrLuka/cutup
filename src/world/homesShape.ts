@@ -1,0 +1,123 @@
+import type { Spot } from '../sim/area.ts';
+import type { Rng } from '../sim/rng.ts';
+import type { Pile, TownLamp } from './areaShape.ts';
+
+// Houses of old Japan and of the quiet quarters: wooden fronts, tiled roofs with deep eaves, garden walls. And the great landmarks:
+// the white castle, the red steel tower, the big wheel. Shapes only; how they look is in homes.ts.
+
+type V = [number, number, number];
+/** what a face is made of, as the material reads it from data.x. data: kind, seed, width, height */
+export const KAWARA = 0, MACHIYA = 1, BOARDS = 2, PLASTER = 3, STONEWALL = 4, TIN = 5, HOME = 6, BLOCKS = 7, KEEP = 8, HILL = 9;
+/** the smallest box around a house. a: heading of its long side; w across it, l along it; fill: how much of the box the house takes */
+export interface Box { x: number; y: number; a: number; w: number; l: number; fill: number }
+export function boxOf(p: Spot[]): Box {
+  let best: Box = { x: 0, y: 0, a: 0, w: 1, l: 1, fill: 0 }, small = 1e9, area = 0;
+  p.forEach((q, i) => { const b = p[(i + 1) % p.length]; area += (q[0] * b[1] - b[0] * q[1]) / 2; });
+  p.forEach((q, i) => {
+    const b = p[(i + 1) % p.length], a = Math.atan2(b[0] - q[0], b[1] - q[1]), c = Math.cos(a), s = Math.sin(a); let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (const [x, y] of p) { const u = x * c - y * s, v = x * s + y * c; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    const w = u1 - u0, l = v1 - v0; if (w * l >= small) return; small = w * l; const u = (u0 + u1) / 2, v = (v0 + v1) / 2;
+    best = { x: u * c + v * s, y: -u * s + v * c, a, w, l, fill: area / (w * l || 1) };
+  });
+  return best.l >= best.w ? best : turned(best);
+}
+export const turned = (b: Box): Box => ({ ...b, a: b.a + Math.PI / 2, w: b.l, l: b.w });
+export type At = (u: number, v: number, z: number) => V;
+/** places in a box: across, along, up */
+export const placer = (b: { x: number; y: number; a: number }): At => { const c = Math.cos(b.a), s = Math.sin(b.a); return (u, v, z) => [b.x + u * c + v * s, b.y - u * s + v * c, z]; };
+/** which way a direction of the box points outside */
+const way = (a: number, u: number, v: number, z: number): V => { const c = Math.cos(a), s = Math.sin(a), l = Math.hypot(u, v, z) || 1; return [(u * c + v * s) / l, (-u * s + v * c) / l, z / l]; };
+
+/** A roof over a box: two slopes, or four if hip > 0 (metres the ridge is shorter at each end). out: how far the eaves stand out. */
+export function roof(s: Pile, b: Box, eaves: number, rise: number, out: number, hip: number, seed: number, kind = KAWARA, gable = PLASTER): void {
+  const P = placer(b), W = b.w / 2 + out, L = b.l / 2 + out * 0.7, pitch = rise / (b.w / 2), low = eaves - out * pitch, top = eaves + rise, R = Math.max(0, L - (hip > 0 ? Math.min(hip, L) : 0)), run = Math.hypot(W, top - low), T = 0.16; s.at(b.x, b.y);
+  for (const k of [-1, 1]) {
+    const n = way(b.a, k * (top - low), 0, W), A = P(k * W, -k * L, low), B = P(k * W, k * L, low), C = P(0, k * R, top), D = P(0, -k * R, top);
+    const i = s.corner(A, n, 0, 0, [kind, seed, 2 * L, run]), j = s.corner(B, n, 2 * L, 0, [kind, seed, 2 * L, run]), m = s.corner(C, n, L + R, run, [kind, seed, 2 * L, run]), o = s.corner(D, n, L - R, run, [kind, seed, 2 * L, run]); s.tri(i, j, m); s.tri(i, m, o);
+    // the edge of the eaves, and the wood under them
+    const E = way(b.a, k, 0, 0); s.quad(P(k * W, -k * L, low - T), P(k * W, k * L, low - T), B, A, E, [0, 0, 2 * L, T], [BOARDS, seed, 1, 1]);
+    const d: V = [-n[0], -n[1], -n[2]], back = P(k * b.w / 2, k * L, eaves - T), back2 = P(k * b.w / 2, -k * L, eaves - T); s.quad(P(k * W, k * L, low - T), P(k * W, -k * L, low - T), back2, back, d, [0, 0, 2 * L, out], [BOARDS, seed, 1, 1]);
+    if (hip > 0) { const n2 = way(b.a, 0, k * (top - low), L - R), e = Math.hypot(L - R, top - low), q = s.corner(P(k * W, k * L, low), n2, 0, 0, [kind, seed, 2 * W, e]), r = s.corner(P(-k * W, k * L, low), n2, 2 * W, 0, [kind, seed, 2 * W, e]), t = s.corner(P(0, k * R, top), n2, W, e, [kind, seed, 2 * W, e]); s.tri(q, r, t); s.quad(P(k * W, k * L, low - T), P(-k * W, k * L, low - T), P(-k * W, k * L, low), P(k * W, k * L, low), way(b.a, 0, k, 0), [0, 0, 2 * W, T], [BOARDS, seed, 1, 1]); }
+    else { // the gable, and the boards along its edge
+      const n2 = way(b.a, 0, k, 0), v = k * b.l / 2, q = s.corner(P(k * b.w / 2, v, eaves), n2, 0, 0, [gable, seed, b.w, rise]), r = s.corner(P(-k * b.w / 2, v, eaves), n2, b.w, 0, [gable, seed, b.w, rise]), t = s.corner(P(0, v, top - 0.05), n2, b.w / 2, rise, [gable, seed, b.w, rise]); s.tri(q, r, t);
+      for (const e of [-1, 1]) { const a = P(e * W, k * L, low - T), c = P(0, k * L, top - T - 0.04), a1 = P(e * W, k * L, low), c1 = P(0, k * L, top); if (e * k > 0) s.quad(a, c, c1, a1, n2, [0, 0, run, 0.2], [BOARDS, seed, 1, 1]); else s.quad(c, a, a1, c1, n2, [0, 0, run, 0.2], [BOARDS, seed, 1, 1]); }
+    }
+  }
+  if (R > 0.3) s.box(b.x, b.y, top - 0.12, b.a, 0.34, 2 * R, 0.36, [kind, seed, -1, 1]);
+}
+/** a lower roof along a wall, over the ground floor */
+export function canopy(s: Pile, a: Spot, b: Spot, n: Spot, h: number, deep: number, seed: number, kind = KAWARA): void {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1]), drop = deep * 0.42, e = Math.hypot(deep, drop), P = (p: Spot, o: number, z: number): V => [p[0] + n[0] * o, p[1] + n[1] * o, z], N: V = [n[0] * drop / e, n[1] * drop / e, deep / e]; s.at(a[0], a[1]);
+  s.quad(P(a, deep, h - drop), P(b, deep, h - drop), P(b, 0, h), P(a, 0, h), N, [0, 0, l, e], [kind, seed, l, e]); s.quad(P(a, deep, h - drop - 0.12), P(b, deep, h - drop - 0.12), P(b, deep, h - drop), P(a, deep, h - drop), [n[0], n[1], 0], [0, 0, l, 0.12], [BOARDS, seed, 1, 1]);
+  s.quad(P(b, deep, h - drop - 0.12), P(a, deep, h - drop - 0.12), P(a, 0, h - 0.12), P(b, 0, h - 0.12), [0, 0, -1], [0, 0, l, e], [BOARDS, seed, 1, 1]);
+}
+/** a red or white paper lantern with black caps */
+export function lantern(glow: Pile, x: number, y: number, h: number, r: number, c: number[]): void {
+  const rows = 4, sides = 8; glow.at(x, y); let last: number[] = [];
+  for (let j = 0; j <= rows; j++) { const t = -0.42 + 0.84 * j / rows, w = r * Math.sqrt(1 - (t * 2) ** 2 * 0.72), now: number[] = [], k = 0.55 + 0.75 * (1 - Math.abs(t) * 2); for (let i = 0; i <= sides; i++) { const a = i / sides * Math.PI * 2, n: V = [Math.cos(a), Math.sin(a), 0]; now.push(glow.corner([x + n[0] * w, y + n[1] * w, h + t * r * 2.6], n, i / sides, j / rows, [c[0], c[1], c[2], c[3] * k])); } if (last.length) for (let i = 0; i < sides; i++) { glow.tri(last[i], last[i + 1], now[i + 1]); glow.tri(last[i], now[i + 1], now[i]); } last = now; }
+}
+
+export interface Ground { home: Pile; metal: Pile; glow: Pile; sources: TownLamp[]; halo: number[][]; rnd: Rng }
+/** One wooden town house or one house of the quiet quarters. front: which wall looks at the street */
+export function oldHouse(g: Ground, p: Spot[], high: number, seed: number, style: string, front: { a: Spot; b: Spot; n: Spot; l: number } | null, near: (x: number, y: number) => boolean): boolean {
+  const { home, glow, rnd } = g; let b = boxOf(p); if (b.fill < 0.66 || b.w < 2.4) return false;
+  const wood = style === 'wood' || style === 'post', eaves = wood ? Math.min(5.6, Math.max(3.1, high * 0.66)) : Math.min(5.9, Math.max(3, high * 0.7)), pick = seed * 7.3 % 1;
+  // old houses turn their long roof to the street
+  if (front && wood) { const along = Math.atan2(front.b[0] - front.a[0], front.b[1] - front.a[1]); if (Math.abs(Math.cos(along - b.a)) < 0.7) b = turned(b); }
+  const rise = Math.min(3.4, b.w / 2 * (style === 'post' ? 0.34 : 0.46)), tin = !wood && pick < 0.22 || style === 'post' && pick < 0.3, wall = wood ? BOARDS : pick > 0.78 ? BOARDS : pick < 0.1 ? TIN : HOME;
+  p.forEach((q, i) => {
+    const r = p[(i + 1) % p.length], l = Math.hypot(r[0] - q[0], r[1] - q[1]); if (l < 0.2) return; const n: Spot = [(r[1] - q[1]) / l, -(r[0] - q[0]) / l], street = near((q[0] + r[0]) / 2 + n[0] * 1.5, (q[1] + r[1]) / 2 + n[1] * 1.5);
+    const kind = wood && street && l > 2.2 ? MACHIYA : wall; home.at(q[0], q[1]).quad([q[0], q[1], 0], [r[0], r[1], 0], [r[0], r[1], eaves], [q[0], q[1], eaves], [n[0], n[1], 0], [0, 0, l, eaves], [kind, seed, l, eaves]);
+    if (wood && street && l > 2.2) {
+      if (eaves > 4.4) canopy(home, q, r, n, 3.05, 0.95, seed, tin ? TIN : KAWARA);
+      g.sources.push({ x: (q[0] + r[0]) / 2 + n[0] * 1.7, y: (q[1] + r[1]) / 2 + n[1] * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) });
+      if (rnd.next() < (style === 'post' ? 0.3 : 0.62)) { const t = rnd.range(0.15, 0.85) * l, x = q[0] + (r[0] - q[0]) * t / l + n[0] * 0.62, y = q[1] + (r[1] - q[1]) * t / l + n[1] * 0.62; if (style === 'post') { glow.box(x - n[0] * 0.3, y - n[1] * 0.3, 2.35, Math.atan2(n[0], n[1]), 0.26, 0.26, 0.5, [1, 0.72, 0.4, 2.1], true); } else lantern(glow, x, y, 2.12, 0.2, [1, 0.09, 0.025, 1.7]); g.halo.push([x, y, 2.2, 1, style === 'post' ? 0.6 : 0.24, style === 'post' ? 0.3 : 0.1, 0.8]); g.sources.push({ x: x + n[0] * 0.5, y: y + n[1] * 0.5, h: 2, c: [1, 0.42, 0.2], power: 0.05 }); }
+    }
+  });
+  roof(home, b, eaves, rise, wood ? 0.75 : 0.55, !wood && seed * 13.7 % 1 < 0.4 ? b.w / 2 : 0, seed, tin ? TIN : KAWARA, wood ? PLASTER : wall);
+  return true;
+}
+
+/** The white castle on its hill: stone steps, long low walls, a keep of five roofs that get smaller, and a little one beside it. */
+export function castle(g: Ground, x: number, y: number, a: number): void {
+  const { home, sources, glow } = g;
+  /** a block of stone with leaning sides */
+  const base = (u: number, v: number, z: number, w: number, l: number, h: number, lean: number, kind = STONEWALL): void => { const P = placer({ x, y, a }); home.at(x, y); const q: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; q.forEach(([i, j], k) => { const [i2, j2] = q[(k + 1) % 4], A = P(u + i * w / 2, v + j * l / 2, z), B = P(u + i2 * w / 2, v + j2 * l / 2, z), C = P(u + i2 * (w / 2 - lean), v + j2 * (l / 2 - lean), z + h), D = P(u + i * (w / 2 - lean), v + j * (l / 2 - lean), z + h), m = k % 2 ? l : w; home.quad(A, B, C, D, way(a, k === 1 ? 1 : k === 3 ? -1 : 0, k === 0 ? -1 : k === 2 ? 1 : 0, lean / h), [0, z, m, z + h], [kind, 0.3, m, h]); }); home.quad(P(u - w / 2 + lean, v - l / 2 + lean, z + h), P(u + w / 2 - lean, v - l / 2 + lean, z + h), P(u + w / 2 - lean, v + l / 2 - lean, z + h), P(u - w / 2 + lean, v + l / 2 - lean, z + h), [0, 0, 1], [0, 0, w, l], [BLOCKS, 0.4, -1, 1]); };
+  const at = (u: number, v: number): Box => { const [X, Y] = placer({ x, y, a })(u, v, 0); return { x: X, y: Y, a, w: 1, l: 1, fill: 1 }; };
+  const tower = (u: number, v: number, z: number, w: number, l: number, floors: number, step: number): void => {
+    let h = z, W = w, L = l; for (let i = 0; i < floors; i++) { const b = { ...at(u, v), w: W, l: L }, tall = i === floors - 1 ? 4.6 : 4.3; home.box(b.x, b.y, h, a, W, L, tall, [KEEP, 0.1 * i, W, tall]); const last = i === floors - 1; roof(home, last && W < L ? b : b, h + tall, last ? 4.2 : 1.7, 1.7, last ? 0 : Math.min(W, L) * 0.5 - 0.3, 0.2 + i * 0.1, KAWARA, KEEP);
+      // gables that look out of the roofs
+      if (!last) for (const k of [-1, 1]) { const [X, Y] = placer(b)(0, k * (L / 2 - 1.2), 0); roof(home, { x: X, y: Y, a, w: W * (i % 2 ? 0.34 : 0.5), l: 4.4, fill: 1 }, h + tall - 0.3, W * (i % 2 ? 0.13 : 0.19), 0.5, 0, 0.7, KAWARA, KEEP); }
+      h += tall + (last ? 0 : 0.5); W -= step; L -= step; } };
+  base(0, 0, 0, 230, 190, 9, 3); base(6, 8, 9, 170, 140, 12, 4); base(10, 14, 21, 112, 96, 13, 4); base(12, 18, 34, 34, 30, 14, 4.4); base(-22, 22, 34, 22, 20, 9, 3);
+  tower(12, 18, 48, 25, 20, 5, 3.4); tower(-22, 22, 43, 14, 12, 3, 2.6);
+  // corridors and long white walls with their own little roofs, one row on every step of the hill
+  const wall = (u0: number, v0: number, u1: number, v1: number, z: number, h: number, w: number): void => { const P = placer({ x, y, a }), A = P(u0, v0, 0), B = P(u1, v1, 0), l = Math.hypot(B[0] - A[0], B[1] - A[1]), b: Box = { x: (A[0] + B[0]) / 2, y: (A[1] + B[1]) / 2, a: Math.atan2(B[0] - A[0], B[1] - A[1]), w, l, fill: 1 }; home.box(b.x, b.y, z, b.a, w, l, h, [KEEP, 0.5, l, h]); roof(home, b, z + h, w * 0.32, 0.5, 0, 0.4, KAWARA, KEEP); };
+  for (const [s, z, w, l, h] of [[0, 9, 112, 92, 2.4], [0, 21, 80, 65, 3], [0, 34, 51, 43, 4]]) { const c = s ? 0 : z > 20 ? 8 : 4; for (const k of [-1, 1]) { wall(c - w + 6, k * l * 0.94 + c, c + w - 6, k * l * 0.94 + c, z, h, z > 30 ? 5 : 1.4); wall(c + k * w * 0.94, c - l + 6, c + k * w * 0.94, c + l - 6, z, h, z > 30 ? 5 : 1.4); } for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) if (z > 15) tower(c + i * w * 0.94, c + j * l * 0.94, z, 10, 9, 2, 2.4); }
+  for (const [u, v] of [[-70, -120], [0, -120], [70, -120], [-140, 0], [140, 0]]) { const [X, Y] = placer({ x, y, a })(u, v, 0); glow.box(X, Y, 0.3, a, 1.2, 0.6, 0.5, [1, 0.95, 0.85, 7]); sources.push({ x: X, y: Y, h: 6, c: [1, 0.95, 0.82], power: 0.5 }); }
+}
+
+/** A tower of steel beams on four legs, orange and white, lit from inside. */
+export function steelTower(g: Ground, x: number, y: number, a: number, high: number, foot: number): void {
+  const { metal, glow } = g, P = placer({ x, y, a }), half = (h: number): number => { const t = h / high; return foot / 2 * Math.max(0.018, 0.1 * (1 - t) + 0.9 * (1 - t) ** 3.1); }, ORANGE = [0.95, 0.24, 0.05, -5], PALE = [0.9, 0.8, 0.66, -5];
+  const floors = 26, levels = Array.from({ length: floors + 1 }, (_, i) => high * 0.9 * (1 - (1 - i / floors) ** 1.25)), q: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let i = 0; i < floors; i++) { const h0 = levels[i], h1 = levels[i + 1], w0 = half(h0), w1 = half(h1), c = Math.floor(h0 / high * 11) % 2 ? PALE : ORANGE, r = 0.18 + 1.05 * (1 - h0 / high) ** 2;
+    q.forEach(([u, v], k) => { const [u2, v2] = q[(k + 1) % 4], leg = i < 5; metal.pipe(P(u * w0, v * w0, h0), P(u * w1, v * w1, h1), r, 4, c, r * 0.94); metal.pipe(P(u * w1, v * w1, h1), P(u2 * w1, v2 * w1, h1), r * 0.5, 4, c);
+      if (!leg) { metal.pipe(P(u * w0, v * w0, h0), P(u2 * w1, v2 * w1, h1), r * 0.36, 3, c); metal.pipe(P(u2 * w0, v2 * w0, h0), P(u * w1, v * w1, h1), r * 0.36, 3, c); }
+      else { const t = 0.36, i0: V = P(u * w0 + (u2 - u) * w0 * t * 0.5, v * w0 + (v2 - v) * w0 * t * 0.5, h0), i1 = P(u * w1 + (u2 - u) * w1 * t * 0.5, v * w1 + (v2 - v) * w1 * t * 0.5, h1), j0 = P(u2 * w0 + (u - u2) * w0 * t * 0.5, v2 * w0 + (v - v2) * w0 * t * 0.5, h0), j1 = P(u2 * w1 + (u - u2) * w1 * t * 0.5, v2 * w1 + (v - v2) * w1 * t * 0.5, h1); metal.pipe(i0, i1, r * 0.7, 4, c); metal.pipe(j0, j1, r * 0.7, 4, c); metal.pipe(P(u * w0, v * w0, h0), i1, r * 0.4, 3, c); metal.pipe(P(u2 * w0, v2 * w0, h0), j1, r * 0.4, 3, c); } });
+  }
+  for (const [h, w, t] of [[high * 0.45, 22, 9], [high * 0.75, 11, 6]]) { metal.box(x, y, h, a, w, w, t, [0.8, 0.78, 0.74, -3], true); for (const z of [0.25, 0.62]) glow.box(x, y, h + t * z, a, w + 0.15, w + 0.15, t * 0.16, [1, 0.86, 0.6, 3.2]); }
+  metal.pipe([x, y, high * 0.9], [x, y, high], 0.9, 6, ORANGE, 0.3); glow.box(x, y, high, a, 1.2, 1.2, 1.2, [1, 0.05, 0.02, 14]); g.halo.push([x, y, high * 0.3, 1, 0.42, 0.12, 60], [x, y, high * 0.62, 1, 0.42, 0.12, 40]);
+  for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; g.sources.push({ x: x + Math.cos(t) * foot * 0.6, y: y + Math.sin(t) * foot * 0.6, h: 11, c: [1, 0.5, 0.2], power: 1.1 }); }
+}
+
+/** The big wheel at the harbour, its rim and spokes lit in slowly changing colours. */
+export function wheel(g: Ground, x: number, y: number, a: number, r: number): void {
+  const { metal, glow } = g, P = placer({ x, y, a }), hub = r + 9, on = (t: number, q: number, u: number): V => P(u, Math.sin(t) * q, hub - Math.cos(t) * q), n = 60;
+  for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2, t1 = (i + 1) / n * Math.PI * 2, c = [[0.25, 0.75, 1], [0.35, 0.4, 1], [0.85, 0.3, 1], [1, 0.35, 0.6]][Math.floor(i / n * 12) % 4];
+    for (const u of [-1.6, 1.6]) { metal.pipe(on(t, r, u), on(t1, r, u), 0.2, 4, [0.7, 0.7, 0.72, -1.2]); if (i % 2 === 0) glow.pipe(on(t, 3, u), on(t, r - 0.6, u), 0.09, 4, [...c, 4.2]); } glow.pipe(on(t, r * 0.93, 0), on(t1, r * 0.93, 0), 0.16, 4, [...c, 5]);
+    metal.pipe(on(t, r, -1.6), on(t, r, 1.6), 0.09, 3, [0.7, 0.7, 0.72, -1.2]); const [X, Y, Z] = on(t, r + 1.9, 0); metal.box(X, Y, Z - 1.5, a, 2.1, 2, 2.4, [0.5, 0.53, 0.6, -1.4], true); glow.box(X, Y, Z - 0.6, a, 2.14, 1.5, 0.8, [1, 0.88, 0.66, 1.5]); }
+  for (const u of [-1, 1]) for (const v of [-1, 1]) metal.pipe(P(u * 7, v * r * 0.44, 0), P(u * 2.2, 0, hub), 0.75, 8, [0.85, 0.85, 0.87, -1.6], 0.5); metal.pipe(P(-3, 0, hub), P(3, 0, hub), 1.6, 12, [0.85, 0.85, 0.87, -1.6]);
+  for (const k of [-1, 1]) glow.box(...(P(k * 1.9, 0, 0).slice(0, 2) as [number, number]), hub - 3, a, 0.3, 13, 6, [0.08, 0.12, 0.5, 1.2]);
+  g.halo.push([x, y, hub, 0.5, 0.5, 1, r * 1.5]); g.sources.push({ x, y, h: 11, c: [0.6, 0.6, 1], power: 1.6 });
+}

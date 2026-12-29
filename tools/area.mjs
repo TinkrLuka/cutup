@@ -13,7 +13,7 @@ const ways = osm.elements.filter((e) => e.type === 'way');
 // ---- streets, cut where they meet
 const LANES = { trunk: 3, primary: 2, secondary: 2, tertiary: 1, trunk_link: 1, secondary_link: 1, tertiary_link: 1, unclassified: 1, residential: 1, living_street: 1, pedestrian: 1, service: 1 };
 const skip = new Set(R.skip ?? []), also = new Set(R.also ?? []);
-const drive = ways.filter((w) => { const t = w.tags ?? {}, h = t.highway; return h && !skip.has(w.id) && !skip.has(t.name) && !skip.has(t['name:en']) && (also.has(w.id) || (LANES[h] && !['pedestrian', 'service'].includes(h))) && !(Number(t.layer) < 0) && t.area !== 'yes' && !(h.startsWith('motorway')); });
+const drive = ways.filter((w) => { const t = w.tags ?? {}, h = t.highway; return h && !skip.has(w.id) && !skip.has(t.name) && !skip.has(t['name:en']) && (also.has(w.id) || (LANES[h] && !(R.walk ? ['service'] : ['pedestrian', 'service']).includes(h))) && !(Number(t.layer) < 0) && t.area !== 'yes' && !(h.startsWith('motorway')); });
 const used = new Map(); for (const w of drive) for (const n of w.nodes) used.set(n, (used.get(n) ?? 0) + 1);
 const pos = new Map(); for (const w of drive) w.nodes.forEach((n, i) => pos.set(n, at(w.geometry[i])));
 let links = [];
@@ -74,6 +74,9 @@ const signals = nodes.map((p, i) => i).filter((i) => deg[i] > 2 && lights.some((
 const nearest = (p) => { let best = null; for (const [k, s] of streets.entries()) for (let i = 1; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)), d = Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); if (!best || d < best.d) best = { d, k, q: [a[0] + dx * t, a[1] + dy * t], a: Math.atan2(dx, dy), w: s.w }; } return best; };
 const crossings = []; for (const e of points.filter((e) => e.tags?.highway === 'crossing' || e.tags?.crossing)) { const n = nearest(e.p); if (n && n.d < 3 && !crossings.some((c) => dist(c, n.q) < 7) && nodes.every((p, i) => deg[i] < 3 || dist(p, n.q) > 5)) crossings.push([r1(n.q[0]), r1(n.q[1]), Math.round(n.a * 100) / 100, n.w]); }
 
+// painted crossings, along the way people walk
+const walks = ways.filter((w) => w.tags?.footway === 'crossing' && !/unmarked/.test(w.tags.crossing ?? '') && w.tags['crossing:markings'] !== 'no' && !(Number(w.tags.layer) < 0)).map((w) => w.geometry.map(at)).filter((p) => p.every((q) => inside(q))).filter((p) => { const m = p[p.length >> 1], n = nearest(m); return n && n.d < n.w + 3; }).map((p) => p.map((q) => q.map(r1)));
+
 // ---- houses
 const area = (p) => { let s = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
 const houses = [], MORE = R.more ?? 60;
@@ -85,13 +88,13 @@ for (const w of ways) {
   // no corners closer than half a metre, none on a straight line
   p = p.filter((q, i) => { const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length], c = Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / (dist(a, b) || 1); return dist(a, q) > 0.5 && c > 0.12; }); if (p.length < 3) continue;
   const n = nearest(mid), rnd = (Math.abs(Math.sin(w.id * 12.9898)) * 43758.5) % 1;
-  const levels = Number(t['building:levels']), high = parseFloat(t.height) || (levels ? levels * 3.6 + 1.5 : 0) || Math.min(46, (big > 300 ? 24 : big > 90 ? 17 : 9) * (0.7 + rnd * 0.9) * (R.tall ?? 1));
+  const levels = Number(t['building:levels']), high = parseFloat(t.height) || (levels ? levels * 3.6 + 1.5 : 0) || Math.min(46, (big > 300 ? 24 : big > 90 ? 17 : 9) * (0.7 + rnd * 0.9) * (R.tall ?? 1), R.low ?? 99);
   const low = parseFloat(t.min_height) || 0;
-  houses.push({ p: p.map((q) => q.map(r1)), h: r1(Math.max(3, high)), ...(low ? { y: r1(low) } : {}), ...(t.building === 'train_station' || t.building === 'roof' || t.bridge ? { over: 1 } : {}), ...(R.named?.[t.name] ? { k: R.named[t.name] } : {}), id: w.id, d: n?.d });
+  houses.push({ p: p.map((q) => q.map(r1)), h: r1(Math.max(3, high)), ...(low ? { y: r1(low) } : {}), ...(t.building === 'train_station' || t.building === 'roof' || t.bridge ? { over: 1 } : {}), ...(R.kinds?.[w.id] ? { k: R.kinds[w.id] } : {}), id: w.id, d: n?.d });
 }
 houses.sort((a, b) => a.d - b.d); for (const h of houses) { delete h.d; if (!R.debug) delete h.id; }
 const lines = (test) => ways.filter((w) => test(w.tags ?? {})).map((w) => ({ p: w.geometry.map(at), t: w.tags })).filter((l) => l.p.some((q) => inside(q, MORE))).map((l) => ({ p: l.p.map((q) => q.map(r1)), layer: Number(l.t.layer) || 0, lanes: Number(l.t.lanes) || 0 }));
-const out = { ...(R.give ?? {}), name: R.name, box: R.box, nodes, streets, gates: gates.map((g) => ({ node: ids.get(g.node), to: g.to, name: g.name })), signals, crossings, houses, trees: points.filter((e) => e.tags?.natural === 'tree').map((e) => e.p.map(r1)), rails: lines((t) => t.railway === 'rail' && !(Number(t.layer) < 0) && t.tunnel !== 'yes'), decks: lines((t) => /^motorway/.test(t.highway ?? '')), water: lines((t) => !!t.waterway && t.tunnel !== 'yes' && t.tunnel !== 'culvert') };
+const out = { ...(R.give ?? {}), name: R.name, box: R.box, nodes, streets, gates: gates.map((g) => ({ node: ids.get(g.node), to: g.to, name: g.name })), signals, crossings, walks, houses, trees: points.filter((e) => e.tags?.natural === 'tree').map((e) => e.p.map(r1)), rails: lines((t) => t.railway === 'rail' && !(Number(t.layer) < 0) && t.tunnel !== 'yes'), decks: lines((t) => /^motorway/.test(t.highway ?? '')), water: lines((t) => !!t.waterway && t.tunnel !== 'yes' && t.tunnel !== 'culvert') };
 writeFileSync(new URL(`../src/areas/${R.name}.json`, import.meta.url), JSON.stringify(out));
 console.log(R.name, 'nodes', nodes.length, 'streets', streets.length, 'gates', out.gates.length, 'signals', signals.length, 'crossings', crossings.length, 'houses', houses.length, 'trees', out.trees.length, 'rails', out.rails.length, 'decks', out.decks.length, 'dead ends', deg.filter((d, i) => d < 2 && !out.gates.some((g) => g.node === i)).length, Math.round(JSON.stringify(out).length / 1000) + ' kB');
 if (process.argv[3]) { // a drawing to look at

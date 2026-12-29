@@ -274,4 +274,4 @@ h.quad(at(-1.15, -1.15), at(1.15, -1.15), at(1.15, 1.15), at(-1.15, 1.15));
 }
 
 /** the shapes that stand there many times */
-export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => cedar(9, 11), grove: () => cedar(5, 7), bush, blossom: cherry };
+export const MOLDS: Record<string, (() => Raw) | undefined> = { tree: () => cedar(9, 11), grove: () => cedar(5, 7), bush, blossom: cherry, leaf: cherry };

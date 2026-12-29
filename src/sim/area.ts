@@ -7,9 +7,11 @@ export interface AreaStreet { a: number; b: number; p: Spot[]; /** half the widt
 export interface AreaHouse { p: Spot[]; h: number; /** starts this high up */ y?: number; /** stands above the street */ over?: 1; /** something special */ k?: string }
 export interface AreaMap {
   name: string; box: [number, number, number, number]; nodes: Spot[]; streets: AreaStreet[];
-  gates: { node: number; to: string; name: string }[]; signals: number[]; crossings: [number, number, number, number][];
+  gates: { node: number; to: string; name: string }[]; signals: number[]; crossings: [number, number, number, number][]; /** crossings along the way people walk */ walks: Spot[][];
   houses: AreaHouse[]; trees: Spot[]; rails: AreaLine[]; decks: AreaLine[]; water: AreaLine[];
-  /** a crossing painted all over: middle and reach */ scramble?: [number, number, number]; /** share of houses with lit signs */ signs?: number;
+  /** a crossing painted all over: middle and reach */ scramble?: [number, number, number]; /** share of houses with lit signs */ signs?: number; /** how many of the places for trees have one */ green?: number;
+  /** what kind of place: neon, fine, canal, bay (city), wood (Kyoto), post (post town), castle, suburb */ style?: string;
+  /** great landmarks: kind, place, heading in degrees, height or radius, width */ marks?: [string, number, number, number, number, number][];
 }
 export interface AreaLine { p: Spot[]; layer: number; lanes: number }
 
@@ -110,6 +112,7 @@ export interface Lane {
   /** which set of lights holds it at its end, and which of the two directions it belongs to; -1 none */ light: number; phase: number;
   /** how fast people drive here, m/s */ fast: number; big: boolean; /** ends at a way out / starts at one */ leaves: number; enters: number;
   /** the lanes beside it that go the same way */ left: number; right: number;
+  /** where cars wait: before the crossing people walk on */ stop: number;
 }
 export interface Lights { x: number; y: number; nodes: number[]; axis: number; late: number }
 export interface Net { lanes: Lane[]; lights: Lights[] }
@@ -153,7 +156,7 @@ export function netOf(map: AreaMap): Net {
         const side: Spot[] = pts.map((q, j) => { const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)]; let h1 = Math.atan2(q[0] - a[0], q[1] - a[1]), h2 = Math.atan2(b[0] - q[0], b[1] - q[1]); if (!j) h1 = h2; if (j === pts.length - 1) h2 = h1; const turn = wrap(h2 - h1) / 2, h = h1 + turn, k = off / Math.max(0.5, Math.cos(turn)); return [q[0] + Math.cos(h) * k, q[1] - Math.sin(h) * k]; });
         const trimmed = trim(side, cut(from), cut(to)); if (trimmed.length < 2) continue;
         const id = lanes.length, light = own.get(to) ?? -1, g = gates.findIndex((q) => q.node === to), e = gates.findIndex((q) => q.node === from), h = heads(s, back ? 0 : 1);
-        lanes.push({ ...line(trimmed), next: [], node: to, turn: false, way: 0, meets: [], light: light >= 0 && own.get(from) !== light ? light : -1, phase: light >= 0 && Math.abs(Math.sin(h - lights[light].axis)) > 0.7 ? 1 : 0, fast: s.big ? 14.5 : s.w > 4.5 ? 11.5 : 7.5, big: !!s.big, leaves: g, enters: e, left: -1, right: -1 });
+        lanes.push({ ...line(trimmed), next: [], node: to, turn: false, way: 0, meets: [], light: light >= 0 && own.get(from) !== light ? light : -1, phase: light >= 0 && Math.abs(Math.sin(h - lights[light].axis)) > 0.7 ? 1 : 0, fast: s.big ? 14.5 : s.w > 4.5 ? 11.5 : 7.5, big: !!s.big, leaves: g, enters: e, left: -1, right: -1, stop: 0 });
         group.push(id); arriving[to].push(id); leaving[from].push(id);
       }
       group.forEach((id, i) => { if (i) { lanes[id].left = group[i - 1]; lanes[group[i - 1]].right = id; } });
@@ -173,7 +176,7 @@ export function netOf(map: AreaMap): Net {
           if (strict) { if (way < 0 && (a.left >= 0 || b.left >= 0)) continue; if (way > 0 && (a.right >= 0 || b.right >= 0)) continue; if (!way) { let x = 0, y = 0, q = i; while (lanes[q].left >= 0) { q = lanes[q].left; x++; } q = o; while (lanes[q].left >= 0) { q = lanes[q].left; y++; } if (x !== y && !(b.right < 0 && x > y)) continue; } }
           const n = a.x.length - 1, d = Math.hypot(b.x[0] - a.x[n], b.y[0] - a.y[n]), k = Math.min(d * 0.42 * (1 + Math.abs(t) * 0.12), 16), p1 = [a.x[n] + Math.sin(h) * k, a.y[n] + Math.cos(h) * k], h2 = begin(b), p2 = [b.x[0] - Math.sin(h2) * k, b.y[0] - Math.cos(h2) * k], pts: Spot[] = [], many = Math.max(3, Math.min(14, Math.ceil(d / 1.8)));
           for (let q = 0; q <= many; q++) { const u = q / many, v = 1 - u, c = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u]; pts.push([c[0] * a.x[n] + c[1] * p1[0] + c[2] * p2[0] + c[3] * b.x[0], c[0] * a.y[n] + c[1] * p1[1] + c[2] * p2[1] + c[3] * b.y[0]]); }
-          const id = lanes.length; lanes.push({ ...line(pts), next: [o], node, turn: true, way, meets: [], light: -1, phase: 0, fast: way ? 6.2 : Math.min(a.fast, b.fast), big: a.big, leaves: -1, enters: -1, left: -1, right: -1 });
+          const id = lanes.length; lanes.push({ ...line(pts), next: [o], node, turn: true, way, meets: [], light: -1, phase: 0, fast: way ? 6.2 : Math.min(a.fast, b.fast), big: a.big, leaves: -1, enters: -1, left: -1, right: -1, stop: 0 });
           a.next.push(id); turns.push(id); any = true;
         }
       }
@@ -184,6 +187,8 @@ export function netOf(map: AreaMap): Net {
       if (hit) { a.meets.push(j); b.meets.push(i); }
     }
   });
+  const p: LaneSpot = { x: 0, y: 0, psi: 0 };
+  for (const l of lanes) { l.stop = l.long; if (l.turn || l.light < 0) continue; for (let s = Math.max(3, l.long - 24); s < l.long; s += 0.5) { onLane(l, s, p); if ((map.walks ?? []).some((w) => w.some((q, i) => i > 0 && toLine(p.x, p.y, w[i - 1][0], w[i - 1][1], q[0], q[1]) < 2.4))) { l.stop = Math.max(2.5, s - 1); break; } } }
   // a lane that leads nowhere is no way to go
   for (let again = true; again;) { again = false; for (const l of lanes) { const on = l.next.filter((n) => lanes[n].leaves >= 0 || lanes[n].next.length > 0); if (on.length !== l.next.length) { l.next = on; again = true; } } }
   return { lanes, lights };

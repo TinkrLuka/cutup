@@ -127,8 +127,8 @@ export class TownDrive {
   drive(i: number, dt: number, road: Country, car: Car, rng: Rng): void {
     const t = this.t, lanes = this.lanes(); let l = lanes[this.lane[i]]; const v = t.speed[i];
     if ((this.tick + i) % 5 === 0) {
-      const left = l.long - this.u[i]; let [room, w] = this.look(i, l, v);
-      if (!l.turn && l.leaves < 0 && left < 45 && !this.clear(i, l, left)) { const g = left - t.halfLen[i] + 0.6; if (g < room) { room = g; w = 0; } }
+      const left = l.long - this.u[i], line = l.stop - this.u[i]; let [room, w] = this.look(i, l, v);
+      if (!l.turn && l.leaves < 0 && left < 45 && line > t.halfLen[i] - 2.6 && !this.clear(i, l, line)) { const g = line - t.halfLen[i] - 0.3; if (g < room) { room = g; w = 0; } }
       let want = l.fast * this.tempo[i]; const n = this.next[i]; if (n >= 0 && lanes[n].way) want = Math.min(want, Math.sqrt(lanes[n].fast ** 2 + 2 * 1.8 * Math.max(0, left)));
       // sharp bends of the lane itself
       const a = onLane(l, this.u[i], this.spot).psi, b = onLane(l, Math.min(l.long, this.u[i] + 4 + v * 0.9), this.spot).psi, turn = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))); if (turn > 0.12) want = Math.min(want, Math.max(3.2, Math.sqrt(3 * (4 + v * 0.9) / turn)));

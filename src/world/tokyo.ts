@@ -12,7 +12,7 @@ import { rainbow, tiles, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { advert, facade } from './city.ts';
 import { baked, lit, movers, paint } from './loop.ts';
-import { blossomMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
+import { blossomMaterial, leafMaterial, landMaterial, moon, moonlit, treeMaterial } from './pass.ts';
 import { lampFace, yard } from './harbour.ts';
 import { streetMaterials } from './street.ts';
 import { shibuyaMaterials } from './shibuya.ts';
@@ -26,6 +26,8 @@ import { AREAS } from '../areas/index.ts';
 import { Country, TOWN, giveField, type Town } from '../sim/country.ts';
 import { fieldOf, type Field } from '../sim/area.ts';
 import { areaMaterials } from './area.ts';
+import { homeMaterials } from './homes.ts';
+import { loadPhotos } from './photos.ts';
 import { buildTown, type TownMade } from './areaShape.ts';
 import type { Room } from './room.ts';
 import rooms from './rooms.json' with { type: 'json' };
@@ -83,7 +85,7 @@ export class Tokyo {
     this.lights = [0, 1, 2, 3, 4].map(() => { const l = new THREE.PointLight(0xffffff, 0, 0, 2); scene.add(l); return l; });
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
       wall: facade(), advert: inFront(advert(this.sheet.texture)), board: inFront(board(this.sheet.texture)), halo: halo(), yard: yard(), lampFace: lampFace(),
-      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror), ...areaMaterials(this.mirror) };
+      baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), leaf: leafMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror), ...areaMaterials(this.mirror), ...homeMaterials() };
     this.stuff.bush = this.stuff.tree;
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
@@ -129,6 +131,8 @@ export class Tokyo {
 
   // ---- the town
   private towns = new Map<string, TownMade>(); private townSlots: Slot[] = []; private toRaise: Slot[] = []; private raised: Slot | null = null; private lampsOfTown: Float32Array = new Float32Array(0); private waits: Town | null = null; private askedTown = '';
+  /** towers on the horizon: only around the big cities */
+  private cityAround = true;
   private townPool!: Pool; private lit4 = [-1, -1, -1, -1];
   /** Have a town worked out in the background. */
   private askTown(name: string): void {
@@ -142,7 +146,7 @@ export class Tokyo {
     const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(THREE.DataUtils.toHalfFloat(-14)); light.fill(0);
     for (let j = 0; j < f.ny; j++) for (let i = 0; i < f.nx; i++) put[j * TOWN_SIZE + i] = THREE.DataUtils.toHalfFloat(f.v[j * f.nx + i]);
     for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
-    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.lampsOfTown = made.lamps;
+    townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb'].includes(t.map.style ?? ''); night.paving.value = ({ wood: 1, post: 2, suburb: 3 } as Record<string, number>)[t.map.style ?? ''] ?? 0; this.lampsOfTown = made.lamps;
     for (const r of made.meshes) { const q = this.townPool.pour(r); q.root.matrix.makeRotationY(-t.psi).setPosition(t.x, 0, t.z); q.root.matrixWorldNeedsUpdate = true; for (const m of q.meshes) { m.userData.s0 = TOWN; m.userData.town = true; } this.townSlots.push(q); this.toRaise.push(q); }
   }
   private clearTown(): void { for (const s of this.townSlots) this.townPool.free(s); this.townSlots.length = this.toRaise.length = 0; this.raised = null; }
@@ -202,7 +206,7 @@ export class Tokyo {
 
   /** world position of a place on the road */
   spot(p: number[]): number[] { return this.shape.world(p[0], p[1], p[2]); }
-  ready(): Promise<unknown> { return mapsReady(); }
+  ready(): Promise<unknown> { return Promise.all([mapsReady(), loadPhotos()]); }
 
   private below(): void {
     // the ground far below
@@ -292,7 +296,7 @@ export class Tokyo {
 
   /** Mirror picture, paint reflections, then the frame itself with glow and film response. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void {
-    if (this.sky) { this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
+    if (this.sky) { this.sky.visible = this.cityAround; this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
