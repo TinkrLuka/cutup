@@ -304,6 +304,9 @@ export class CrashWorld {
     }
   }
 
+  /** Which way its roof points, sideways part only. */
+  roofward(i: number): [number, number] { const { q } = this, k = i * 4, x = q[k], y = q[k + 1], z = q[k + 2], w = q[k + 3]; return [2 * (x * y - w * z), 2 * (y * z + w * x)]; }
+
   private read(i: number): void {
     const b = this.bodies[i];
     const p = b.translation(this.a) as V;
