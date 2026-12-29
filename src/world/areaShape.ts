@@ -3,7 +3,7 @@ import { Rng } from '../sim/rng.ts';
 import { raw, split, type Raw } from './raw.ts';
 import { BLOCKS, canopy, castle, HILL, houseWall, MACHIYA, PALACE, PAVE, STONEWALL, oldHouse, steelTower, wheel, type Ground as Homes } from './homesShape.ts';
 import { FRONTS } from './fronts.ts';
-import { greatHall, pagoda, shopLanterns, thunderGate, treasureGate } from './temple.ts';
+import { greatHall, pagoda, shopLanterns, skyTower, thunderGate, treasureGate } from './temple.ts';
 import { clockTower, crab, glassBridge, mintGate, redGate } from './landmarks.ts';
 import { ADS, BOARDS, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPRIGHT, VENDING, type Cell } from './shibuyaSheet.ts';
 
@@ -238,7 +238,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'castle') castle(homes, m[1], m[2], a); if (m[0] === 'tower') steelTower(homes, m[1], m[2], a, m[4], m[5]); if (m[0] === 'wheel') wheel(homes, m[1], m[2], a, m[4]);
     const name = (at: Spot, n: Spot, w: number, y0: number, c: Cell, o: number, bright: number): void => board(sign, at, n, w, y0, w / 4, c, o, bright);
     if (m[0] === 'redgate') redGate(homes, name, PLACES[0], m[1], m[2], a, m[4]); if (m[0] === 'mintgate') mintGate(homes, name, PLACES[1], m[1], m[2], a, m[4]); if (m[0] === 'clock') clockTower(homes, m[1], m[2], a, m[4]);
-    const script = { lanterns: LANTERNS, plaque: PLAQUE, upright: UPRIGHT }; if (m[0] === 'thunder') thunderGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'treasure') treasureGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'hall') greatHall(homes, sign, script, m[1], m[2], a); if (m[0] === 'pagoda') pagoda(homes, m[1], m[2], a);
+    const script = { lanterns: LANTERNS, plaque: PLAQUE, upright: UPRIGHT }; if (m[0] === 'thunder') thunderGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'treasure') treasureGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'hall') greatHall(homes, sign, script, m[1], m[2], a); if (m[0] === 'skytower') skyTower(homes, m[1], m[2], a, m[4]); if (m[0] === 'pagoda') pagoda(homes, m[1], m[2], a);
     if (m[0] === 'crab') crab(homes, name, PLACES[3], m[1], m[2], a); if (m[0] === 'bridge') glassBridge(homes, floor, name, PLACES[2], m[1], m[2], a, m[4], m[5]); }
   if (map.marks?.some((m) => m[0] === 'thunder')) shopLanterns(homes, map.streets, (x, y) => !!houseAt(x, y, map.houses[0]));
   /** the pale corner house under the clock */
@@ -313,7 +313,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
         turn++; if (y0 > 16 && rnd.next() < 0.3) break; }
       lit(l, 8, 12);
     });
-    if (rnd.next() < 0.2 && busy < 5) { const e = rnd.range(0.2, 0.8) * s.l, x = s.a[0] + ux * e + s.n[0] * 0.45, y = s.a[1] + uy * e + s.n[1] * 0.45; if (f(x, y) < -0.8) { metal.box(x, y, 0, Math.atan2(s.n[0], s.n[1]), 1.02, 0.72, 1.86, [0.5, 0.5, 0.52, 0.5]); board(sign, [x, y], s.n, 1, 0.03, 1.83, VENDING[Math.abs(Math.round(x * 7)) % 2], 0.375, 1); sources.push({ x: x + s.n[0], y: y + s.n[1], h: 1.4, c: [0.9, 0.96, 1], power: 0.06 }); } }
+    if (rnd.next() < 0.2 && busy < 5) { const e = rnd.range(0.2, 0.8) * s.l, x = s.a[0] + ux * e + s.n[0] * 0.45, y = s.a[1] + uy * e + s.n[1] * 0.45; if (f(x, y) < -0.8) { metal.box(x, y, 0, Math.atan2(s.n[0], s.n[1]), 1.02, 0.72, 1.86, [0.6, 0.6, 0.61, -0.6]); board(sign, [x, y], s.n, 1, 0.03, 1.83, VENDING[Math.abs(Math.round(x * 7)) % 2], 0.375, 1); sources.push({ x: x + s.n[0], y: y + s.n[1], h: 1.4, c: [0.9, 0.96, 1], power: 0.06 }); } }
   }
 
   // ---- trees along the wide streets and where the map has them; poles and wires in the narrow ones
@@ -339,7 +339,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const wire = (a: V, b: V, sag: number): void => { let was = a; for (let i = 1; i <= 5; i++) { const t = i / 5, q: V = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t)]; metal.pipe(was, q, 0.018, 3, [0.02, 0.02, 0.022, 0]); was = q; } };
   if (style !== 'wood' && style !== 'post') for (const s of map.streets) if (s.w < 4.6) { let next = 7, last: V | null = null, lastX: Spot = [0, 0]; const side = (s.a + s.b) % 2 ? 1 : -1; for (let i = 1; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l; for (; next < l; next += 27) {
     let o = s.w; const X = a[0] + ux * next, Y = a[1] + uy * next; while (o < s.w + 3 && f(X + uy * o * side, Y - ux * o * side) > -0.5) o += 0.2; const x = X + uy * o * side, y = Y - ux * o * side; if (o >= s.w + 3 || (precinct.length && holy(x, y)) || gone(x, y, -4) || houseAt(x, y, map.houses[0])) { last = null; continue; }
-    metal.pipe([x, y, 0], [x, y, 9.6], 0.15, 10, [0.3, 0.295, 0.28, 0], 0.11); const A = Math.atan2(ux, uy); metal.box(x, y, 8.7, A, 1.7, 0.09, 0.09, DARK); metal.box(x, y, 7.6, A, 1.2, 0.08, 0.08, DARK); if (rnd.next() < 0.5) metal.pipe([x + ux * 0.38, y + uy * 0.38, 6.3], [x + ux * 0.38, y + uy * 0.38, 7.3], 0.26, 10, [0.36, 0.37, 0.36, 0.2]); if (rnd.next() < 0.6) metal.box(x + ux * 0.2, y + uy * 0.2, 1.4, A, 0.42, 0.22, 1.5, [0.55, 0.55, 0.5, 0]);
+    concrete.pipe([x, y, 0], [x, y, 9.6], 0.15, 14, [], 0.11); const A = Math.atan2(ux, uy); metal.box(x, y, 8.7, A, 1.7, 0.09, 0.09, DARK); metal.box(x, y, 7.6, A, 1.2, 0.08, 0.08, DARK); if (rnd.next() < 0.5) metal.pipe([x + ux * 0.38, y + uy * 0.38, 6.3], [x + ux * 0.38, y + uy * 0.38, 7.3], 0.26, 10, [0.36, 0.37, 0.36, 0.2]); if (rnd.next() < 0.6) metal.box(x + ux * 0.2, y + uy * 0.2, 1.4, A, 0.42, 0.22, 1.5, [0.55, 0.55, 0.5, 0]);
     if (last) { for (const k of [-0.75, 0, 0.75]) wire([lastX[0] + uy * k, lastX[1] - ux * k, 8.85], [x + uy * k, y - ux * k, 8.85], 0.5); for (const k of [-0.4, 0.45]) wire([lastX[0] + uy * k, lastX[1] - ux * k, 7.7], [x + uy * k, y - ux * k, 7.7], 0.8); } last = [x, y, 8.85]; lastX = [x, y]; } next -= l; } }
 
   // ---- hills around the small towns

@@ -1,6 +1,6 @@
 # Cutup
 
-Weave through traffic at night in a small Japan: eleven real places with their real streets (Shibuya, Shinjuku, Ginza, Tokyo Tower, Yanaka, Yokohama, Magome, Kyoto, Osaka, Himeji, Onomichi), and highways, tunnels, bridges and a mountain pass between them. Every way out leads somewhere. Press N for the map and pick where to start.
+Weave through traffic at night in a small Japan: thirteen real places with their real streets (Shibuya, Shinjuku, Ginza, Tokyo Tower, Asakusa, Yanaka, Den-en-chofu, Yokohama, Magome, Kyoto, Osaka, Himeji, Onomichi), and highways, tunnels, bridges and a mountain pass between them. Every way out leads somewhere. Press N for the map and pick where to start.
 
 Street plans and house outlines: © OpenStreetMap contributors, Open Database Licence (openstreetmap.org/copyright). The files in `src/areas` are made from it by `tools/area.mjs` and are under the same licence. Everything else that is not ours is listed in `CREDITS.md`.
 

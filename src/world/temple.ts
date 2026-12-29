@@ -144,6 +144,17 @@ export function pagoda(g: Ground, x: number, y: number, a: number): void {
   for (const [u, v] of [[-12, -12], [12, -12], [12, 12], [-12, 12]]) { const q = P(u, v, 0); g.glow.box(q[0], q[1], 0.2, a, 0.6, 0.4, 0.4, [1, 0.8, 0.5, 3]); g.sources.push({ x: q[0], y: q[1], h: 6, c: [1, 0.66, 0.36], power: 0.28 }); } g.halo.push([x, y, z - 4, 1, 0.5, 0.15, 24]);
 }
 
+/** The tall broadcasting tower across the river: a net of pale steel, three legs at the foot and round at the top, two decks, lit in cool blue. */
+export function skyTower(g: Ground, x: number, y: number, a: number, high: number): void {
+  const { metal, glow } = g, k = high / 634, n = 12, floors = 22, body = 497, wide = (h: number): number => (9.5 + 25 * (1 - h / body) ** 1.45) * k;
+  const on = (i: number, h: number): V => { const e = a + i / n * Math.PI * 2, tri = Math.max(0, 1 - h / 300) * 0.2, r = wide(h) * (1 + tri * Math.cos(3 * (e - a))); return [x + Math.sin(e) * r, y + Math.cos(e) * r, h * k]; };
+  for (let f = 0; f < floors; f++) { const h0 = body * f / floors, h1 = body * (f + 1) / floors, c = [0.36, 0.58, 1, 2.6 - 1.2 * f / floors], r = (1.5 - 0.8 * f / floors) * k; for (let i = 0; i < n; i++) { glow.pipe(on(i, h0), on(i, h1), r, 4, c); glow.pipe(on(i, h0), on(i + 1, h1), r * 0.55, 3, c); glow.pipe(on(i + 1, h0), on(i, h1), r * 0.55, 3, c); glow.pipe(on(i, h1), on(i + 1, h1), r * 0.5, 3, c); } }
+  glow.pipe([x, y, 0], [x, y, 480 * k], 8 * k, 10, [0.1, 0.3, 0.85, 1.1], 5 * k);
+  for (const [h, r, t] of [[340, 27, 20], [440, 20, 13]]) { metal.pipe([x, y, (h - 12) * k], [x, y, h * k], 14 * k, 24, [0.75, 0.86, 1, -9], r * k); metal.pipe([x, y, h * k], [x, y, (h + t) * k], r * k, 24, [0.75, 0.86, 1, -9], r * 0.96 * k); for (const z of [0.2, 0.6]) glow.pipe([x, y, (h + t * z) * k], [x, y, (h + t * (z + 0.17)) * k], (r + 0.25) * k, 28, [1, 0.93, 0.8, 8]); metal.pipe([x, y, (h + t) * k], [x, y, (h + t + 6) * k], r * 0.96 * k, 24, [0.6, 0.72, 0.85, -3], 9 * k); }
+  glow.pipe([x, y, 497 * k], [x, y, 560 * k], 4.2 * k, 10, [0.5, 0.7, 1, 1.6], 3 * k); glow.pipe([x, y, 560 * k], [x, y, 634 * k], 3 * k, 10, [0.5, 0.7, 1, 1.6], 1.4 * k); for (const h of [500, 634]) glow.box(x, y, h * k, a, 2.4 * k, 2.4 * k, 2.4 * k, [1, 0.05, 0.02, 12]);
+  g.halo.push([x, y, 350 * k, 0.35, 0.6, 1, 46], [x, y, 450 * k, 0.35, 0.6, 1, 34]);
+}
+
 /** a round red paper lantern on hoops, black rings above and below */
 function small(g: Ground, x: number, y: number, z: number, r: number): void {
   const rows = 12, sides = 14, { glow, metal } = g; glow.at(x, y); let last: number[] = [];
@@ -156,5 +167,5 @@ export function shopLanterns(g: Ground, streets: AreaStreet[], free: (x: number,
   for (const s of streets) { if (s.n !== 'Nakamise Street') continue; let gone = 2;
     for (let i = 1, n = 0; i < s.p.length; i++) { const a = s.p[i - 1], b = s.p[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
       for (; gone < l; gone += 1.5, n++) for (const k of [-1, 1]) { const o = s.w + 0.75, x = a[0] + ux * gone + uy * k * o, y = a[1] + uy * gone - ux * k * o; if (!free(x + uy * k * 2.2, y - ux * k * 2.2)) continue;
-        small(g, x, y, 2.95, 0.3); if (n % 6 === 0) { g.metal.pipe([x, y, 0], [x, y, 5.1], 0.05, 6, [0.4, 0.05, 0.03, 0.4]); g.glow.pipe([x, y, 5.1], [x, y, 5.32], 0.12, 10, [1, 0.95, 0.85, 3.4], 0.22); g.glow.pipe([x, y, 5.32], [x, y, 5.54], 0.22, 10, [1, 0.95, 0.85, 3.4], 0.1); g.sources.push({ x, y, h: 5, c: [1, 0.9, 0.76], power: 0.3 }); } } gone -= l; } }
+        small(g, x, y, 2.95, 0.3); if (n % 6 === 0) { g.metal.pipe([x, y, 0], [x, y, 5.1], 0.05, 6, [0.4, 0.05, 0.03, 0.4]); for (let q = 0; q < 6; q++) { const e = (t: number): number => 0.23 * Math.sin(Math.PI * t / 6), z = (t: number): number => 5.3 - 0.23 * Math.cos(Math.PI * t / 6); g.glow.pipe([x, y, z(q)], [x, y, z(q + 1)], Math.max(0.02, e(q)), 18, [1, 0.94, 0.82, 2.6], Math.max(0.02, e(q + 1))); } g.sources.push({ x, y, h: 5, c: [1, 0.9, 0.76], power: 0.3 }); } } gone -= l; } }
 }
