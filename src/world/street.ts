@@ -6,7 +6,7 @@ import { LANE_WIDTH } from '../sim/road.ts';
 import { Rng } from '../sim/rng.ts';
 import { Boxes, wallLook } from './city.ts';
 import type { Mirror } from './mirror.ts';
-import { LAMP, cover, grime, hash, hash1, hazed, map4, night, partStart, single, type N } from './night.ts';
+import { LAMP, cover, grime, hash, hash1, hazed, inStreet, map4, night, partStart, single, type N } from './night.ts';
 import { Shape } from './shape.ts';
 import type { SignSheet } from './signs.ts';
 import { asphalt, type Ground } from './surface.ts';
@@ -137,10 +137,10 @@ function floorLook(mirror: Mirror): THREE.Material {
       base.assign(mix(base, vec3(0.5, 0.31, 0.03), curb));
       // manhole covers: a ring, a cross pattern, a little sunken
       const cell: N = floor(at.x.div(19)), pick: N = hash1(cell.add(0.7)), hole: N = vec2(at.x.sub(cell.mul(19)).sub(pick.mul(12).add(3)), d.sub(floor(fract(pick.mul(7.7)).mul(3)).sub(1).mul(LANE_WIDTH)).sub(0.55)), r: N = hole.length(), wr: N = max(fwidth(r), 0.0008);
-      const road: N = is(0).add(is(6)).add(is(2)), lid: N = cover(r, 0.33, wr).mul(road), near: N = smoothstep(0.03, 0.006, wr);
+      const road: N = is(0).add(is(6)).add(is(2)), lid: N = cover(r, 0.33, wr).mul(road).mul(step(0.5, inStreet(at.x))), near: N = smoothstep(0.03, 0.006, wr);
       const iron: N = vec3(0.085, 0.08, 0.075).mul(mix(float(0.8), step(0.5, fract(hole.x.mul(11))).mul(step(0.5, fract(hole.y.mul(11)))).mul(0.8).add(0.55), near)).mul(mix(float(1), float(0.35), cover(abs(r.sub(0.29)), 0.012, wr)));
       base.assign(mix(base, iron, lid));
-      paint.assign(max(paint, max(white, curb)));
+      paint.assign(max(paint, max(white.mul(speed.mul(-0.5).add(0.6)), curb.mul(0.3)))); // how much it throws your own headlamps back
 
       // pavement: kerb stone, slabs, yellow guiding strip
       const pave: N = is(4), run: N = uv().y, q: N = mix(k.z.sub(run), run, step(0, k.y)).sub(KERB).toVar(), wq: N = max(fwidth(q), 0.0008);
@@ -166,18 +166,18 @@ function shopLook(): THREE.Material {
     const flat: N = step(ty, min(tx, deep)), top: N = flat.mul(step(0, dir.y)), under: N = flat.mul(step(dir.y, 0)), sideWall: N = step(tx, min(ty, deep));
     // four kinds: shop full of goods, bar with warm wood, clean boutique, closed shutter
     const bar: N = step(0.45, style).mul(step(style, 0.72)), chic: N = step(0.72, style).mul(step(style, 0.93)), shut: N = step(0.93, style);
-    const u: N = mix(hit.x, t.add(17), sideWall), sort: N = hash1(seed.mul(3.3).add(0.21)), rack: N = mix(vec2(0.21, 0.42), vec2(0.37, 0.62), step(0.45, sort)), item: N = floor(vec2(u, hit.y).div(rack)), id: N = hash(item.add(seed.mul(61))), id2: N = fract(id.mul(57.3)), fw: N = max(fwidth(p.x), fwidth(p.y)).mul(t.mul(into).mul(0.12).add(1)), calm: N = smoothstep(0.07, 0.25, fw);
+    const u: N = mix(hit.x, t.add(17), sideWall), sort: N = hash1(seed.mul(3.3).add(0.21)), rack: N = mix(vec2(0.21, 0.42), vec2(0.37, 0.62), step(0.45, sort)), item: N = floor(vec2(u, hit.y).div(rack)), id: N = hash(item.add(seed.mul(61))), id2: N = fract(id.mul(57.3)), fw: N = max(fwidth(p.x), fwidth(p.y)).mul(t.mul(into).mul(0.12).add(1)), calm: N = max(smoothstep(0.07, 0.25, fw), single(1.26).oneMinus()).toVar(); // too small or passing too fast to see one by one
     const hue: N = mix(vec3(0.9, 0.22, 0.16), vec3(0.95, 0.75, 0.15), step(0.3, id)), hue2: N = mix(hue, vec3(0.2, 0.55, 0.85), step(0.55, id)), hue3: N = mix(hue2, vec3(0.9, 0.9, 0.86), step(0.72, id));
     const board: N = step(0.86, fract(hit.y.div(rack.y))), gapped: N = step(0.1, fract(u.div(rack.x))).mul(step(fract(hit.y.div(rack.y)), id2.mul(0.35).add(0.5)));
     const block: N = hash(vec2(floor(u.div(1.26)), item.y).add(seed.mul(23))), family: N = mix(mix(vec3(0.62, 0.5, 0.36), vec3(0.34, 0.45, 0.56), step(0.35, block)), mix(vec3(0.6, 0.58, 0.53), vec3(0.58, 0.27, 0.2), step(0.82, block)), step(0.62, block));
     const under1: N = mix(float(1), float(0.5), smoothstep(0.4, 0.86, fract(hit.y.div(rack.y)))), thing: N = mix(family, hue3, 0.45).mul(id2.mul(0.6).add(0.4)), label: N = step(abs(fract(hit.y.div(rack.y)).sub(0.3)), 0.07).mul(step(0.4, id2));
-    const goods: N = mix(mix(vec3(0.11, 0.1, 0.09), mix(thing, vec3(0.8, 0.78, 0.72), label), gapped).mul(under1), vec3(0.62, 0.61, 0.58), board), goodsFar: N = family.mul(0.5).add(0.05);
+    const goods: N = mix(mix(vec3(0.11, 0.1, 0.09), mix(thing, vec3(0.8, 0.78, 0.72), label), gapped).mul(under1), vec3(0.62, 0.61, 0.58), board), tidy: N = smoothstep(0.25, 0.07, fwidth(p.y).mul(t.mul(into).mul(0.12).add(1))), goodsFar: N = mix(mix(vec3(0.27, 0.24, 0.2), family.mul(0.5).add(0.05), single(2.6)).mul(mix(float(1), under1.mul(1.25), tidy)), vec3(0.62, 0.61, 0.58), board.mul(tidy));
     // a third of them are game halls: rows of lit machines in a dark blue room
     const cab: N = u.div(1.05), one: N = hash1(floor(cab).add(seed.mul(19))), cx: N = abs(fract(cab).sub(0.5)), body: N = step(cx, 0.44).mul(step(hit.y, 2.05)), glow1: N = step(cx, 0.36).mul(step(1.02, hit.y)).mul(step(hit.y, 1.78)), toys: N = hash(floor(vec2(u, hit.y).div(0.13)).add(seed)).mul(step(hit.y, 1.36)).mul(calm.oneMinus());
     const tint: N = mix(mix(vec3(1, 0.25, 0.55), vec3(0.2, 0.7, 1), step(0.35, one)), vec3(1, 0.8, 0.25), step(0.72, one)), hall: N = mix(mix(vec3(0.07, 0.05, 0.16), tint.mul(0.45), body), mix(vec3(0.95, 0.93, 1), tint, 0.45).mul(toys.mul(-0.55).add(1)), glow1);
     const wood: N = mix(vec3(0.36, 0.17, 0.065), vec3(0.5, 0.27, 0.1), hash1(floor(u.div(0.9)).add(seed))).mul(mix(float(1), float(0.45), step(0.92, fract(hit.y.div(0.8))))), bottles: N = mix(wood, hue3.mul(0.8), gapped.mul(step(1.1, hit.y)).mul(step(hit.y, 1.9)).mul(calm.oneMinus()).mul(0.7));
     const tone: N = fract(seed.mul(13.7)), paintWall: N = mix(vec3(0.8, 0.78, 0.74), mix(vec3(0.12, 0.3, 0.36), vec3(0.6, 0.2, 0.26), step(0.5, tone)), step(0.4, fract(seed.mul(29)))), picture: N = step(abs(hit.x.sub(wide.mul(0.5))), wide.mul(0.17)).mul(step(abs(hit.y.sub(1.75)), 0.55)), rail: N = step(0.7, hit.y).mul(step(hit.y, hash1(floor(u.div(0.12)).add(seed.mul(7))).mul(0.25).add(1.55))), cloth: N = mix(vec3(0.1, 0.1, 0.13), mix(vec3(0.55, 0.5, 0.42), vec3(0.32, 0.12, 0.13), step(0.7, hash1(floor(u.div(0.12)).add(seed)))), step(0.4, hash1(floor(u.div(0.12)).add(seed)))), clean: N = mix(mix(paintWall, vec3(0.95, 0.93, 0.88), picture.mul(0.8)), mix(cloth, vec3(0.3, 0.26, 0.23), calm), rail.mul(step(0.22, fract(u.div(3.1)))));
-    let room: N = mix(mix(mix(mix(goods, goodsFar, calm), hall, step(0.7, sort)), bottles, bar), clean, chic);
+    let room: N = mix(mix(mix(mix(goods, goodsFar, calm), mix(vec3(0.3, 0.26, 0.4).mul(step(hit.y, 2.05).mul(0.8).add(0.2)), hall, single(1.7)), step(0.7, sort)), bottles, bar), clean, chic);
     const floorTone: N = mix(vec3(0.5, 0.49, 0.46), vec3(0.2, 0.11, 0.06), bar);
     room = mix(room, floorTone, under);
     const strip: N = smoothstep(0.17, 0.11, abs(mod(hit.x.add(seed.mul(3)), 1.9).sub(0.95))).mul(bar.oneMinus());
@@ -185,7 +185,7 @@ function shopLook(): THREE.Material {
     const lightTone: N = mix(mix(vec3(0.92, 0.97, 1), vec3(1, 0.86, 0.66), step(0.55, tone)), vec3(1, 0.76, 0.5), bar);
     room = room.mul(lightTone).mul(float(1).sub(t.div(deep).mul(0.22))).mul(mix(float(1.25), float(0.85), bar));
     // glass: frames every bay, door handles, a sill, and a poster or two at eye level
-    const bays: N = max(floor(wide.div(2.3)), 1), bay: N = wide.div(bays), inBay: N = mod(x, bay), frame: N = max(cover(min(inBay, bay.sub(inBay)), 0.045, wx), max(cover(abs(y.sub(2.35)), 0.035, wy), step(y, 0.22))), rim: N = max(step(high.sub(0.08), y), cover(min(x, wide.sub(x)), 0.12, wx));
+    const bays: N = max(floor(wide.div(2.3)), 1), bay: N = wide.div(bays), inBay: N = mod(x, bay), frame: N = max(cover(min(inBay, bay.sub(inBay)), 0.045, wx).mul(single(2.3).mul(0.7).add(0.3)), max(cover(abs(y.sub(2.35)), 0.035, wy), step(y, 0.22))), rim: N = max(step(high.sub(0.08), y), cover(min(x, wide.sub(x)), 0.12, wx));
     const b: N = floor(x.div(bay)), has: N = step(0.62, hash1(b.add(seed.mul(41)))), poster: N = has.mul(step(abs(inBay.sub(bay.mul(0.5))), 0.42)).mul(step(abs(y.sub(1.35)), 0.55)), sheet: N = mix(vec3(0.85, 0.15, 0.12), mix(vec3(0.95, 0.8, 0.2), vec3(0.15, 0.4, 0.75), step(0.66, hash1(b.add(seed.mul(9))))), step(0.33, hash1(b.add(seed.mul(9)))));
     const shiny: N = float(1).sub(into).pow(4).mul(0.35), glass: N = mix(room, sheet.mul(0.6), poster).mul(shiny.oneMinus()).add(shiny.mul(vec3(0.16, 0.12, 0.17)));
     const metal: N = mix(vec3(0.03), mix(vec3(0.07, 0.035, 0.018), vec3(0.2), chic), max(bar, chic));
