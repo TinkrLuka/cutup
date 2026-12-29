@@ -46,6 +46,15 @@ export function roof(s: Pile, b: Box, eaves: number, rise: number, out: number, 
   }
   if (R > 0.3) s.box(b.x, b.y, top - 0.12, b.a, 0.34, 2 * R, 0.36, [kind, seed, -1, 1]);
 }
+/** A roof for a house that is not a clean rectangle: it follows the walls all round and slopes from every wall up to a short ridge. */
+export function hipRoof(s: Pile, p: Spot[], b: Box, eaves: number, rise: number, out: number, seed: number, kind = KAWARA): void {
+  const P = placer(b), r = Math.max(0, (b.l - b.w) / 2) * 0.85, top = eaves + rise, low = eaves - out * rise / (b.w / 2), T = 0.16, n = p.length, side = (i: number): Spot => { const a = p[(i + n) % n], c = p[(i + 1) % n], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1; return [(c[1] - a[1]) / l, -(c[0] - a[0]) / l]; };
+  const rim = p.map((q, i): Spot => { const u = side(i - 1), v = side(i), k = Math.max(0.45, 1 + u[0] * v[0] + u[1] * v[1]); return [q[0] + (u[0] + v[0]) / k * out, q[1] + (u[1] + v[1]) / k * out]; }), end = p.map((q) => (q[0] - b.x) * Math.sin(b.a) + (q[1] - b.y) * Math.cos(b.a) > 0 ? 1 : -1); s.at(b.x, b.y);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j][0] - p[i][0], p[j][1] - p[i][1]); if (l < 0.05) continue; const o = side(i), A: V = [rim[i][0], rim[i][1], low], B: V = [rim[j][0], rim[j][1], low], C = P(0, r * end[j], top), D = P(0, r * end[i], top), ux = -o[1], uy = o[0];
+    const along = (q: V): number => (q[0] - A[0]) * ux + (q[1] - A[1]) * uy, in1 = Math.max(0.4, -((C[0] + D[0]) / 2 - A[0]) * o[0] - ((C[1] + D[1]) / 2 - A[1]) * o[1]), run = Math.hypot(in1, top - low), N: V = [o[0] * (top - low) / run, o[1] * (top - low) / run, in1 / run], put = (q: V, v: number): number => s.corner(q, N, along(q), v, [kind, seed, l, run]), a = put(A, 0), c = put(B, 0), d = put(C, run); s.tri(a, c, d); if (r > 0.02 && end[i] !== end[j]) s.tri(a, d, put(D, run));
+    s.quad([A[0], A[1], low - T], [B[0], B[1], low - T], B, A, [o[0], o[1], 0], [0, 0, l, T], [BOARDS, seed, 1, 1]); s.quad([B[0], B[1], low - T], [A[0], A[1], low - T], [p[i][0], p[i][1], eaves - T], [p[j][0], p[j][1], eaves - T], [0, 0, -1], [0, 0, l, out], [BOARDS, seed, 1, 1]); }
+  if (r > 0.3) s.box(b.x, b.y, top - 0.12, b.a, 0.34, 2 * r, 0.32, [kind, seed, -1, 1]);
+}
 /** a lower roof along a wall, over the ground floor */
 export function canopy(s: Pile, a: Spot, b: Spot, n: Spot, h: number, deep: number, seed: number, kind = KAWARA): void {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]), drop = deep * 0.42, e = Math.hypot(deep, drop), P = (p: Spot, o: number, z: number): V => [p[0] + n[0] * o, p[1] + n[1] * o, z], N: V = [n[0] * drop / e, n[1] * drop / e, deep / e]; s.at(a[0], a[1]);
@@ -80,7 +89,7 @@ function porch(g: Ground, a: Spot, b: Spot, n: Spot, l: number, eaves: number, s
   const free = (o: number): boolean => [0.1, 0.5, 0.9].every((t) => near(a[0] + ux * l * t + n[0] * (o - 0.2), a[1] + uy * l * t + n[1] * (o - 0.2))); if (!free(1.2)) return;
   metal.box(...at(door, 0.45), high * 0.86, A, 0.9, 1.6, 0.07, frame, true); if (luck < 0.7) { glow.box(...at(door + 0.62, 0.08), high * 0.66, A, 0.12, 0.14, 0.2, [1, 0.78, 0.5, 2.4], true); g.sources.push({ x: at(door, 0.9)[0], y: at(door, 0.9)[1], h: 2, c: [1, 0.76, 0.46], power: 0.07 }); }
   if (eaves < 4.6 || luck > 0.72) return; const from = bay * (white ? 0.02 : 1.02), to = bay * (white ? 2 : 2.02), mid = (from + to) / 2, wide = to - from + 0.3, D = 0.95, z = eaves / 2 + 0.12;
-  home.box(...at(mid, D / 2), z, A, D, wide, 0.16, [HOME, seed, wide, 0.16], true); for (const [t, o, w, len] of [[mid, D, 0.05, wide], [from - 0.12, D / 2, D, 0.05], [to + 0.12, D / 2, D, 0.05]]) { metal.box(...at(t, o), z + 1.02, A, w + 0.03, len, 0.06, frame); if (luck < 0.3) metal.box(...at(t, o), z + 0.16, A, w * 0.6, len, 0.8, [0.36, 0.35, 0.33, 0.3], true); }
+  home.box(...at(mid, D / 2), z, A, D, wide, 0.16, [HOME, seed, wide, 0.16], true); for (const [t, o, w, len] of [[mid, D, 0.05, wide], [from - 0.12, D / 2, D, 0.05], [to + 0.12, D / 2, D, 0.05]]) { metal.box(...at(t, o), z + 1.02, A, w + 0.03, len, 0.06, frame); if (luck < 0.3) metal.box(...at(t, o), z + 0.16, A, w * 0.6, len, 0.8, [0.3, 0.3, 0.29, -0.22], true); }
   if (luck >= 0.3) for (let t = from - 0.12; t <= to + 0.13; t += 0.13) metal.box(...at(t, D), z + 0.16, A, 0.02, 0.025, 0.86, frame);
   // washing on a pole
   if (luck > 0.2 && luck < 0.6) { const [x0, y0] = at(from, D * 0.62), [x1, y1] = at(to, D * 0.62); metal.pipe([x0, y0, z + 1.72], [x1, y1, z + 1.72], 0.016, 5, [0.6, 0.6, 0.6, 0.6]); let t = from + 0.2, i = 0; while (t < to - 0.4) { const w = 0.3 + (seed * 97 * (i + 3)) % 0.4, h = 0.45 + (seed * 53 * (i + 2)) % 0.45, c = [[0.62, 0.61, 0.58], [0.16, 0.22, 0.34], [0.5, 0.42, 0.36], [0.55, 0.57, 0.6], [0.35, 0.12, 0.11]][Math.floor(seed * 211 + i * 1.7) % 5]; glow.box(...at(t + w / 2, D * 0.62), z + 1.7 - h, A, 0.03, w, h, [...c, 0.2], true); t += w + 0.07; i++; } }
@@ -102,7 +111,7 @@ export function oldHouse(g: Ground, p: Spot[], high: number, seed: number, style
       if (rnd.next() < (style === 'post' ? 0.12 : 0.62)) { const t = rnd.range(0.15, 0.85) * l, x = q[0] + (r[0] - q[0]) * t / l + n[0] * 0.62, y = q[1] + (r[1] - q[1]) * t / l + n[1] * 0.62; if (style === 'post') { glow.box(x - n[0] * 0.3, y - n[1] * 0.3, 2.35, Math.atan2(n[0], n[1]), 0.26, 0.26, 0.5, [1, 0.72, 0.4, 2.1], true); } else paperLantern(g, x, y, 2.12, 0.2); g.halo.push([x, y, 2.2, 1, style === 'post' ? 0.6 : 0.24, style === 'post' ? 0.3 : 0.1, 0.8]); g.sources.push({ x: x + n[0] * 0.5, y: y + n[1] * 0.5, h: 2, c: [1, 0.42, 0.2], power: 0.05 }); }
     }
   });
-  roof(home, b, eaves, rise, wood ? 0.75 : 0.55, !wood && seed * 13.7 % 1 < 0.4 ? b.w / 2 : 0, seed, tin ? TIN : KAWARA, PLASTER, wood ? undefined : g.front1, layer);
+  if (b.fill < 0.9 && p.length < 14) hipRoof(home, p, b.w > b.l ? turned(b) : b, eaves, Math.min(rise, Math.min(b.w, b.l) * 0.23 + 0.3), wood ? 0.7 : 0.5, seed, tin ? TIN : KAWARA); else roof(home, b, eaves, rise, wood ? 0.75 : 0.55, !wood && seed * 13.7 % 1 < 0.4 ? b.w / 2 : 0, seed, tin ? TIN : KAWARA, PLASTER, wood ? undefined : g.front1, layer);
   return true;
 }
 
