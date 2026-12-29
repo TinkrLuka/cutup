@@ -215,24 +215,25 @@ export class DamageModel {
     const nm = new THREE.Matrix3().getNormalMatrix(local);
     const rest = new Float32Array(count * 3), normal0 = new Float32Array(count * 3);
     const p = this.p;
-    const keys = new Map<string, number>();
+    const keys = new Map<number | string, number>();
     const group = new Uint32Array(count);
     const box = new THREE.Box3();
     for (let i = 0; i < count; i++) {
       p.fromBufferAttribute(pos, i).applyMatrix4(local);
       box.expandByPoint(p);
       p.toArray(rest, i * 3);
-      let key = `${Math.round(p.x * 2000)},${Math.round(p.y * 2000)},${Math.round(p.z * 2000)}`;
+      const x = Math.round(p.x * 2000) + 8000, y = Math.round(p.y * 2000) + 8000, z = Math.round(p.z * 2000) + 8000;
       p.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
       p.toArray(normal0, i * 3);
-      key += `|${Math.round(p.x * 6)},${Math.round(p.y * 6)},${Math.round(p.z * 6)}`;
+      // one whole number for place and direction, as long as it fits: a text for each corner took half a second
+      const lean = (Math.round(p.x * 6) + 6) * 169 + (Math.round(p.y * 6) + 6) * 13 + Math.round(p.z * 6) + 6, key = x >= 0 && y >= 0 && z >= 0 && x < 16000 && y < 16000 && z < 16000 && lean >= 0 ? ((x * 16000 + y) * 16000 + z) * 2197 + lean : `${x},${y},${z}|${lean}`;
       let id = keys.get(key);
       if (id === undefined) keys.set(key, (id = keys.size));
       group[i] = id;
     }
     // plain float buffers we can write to, whatever the file format used
-    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, k) => pos.getComponent(Math.floor(k / 3), k % 3)), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from({ length: count * 3 }, (_, k) => nor.getComponent(Math.floor(k / 3), k % 3)), 3));
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(flat(pos)), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(flat(nor)), 3));
     g.computeBoundingSphere();
     if (g.boundingSphere) g.boundingSphere.radius += 0.6;
     return {
@@ -608,6 +609,12 @@ function refine(m: THREE.Mesh, maxEdge: number): void {
 const paneOf = (c: THREE.Vector3, n: THREE.Vector3): string =>
   n.y > 0.9 || n.y < -0.5 ? 'cabin top' : Math.abs(n.x) > 0.75 ? (n.x > 0 ? 'glass right' : 'glass left') + (c.z < 0.2 ? ' a' : ' b') : n.z < 0 ? 'windshield' : 'glass rear';
 
+/** The numbers of an attribute side by side, whatever way the file packed them. Reading them one at a time through three.js took a second of the start. */
+function flat(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): ArrayLike<number> {
+  if (!(a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && !a.normalized && a.array instanceof Float32Array) return a.array;
+  const w = a.itemSize, out = new Float64Array(a.count * w); for (let i = 0; i < a.count; i++) for (let k = 0; k < w; k++) out[i * w + k] = a.getComponent(i, k); return out;
+}
+
 /** Cut every face that crosses a plane of car space in two, so a panel can end there in a straight line. */
 function slice(mesh: THREE.Mesh, toCar: THREE.Matrix4, axis: 0 | 1 | 2, at: number): void {
   const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry, pos = g.getAttribute('position');
@@ -616,25 +623,26 @@ function slice(mesh: THREE.Mesh, toCar: THREE.Matrix4, axis: 0 | 1 | 2, at: numb
   // corners closer than a centimetre count as on the line: no needle-thin faces
   for (let i = 0; i < pos.count; i++) { const d = p.fromBufferAttribute(pos, i).applyMatrix4(m).getComponent(axis) - at; side[i] = Math.abs(d) < 0.01 ? 0 : d; }
   // a corner is an old one, or a mix of two old ones, always from the low side to the high side so neighbours agree
-  type Corner = [low: number, high: number, t: number];
-  const out: Corner[] = [];
+  const low: number[] = [], high: number[] = [], mix: number[] = [], ringL = [0, 0, 0, 0], ringH = [0, 0, 0, 0], ringT = [0, 0, 0, 0]; let cuts = 0;
   for (let i = 0; i < pos.count; i += 3) {
-    const own = [i, i + 1, i + 2];
-    if (!own.some((v) => side[v] < 0) || !own.some((v) => side[v] > 0)) { for (const v of own) out.push([v, v, 0]); continue; }
+    const s0 = side[i], s1 = side[i + 1], s2 = side[i + 2];
+    if (!(s0 < 0 || s1 < 0 || s2 < 0) || !(s0 > 0 || s1 > 0 || s2 > 0)) { low.push(i, i + 1, i + 2); high.push(i, i + 1, i + 2); mix.push(0, 0, 0); continue; }
+    cuts++;
     for (const sign of [-1, 1]) {
-      const ring: Corner[] = [];
+      let n = 0; const add = (l: number, h: number, t: number): void => { ringL[n] = l; ringH[n] = h; ringT[n++] = t; };
       for (let k = 0; k < 3; k++) {
-        const a = own[k], b = own[(k + 1) % 3];
-        if (side[a] * sign >= 0) ring.push([a, a, 0]);
-        if (side[a] * side[b] < 0) { const [l, h] = side[a] < 0 ? [a, b] : [b, a]; ring.push([l, h, side[l] / (side[l] - side[h])]); }
+        const a = i + k, b = i + (k + 1) % 3;
+        if (side[a] * sign >= 0) add(a, a, 0);
+        if (side[a] * side[b] < 0) { const l = side[a] < 0 ? a : b, h = side[a] < 0 ? b : a; add(l, h, side[l] / (side[l] - side[h])); }
       }
-      for (let k = 1; k + 1 < ring.length; k++) out.push(ring[0], ring[k], ring[k + 1]);
+      for (let k = 1; k + 1 < n; k++) for (const q of [0, k, k + 1]) { low.push(ringL[q]); high.push(ringH[q]); mix.push(ringT[q]); }
     }
   }
+  if (!cuts) { mesh.geometry = g; return; }
   const made = new THREE.BufferGeometry();
   for (const key of Object.keys(g.attributes)) {
-    const src = g.getAttribute(key), w = src.itemSize, arr = new Float32Array(out.length * w);
-    out.forEach(([l, h, t], n) => { for (let k = 0; k < w; k++) { const v = src.getComponent(l, k); arr[n * w + k] = v + (src.getComponent(h, k) - v) * t; } });
+    const w = g.getAttribute(key).itemSize, src = flat(g.getAttribute(key)), arr = new Float32Array(low.length * w);
+    for (let n = 0, o = 0; n < low.length; n++) { const l = low[n], h = high[n], t = mix[n]; if (t === 0) for (let k = 0; k < w; k++) arr[o++] = src[l * w + k]; else for (let k = 0; k < w; k++) { const v = src[l * w + k]; arr[o++] = v + (src[h * w + k] - v) * t; } }
     made.setAttribute(key, new THREE.BufferAttribute(arr, w));
   }
   mesh.geometry = made;
@@ -659,11 +667,10 @@ function split(mesh: THREE.Mesh, toCar: THREE.Matrix4, nameOf: (centre: THREE.Ve
   const take = (list: number[]): THREE.BufferGeometry => {
     const out = new THREE.BufferGeometry();
     for (const key of Object.keys(g.attributes)) {
-      const src = g.getAttribute(key);
-      const w = src.itemSize;
+      const w = g.getAttribute(key).itemSize, src = flat(g.getAttribute(key));
       const arr = new Float32Array(list.length * 3 * w);
       let o = 0;
-      for (const i of list) for (let v = i; v < i + 3; v++) for (let k = 0; k < w; k++) arr[o++] = src.getComponent(v, k);
+      for (const i of list) for (let v = i; v < i + 3; v++) for (let k = 0; k < w; k++) arr[o++] = src[v * w + k];
       out.setAttribute(key, new THREE.BufferAttribute(arr, w));
     }
     return out;
