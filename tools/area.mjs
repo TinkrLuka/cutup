@@ -1,6 +1,7 @@
 // Turns a piece of the OpenStreetMap (c) OpenStreetMap contributors, ODbL) into the small file a place of the game is made from:
 // streets with their lanes, junctions with lights, crossings, houses with their heights, trees. Nothing in it leads nowhere.
 //   node tools/area.mjs recipe.json    writes src/areas/<name>.json
+import { widen } from './valley.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 const R = JSON.parse(readFileSync(process.argv[2])), osm = JSON.parse(readFileSync(new URL(R.from, `file://${process.argv[2].startsWith('/') ? '' : process.cwd() + '/'}${process.argv[2]}`)));
 const [lat0, lon0] = R.centre, kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110950, turn = (R.turn ?? 0) * Math.PI / 180;
@@ -11,9 +12,9 @@ const r1 = (v) => Math.round(v * 10) / 10, dist = (a, b) => Math.hypot(a[0] - b[
 const ways = osm.elements.filter((e) => e.type === 'way');
 
 // ---- streets, cut where they meet
-const LANES = { trunk: 3, primary: 2, secondary: 2, tertiary: 1, trunk_link: 1, secondary_link: 1, tertiary_link: 1, unclassified: 1, residential: 1, living_street: 1, pedestrian: 1, service: 1 };
+const LANES = { trunk: 3, primary: 2, secondary: 2, tertiary: 1, trunk_link: 1, secondary_link: 1, tertiary_link: 1, unclassified: 1, residential: 1, living_street: 1, pedestrian: 1, service: 1, footway: 1 };
 const skip = new Set(R.skip ?? []), also = new Set(R.also ?? []);
-const drive = ways.filter((w) => { const t = w.tags ?? {}, h = t.highway; return h && !skip.has(w.id) && !skip.has(t.name) && !skip.has(t['name:en']) && (also.has(w.id) || (LANES[h] && !(R.walk ? ['service'] : ['pedestrian', 'service']).includes(h))) && !(Number(t.layer) < 0) && t.area !== 'yes' && !(h.startsWith('motorway')); });
+const drive = ways.filter((w) => { const t = w.tags ?? {}, h = t.highway; return h && !skip.has(w.id) && !skip.has(t.name) && !skip.has(t['name:en']) && (also.has(w.id) || (LANES[h] && !(R.walk ? ['service', 'footway'] : ['pedestrian', 'service', 'footway']).includes(h))) && !(Number(t.layer) < 0) && t.area !== 'yes' && !(h.startsWith('motorway')); });
 // streets the map does not know as such: {name, p: [[x, y], …]}, tied to the closest known spot at both ends
 for (const [k, a] of (R.add ?? []).entries()) {
   const ends = [a.p[0], a.p.at(-1)].map((e) => { let best = 1e9, id = 0, g = null; for (const w of drive) w.nodes.forEach((n, i) => { const d = dist(at(w.geometry[i]), e); if (d < best) { best = d; id = n; g = w.geometry[i]; } }); if (best > 4) throw new Error(`${a.name} ends ${best.toFixed(1)} m from a street`); return { id, g }; });
@@ -28,7 +29,7 @@ for (const w of drive) {
   let f = one ? all : Math.max(1, Math.ceil(all / 2)), r = one ? 0 : Math.max(1, Math.floor(all / 2)); const narrow = ['residential', 'unclassified', 'living_street', 'service', 'pedestrian'].includes(h);
   const over = R.lanes?.[t.name] ?? R.lanes?.[t['name:en']]; if (over) [f, r] = one ? [over, 0] : [Math.ceil(over / 2), Math.floor(over / 2)];
   const nodes = t.oneway === '-1' ? [...w.nodes].reverse() : w.nodes; let from = 0;
-  for (let i = 1; i < nodes.length; i++) if (i === nodes.length - 1 || used.get(nodes[i]) > 1) { links.push({ a: nodes[from], b: nodes[i], ids: nodes.slice(from, i + 1), f, r, narrow, big: /trunk|primary|secondary/.test(h), name: t['name:en'] ?? t.name ?? '', layer: Number(t.layer) || 0 }); from = i; }
+  for (let i = 1; i < nodes.length; i++) if (i === nodes.length - 1 || used.get(nodes[i]) > 1) { links.push({ a: nodes[from], b: nodes[i], ids: nodes.slice(from, i + 1), f, r, narrow, big: /trunk|primary|secondary/.test(h), foot: h === 'footway', name: t['name:en'] ?? t.name ?? '', layer: Number(t.layer) || 0 }); from = i; }
 }
 for (const l of links) l.pts = l.ids.map((n) => pos.get(n));
 // cut at the border: a street that crosses it ends there, in a gate or not at all
@@ -65,9 +66,9 @@ for (let again = true; again;) { again = false; const by = new Map(); for (const
     const flip = (l) => ({ ...l, a: l.b, b: l.a, ids: [...l.ids].reverse(), pts: [...l.pts].reverse(), f: l.r, r: l.f });
     if (p.b !== n) { if (p.r === 0 && q.r === 0) continue; p = flip(p); } if (q.a !== n) q = flip(q);
     if ((p.r === 0) !== (q.r === 0) || (p.f === 0) !== (q.f === 0) || p.a === q.b) continue;
-    links = links.filter((l) => l !== ls[0] && l !== ls[1]); links.push({ ...p, b: q.b, ids: [...p.ids, ...q.ids.slice(1)], pts: [...p.pts, ...q.pts.slice(1)], f: Math.max(p.f, q.f), r: Math.max(p.r, q.r), big: p.big || q.big, narrow: p.narrow && q.narrow, name: p.name || q.name }); again = true; break; } }
+    links = links.filter((l) => l !== ls[0] && l !== ls[1]); links.push({ ...p, b: q.b, ids: [...p.ids, ...q.ids.slice(1)], pts: [...p.pts, ...q.pts.slice(1)], f: Math.max(p.f, q.f), r: Math.max(p.r, q.r), big: p.big || q.big, narrow: p.narrow && q.narrow, foot: p.foot && q.foot, name: p.name || q.name }); again = true; break; } }
 const nodes = [], ids = new Map(), node = (n) => { if (!ids.has(n)) { ids.set(n, nodes.length); nodes.push(pos.get(n).map(r1)); } return ids.get(n); };
-const half = (l) => l.narrow && l.f + l.r <= 2 ? (l.r ? 3.4 : 2.9) : (l.f + l.r) * 1.6 + 0.7;
+const half = (l) => l.foot ? 2.7 : l.narrow && l.f + l.r <= 2 ? (l.r ? 3.4 : 2.9) : (l.f + l.r) * 1.6 + 0.7;
 // the way out is wide enough for the road that follows, in both directions
 for (const l of links) if (keepNodes.has(l.a) || keepNodes.has(l.b)) { if (l.f + l.r < 4) { l.f = l.r = 2; } l.narrow = false; l.gate = true; }
 const streets = links.map((l) => ({ a: node(l.a), b: node(l.b), p: l.pts.map((p) => p.map(r1)), w: r1(half(l)), f: l.f, r: l.r, ...(l.big ? { big: 1 } : {}), ...(l.name ? { n: l.name } : {}) }));
@@ -160,6 +161,7 @@ let sea, beach; if (R.sea) {
 }
 const out = { ...(R.give ?? {}), ...(sea ? { sea, beach } : {}), ...(track ? { track } : {}), ...(trams.length ? { trams } : {}), ...(lots.length ? { lots, islands, bays } : islands.length ? { islands } : {}), ...(ramps.length ? { ramps } : {}), name: R.name, box: R.box, nodes, streets, gates: gates.map((g) => ({ node: ids.get(g.node), to: g.to, name: g.name })), signals, crossings, walks, houses: [...houses, ...(R.houses ?? [])], trees: [...points.filter((e) => e.tags?.natural === 'tree').map((e) => e.p), ...rows].map((p) => p.map(r1)), ponds: [...shapes((t) => t.natural === 'water' && t.water !== 'river', 150), ...(R.ponds ?? [])], greens: shapes((t) => ['wood', 'scrub'].includes(t.natural) || ['park', 'garden'].includes(t.leisure), 60), rails: lines((t) => t.railway === 'rail' && !(Number(t.layer) < 0) && t.tunnel !== 'yes'), decks: lines((t) => /^motorway/.test(t.highway ?? '')), water: lines((t) => !!t.waterway && t.tunnel !== 'yes' && t.tunnel !== 'culvert') };
 if (R.ramps) out.decks = [];
+if (R.valley) widen(out, R.valley);
 writeFileSync(new URL(`../src/areas/${R.name}.json`, import.meta.url), JSON.stringify(out));
 if (lots.length) console.log('bays', bays.filter((b) => !b[3]).length, 'for lorries', bays.filter((b) => b[3]).length, 'ramps', ramps.length);
 console.log(R.name, 'nodes', nodes.length, 'streets', streets.length, 'gates', out.gates.length, 'signals', signals.length, 'crossings', crossings.length, 'houses', houses.length, 'trees', out.trees.length, 'rails', out.rails.length, 'decks', out.decks.length, 'dead ends', deg.filter((d, i) => d < 2 && !out.gates.some((g) => g.node === i)).length, Math.round(JSON.stringify(out).length / 1000) + ' kB');
