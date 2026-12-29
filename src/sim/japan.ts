@@ -25,6 +25,7 @@ export const PLACES: Record<string, Place> = {
   magome: { title: 'Magome', part: 'Kiso valley', about: 'Post town from the age of the samurai', at: [137.568, 35.5265], spot: [-118, -51, 40], busy: [0.06, 0.2] },
   gion: { title: 'Kyoto', part: 'Kansai', about: 'Gion, wooden houses and lanterns', at: [135.775, 35.0037], spot: [5, -60, 180], busy: [0.25, 0.6] },
   dotonbori: { title: 'Osaka', part: 'Kansai', about: 'Dotonbori, along the canal', at: [135.5013, 34.6687], spot: [-80, 180, 180], busy: [0.6, 1.05] },
+  matsumoto: { title: 'Matsumoto', part: 'Japanese Alps', about: 'Black castle in its moat', at: [137.9695, 36.236], spot: [-216, 320, 95], busy: [0.15, 0.45] },
   himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [-47, -70, 15], busy: [0.25, 0.6] },
   onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
   nakasu: { title: 'Fukuoka', part: 'Kyushu', about: 'Nakasu, food stalls and neon on the river', at: [130.406, 33.5915], spot: [-215, 105, 62], busy: [0.35, 0.65] },
@@ -78,6 +79,10 @@ export const LINKS: Link[] = [
   { a: 'kabukicho', ga: 'Nagano', b: 'fujiyoshida', gb: 'Tokyo', busy: LAND, via: [stop('yellow tunnel', 'Kobotoke Tunnel', 139.21, 35.63), stop('pass', 'Otsuki', 138.94, 35.6)] },
   { a: 'fujiyoshida', ga: 'Kofu', b: 'magome', gb: 'Tokyo', busy: WILD, via: [stop('white tunnel', 'Misaka Tunnel', 138.77, 35.56)] },
   { a: 'fujiyoshida', ga: 'Hakone', b: 'minatomirai', gb: 'Kyoto', busy: WILD, via: [stop('pass', 'Lake Ashi', 139.0, 35.2)] },
+  { a: 'fujiyoshida', ga: 'Kofu', b: 'matsumoto', gb: 'Kiso', busy: WILD, via: [stop('pass', 'Lake Suwa', 138.09, 36.03)] },
+  { a: 'magome', ga: 'Tokyo', b: 'matsumoto', gb: 'Kiso', busy: WILD, via: [stop('white tunnel', 'Torii Tunnel', 137.79, 35.95)] },
+  { a: 'matsumoto', ga: 'Nagano', b: 'kanazawa', gb: 'Tokyo', busy: WILD, via: [stop('pass', 'Hakuba', 137.86, 36.7)] },
+  { a: 'matsumoto', ga: 'Nagano', b: 'kabukicho', gb: 'Nagano', busy: LAND, via: [stop('yellow tunnel', 'Usui Tunnel', 138.65, 36.35)] },
   // the snow country behind the mountains
   { a: 'magome', ga: 'Kyoto', b: 'shirakawa', gb: 'Takayama', busy: WILD, via: [stop('pass', 'Takayama', 137.25, 36.13), stop('white tunnel', 'Hida Tunnel', 137.0, 36.2)] },
   { a: 'shirakawa', ga: 'Kanazawa', b: 'kanazawa', gb: 'Shirakawa', busy: WILD, via: [stop('white tunnel', 'Gokayama Tunnel', 136.87, 36.42)] },

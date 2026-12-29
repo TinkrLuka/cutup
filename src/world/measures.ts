@@ -11,7 +11,7 @@ export const HIGH = 46, LINE = [0.075, 0.86];
 export const SIZE = 2048, SHEET_HIGH = 4096;
 export interface Sign { x: number; y: number; w: number; h: number }
 /** Green signs over the road: one for every town, in this order, with its name in Japanese; after them one for the next exit. */
-export const WHERE: [string, string][] = [['shibuya', '渋谷'], ['kabukicho', '新宿'], ['ginza', '銀座'], ['akihabara', '秋葉原'], ['tokyotower', '芝公園'], ['asakusa', '浅草'], ['denenchofu', '田園調布'], ['yanaka', '谷中'], ['minatomirai', '横浜'], ['daikoku', '大黒'], ['fujiyoshida', '富士吉田'], ['magome', '馬籠'], ['gion', '京都'], ['dotonbori', '大阪'], ['himeji', '姫路'], ['onomichi', '尾道'], ['nakasu', '福岡'], ['sapporo', '札幌'], ['ginzan', '銀山温泉'], ['kakunodate', '角館'], ['kamakura', '鎌倉'], ['shirakawa', '白川郷'], ['kanazawa', '金沢']];
+export const WHERE: [string, string][] = [['shibuya', '渋谷'], ['kabukicho', '新宿'], ['ginza', '銀座'], ['akihabara', '秋葉原'], ['tokyotower', '芝公園'], ['asakusa', '浅草'], ['denenchofu', '田園調布'], ['yanaka', '谷中'], ['minatomirai', '横浜'], ['daikoku', '大黒'], ['fujiyoshida', '富士吉田'], ['magome', '馬籠'], ['matsumoto', '松本'], ['gion', '京都'], ['dotonbori', '大阪'], ['himeji', '姫路'], ['onomichi', '尾道'], ['nakasu', '福岡'], ['sapporo', '札幌'], ['ginzan', '銀山温泉'], ['kakunodate', '角館'], ['kamakura', '鎌倉'], ['shirakawa', '白川郷'], ['kanazawa', '金沢']];
 export interface Sheet { wide: Sign[]; tall: Sign[]; green: Sign[] }
 /** corners of a sign in the sheet */
 export const spot = (s: Sign): [number, number, number, number] => [(s.x + 1) / SIZE, (s.y + 1) / SHEET_HIGH, (s.w - 2) / SIZE, (s.h - 2) / SHEET_HIGH];
