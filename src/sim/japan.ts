@@ -27,6 +27,7 @@ export const PLACES: Record<string, Place> = {
   dotonbori: { title: 'Osaka', part: 'Kansai', about: 'Dotonbori, along the canal', at: [135.5013, 34.6687], spot: [-80, 180, 180], busy: [0.6, 1.05] },
   himeji: { title: 'Himeji', part: 'Kansai', about: 'White castle on its hill', at: [134.6925, 34.8335], spot: [-47, -70, 15], busy: [0.25, 0.6] },
   onomichi: { title: 'Onomichi', part: 'Inland Sea', about: 'Small port under the hills', at: [133.2, 34.409], spot: [-120, -110, 45], busy: [0.12, 0.4] },
+  nakasu: { title: 'Fukuoka', part: 'Kyushu', about: 'Nakasu, food stalls and neon on the river', at: [130.406, 33.5915], spot: [-215, 105, 62], busy: [0.35, 0.65] },
   sapporo: { title: 'Sapporo', part: 'Hokkaido', about: 'Susukino in deep snow', at: [141.3535, 43.0555], spot: [130, 26, 260], busy: [0.3, 0.55] },
   kamakura: { title: 'Kamakura', part: 'Shonan coast', about: 'Sea road, green trams, the famous crossing', at: [139.4955, 35.3078], spot: [530, -134, 274], busy: [0.2, 0.5] },
   shirakawa: { title: 'Shirakawa-go', part: 'Hida mountains', about: 'Thatched farmhouses deep in snow', at: [136.9065, 36.2575], spot: [-10, 200, 190], busy: [0.05, 0.16] },
@@ -86,5 +87,7 @@ export const LINKS: Link[] = [
   { a: 'dotonbori', ga: 'Himeji', b: 'himeji', gb: 'Osaka', busy: LAND, via: [stop('bay road', 'Kobe harbour', 135.21, 34.68)] },
   { a: 'gion', ga: 'Osaka', b: 'himeji', gb: 'Kyoto', busy: WILD, via: [stop('pass', 'Tamba hills', 135.2, 35.02)] },
   { a: 'himeji', ga: 'Onomichi', b: 'onomichi', gb: 'Himeji', busy: WILD, via: [stop('white tunnel', 'Bizen Tunnel', 134.18, 34.75)] },
-  { a: 'dotonbori', ga: 'Onomichi', b: 'onomichi', gb: 'Osaka', busy: WILD, via: [stop('rainbow bridge', 'Seto Bridge', 133.81, 34.4)] },
+  { a: 'dotonbori', ga: 'Onomichi', b: 'onomichi', gb: 'Himeji', busy: WILD, via: [stop('rainbow bridge', 'Seto Bridge', 133.81, 34.4)] },
+  { a: 'onomichi', ga: 'Hiroshima', b: 'nakasu', gb: 'Hiroshima', busy: LAND, via: [stop('bay road', 'Hiroshima', 132.4, 34.3), stop('rainbow bridge', 'Kanmon Bridge', 130.96, 33.96)] },
+  { a: 'himeji', ga: 'Onomichi', b: 'nakasu', gb: 'Kitakyushu', busy: WILD, via: [stop('pass', 'Chugoku mountains', 132.9, 34.85), stop('yellow tunnel', 'Kanmon Tunnel', 130.93, 34.02)] },
 ];

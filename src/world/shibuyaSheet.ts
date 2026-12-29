@@ -1,7 +1,7 @@
 // Where every sign and picture of Shibuya lies in its two sheets. Numbers only; shibuyaSigns.ts draws them.
 
 export interface Cell { u: number; v: number; w: number; h: number; /** width through height */ wide: number; /** the same in dots */ at: [number, number, number, number] }
-export const SIGNS = [4096, 4096], SCREENS = [2048, 384];
+export const SIGNS = [4096, 4272], SCREENS = [2048, 384];
 const cell = ([W, H]: number[], x: number, y: number, w: number, h: number): Cell => ({ u: (x + 1.5) / W, v: (y + 1.5) / H, w: (w - 3) / W, h: (h - 3) / H, wide: w / h, at: [x, y, w, h] });
 const many = (n: number, f: (i: number) => [number, number, number, number], sheet = SIGNS): Cell[] => Array.from({ length: n }, (_, i) => cell(sheet, ...f(i)));
 
@@ -14,6 +14,8 @@ export const MORE = many(8, (i) => [(i % 4) * 1024, 2048 + (i >> 2) * 128, 1024,
 export const NEW = many(16, (i) => [(i % 4) * 1024, 3072 + (i >> 2) * 128, 1024, 128]);
 /** boards of the electric town, two to one */
 export const ELECTRIC = many(16, (i) => [(i % 8) * 512, 3584 + (i >> 3) * 256, 512, 256]);
+/** boards on the roofs of the food stalls of Fukuoka, three to one */
+export const STALLS = many(8, (i) => [i * 512, 4096, 512, 170]);
 /** every shop: its name, and which of the rooms behind the glass is its own (rooms.webp) */
 export const SHOPS: { name: Cell; room: number }[] = [...NAMES.map((name, i) => ({ name, room: [3, 2, 5, 0, 7, 11, 4, 8, 15, 10, 13, 14][i] })), ...MORE.map((name, i) => ({ name, room: [1, 9, 6, 12, 14, 13, 5, 3][i] })), ...NEW.map((name, i) => ({ name, room: [3, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0, 1, 4][i] }))];
 export const SMALL = many(14, (i) => [i * 256, 1664, 256, 256]);

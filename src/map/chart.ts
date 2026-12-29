@@ -8,7 +8,7 @@ import coast from './coast.json' with { type: 'json' };
 type P = [number, number];
 const W = 1200, H = 700, K = 0.815; // K: how much narrower a degree east is than one north, at this latitude
 interface View { x: number; y: number; w: number; h: number; lon: number; lat: number; per: number }
-const LAND: View = { x: 0, y: 0, w: W, h: H, lon: 130.35, lat: 37.3, per: 148 }, CITY: View = { x: 842, y: 330, w: 334, h: 346, lon: 139.5, lat: 35.79, per: 1010 }, NORTH: View = { x: 430, y: 16, w: 252, h: 214, lon: 138.7, lat: 45.75, per: 39 };
+const LAND: View = { x: 0, y: 0, w: W, h: H, lon: 129.6, lat: 37.5, per: 138 }, CITY: View = { x: 842, y: 330, w: 334, h: 346, lon: 139.5, lat: 35.79, per: 1010 }, NORTH: View = { x: 430, y: 16, w: 252, h: 214, lon: 138.7, lat: 45.75, per: 39 };
 const FAR = ['sapporo'], viewOf = (n: string): View => TOKYO.includes(n) ? CITY : FAR.includes(n) ? NORTH : LAND;
 const put = (v: View, [lon, lat]: P): P => [v.x + (lon - v.lon) * K * v.per, v.y + (v.lat - lat) * v.per];
 const txt = (n: number): string => n.toFixed(1), TOKYO = ['shibuya', 'kabukicho', 'ginza', 'akihabara', 'tokyotower', 'yanaka', 'asakusa', 'denenchofu', 'minatomirai', 'daikoku'];
@@ -18,9 +18,9 @@ const line = (p: P[]): string => { // a road that bends softly through its point
 const points = (l: Link): P[] => [PLACES[l.a].at, ...l.via.map((v) => v.at), PLACES[l.b].at];
 const landIn = (v: View): string => (coast as P[][]).map((r) => `M${r.map((q) => put(v, q).map(txt).join(' ')).join('L')}Z`).join('');
 /** names that would lie on a road or on each other go to another side */
-const SIDE: Record<string, [number, number, string]> = { akihabara: [11, 3, 'start'], asakusa: [11, 4, 'start'], daikoku: [11, 6, 'start'], kamakura: [2, 20, 'middle'], denenchofu: [-11, 8, 'end'], fujiyoshida: [12, 6, 'start'], gion: [12, -10, 'start'], dotonbori: [10, 20, 'start'], himeji: [-11, -4, 'end'], onomichi: [0, 24, 'middle'], sapporo: [12, 4, 'start'], shirakawa: [12, 2, 'start'], kanazawa: [12, -9, 'start'], magome: [-12, 6, 'end'], shibuya: [-10, 14, 'end'], kabukicho: [-10, 0, 'end'], ginza: [11, 5, 'start'], tokyotower: [10, 16, 'start'], yanaka: [11, -4, 'start'], minatomirai: [-11, 6, 'end'] };
+const SIDE: Record<string, [number, number, string]> = { akihabara: [11, 3, 'start'], asakusa: [11, 4, 'start'], daikoku: [11, 6, 'start'], kamakura: [2, 20, 'middle'], denenchofu: [-11, 8, 'end'], fujiyoshida: [12, 6, 'start'], gion: [12, -10, 'start'], dotonbori: [10, 20, 'start'], himeji: [-11, -4, 'end'], onomichi: [0, 24, 'middle'], nakasu: [14, 7, 'start'], sapporo: [12, 4, 'start'], shirakawa: [12, 2, 'start'], kanazawa: [12, -9, 'start'], magome: [-12, 6, 'end'], shibuya: [-10, 14, 'end'], kabukicho: [-10, 0, 'end'], ginza: [11, 5, 'start'], tokyotower: [10, 16, 'start'], yanaka: [11, -4, 'start'], minatomirai: [-11, 6, 'end'] };
 
-const HUSH = new Set(['Gokayama Tunnel', 'Usui Tunnel', 'Hokuriku road', 'Niseko', 'Kobotoke Tunnel', 'Otsuki', 'Lake Ashi', 'Misaka Tunnel', 'Setagaya', 'Ueno', 'Tatsumi', 'Nihonbashi', 'Iriya', 'Meguro', 'Hakozaki Junction', 'Hodogaya Tunnel', 'Akasaka', 'Shimbashi', 'Ichinohashi Junction', 'Umeda', 'Waseda', 'Honmoku', 'Bay Bridge', 'Zushi', 'Asahina Tunnel', 'Kanda', 'Kuramae', 'Iidabashi']), LEFT = new Set(['Kobe harbour', 'Irohazaka, Nikko', 'Sasago Tunnel', 'Hakone', 'Setagaya', 'Yamate Tunnel', 'Hodogaya Tunnel']);
+const HUSH = new Set(['Gokayama Tunnel', 'Usui Tunnel', 'Hokuriku road', 'Niseko', 'Kobotoke Tunnel', 'Otsuki', 'Lake Ashi', 'Misaka Tunnel', 'Setagaya', 'Ueno', 'Tatsumi', 'Nihonbashi', 'Iriya', 'Meguro', 'Hakozaki Junction', 'Hodogaya Tunnel', 'Akasaka', 'Shimbashi', 'Ichinohashi Junction', 'Umeda', 'Waseda', 'Honmoku', 'Bay Bridge', 'Zushi', 'Asahina Tunnel', 'Kanda', 'Kuramae', 'Iidabashi']), LEFT = new Set(['Kobe harbour', 'Hiroshima', 'Kanmon Tunnel', 'Irohazaka, Nikko', 'Sasago Tunnel', 'Hakone', 'Setagaya', 'Yamate Tunnel', 'Hodogaya Tunnel']);
 export class Chart {
   pick: string; private road: Country; private me: () => { s: number; d: number; yaw: number };
   private names = Object.keys(PLACES);
