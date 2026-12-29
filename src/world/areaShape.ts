@@ -13,6 +13,7 @@ import { lightWall, riverStalls } from './nakasu.ts';
 import { clockTower, crab, glassBridge, mintGate, redGate } from './landmarks.ts';
 import { earthWall, gate } from './samurai.ts';
 import { gassho } from './gassho.ts';
+import { hillWoods, keeps } from './keep.ts';
 import { banks, inn } from './inns.ts';
 import { susukino } from './susukinoShape.ts';
 import { shopThings } from './pavement.ts';
@@ -290,7 +291,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
 
   // ---- houses
   const trifle = new Pile('trifle', -4, 75), things = new Rng(map.houses.length * 17 + 3), put = (p: Spot, n: Spot, w: number, y0: number, hh: number, c: Cell, o: number, bright: number): void => board(sign, p, n, w, y0, hh, c, o, bright), small = (q: Spot[]): boolean => { let s = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; s += a[0] * b[1] - b[0] * a[1]; }); return s / 2 < (style === 'post' ? 1100 : 420); };
-  for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'castle') castle(homes, m[1], m[2], a); if (m[0] === 'tower') steelTower(homes, m[1], m[2], a, m[4], m[5]); if (m[0] === 'wheel') wheel(homes, m[1], m[2], a, m[4]);
+  for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'castle') { castle(homes, m[1], m[2], a); keeps(homes, m[1] + 12 * Math.cos(a) + 14 * Math.sin(a), m[2] - 12 * Math.sin(a) + 14 * Math.cos(a), a, 48); } if (m[0] === 'tower') steelTower(homes, m[1], m[2], a, m[4], m[5]); if (m[0] === 'wheel') wheel(homes, m[1], m[2], a, m[4]);
     const name = (at: Spot, n: Spot, w: number, y0: number, c: Cell, o: number, bright: number): void => board(sign, at, n, w, y0, w / 4, c, o, bright);
     if (m[0] === 'redgate') redGate(homes, name, PLACES[0], m[1], m[2], a, m[4]); if (m[0] === 'mintgate') mintGate(homes, name, PLACES[1], m[1], m[2], a, m[4]); if (m[0] === 'clock') clockTower(homes, m[1], m[2], a, m[4]);
     const script = { lanterns: LANTERNS, plaque: PLAQUE, upright: UPRIGHT }; if (m[0] === 'thunder') thunderGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'treasure') treasureGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'hall') greatHall(homes, sign, script, m[1], m[2], a); if (m[0] === 'fuji') mountFuji(homes, m[1], m[2], m[4]); if (m[0] === 'torii') bronzeGate(homes, (p, n, w, z, c, o, bright) => board(sign, p, n, w, z, w / c.wide, c, o, bright), m[1], m[2], a, m[5], m[4]); if (m[0] === 'skytower') skyTower(homes, m[1], m[2], a, m[4]); if (m[0] === 'pagoda') pagoda(homes, m[1], m[2], a);
@@ -397,6 +398,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const onRails = (x: number, y: number): boolean => !!map.track?.some((b, i) => { if (!i) return false; const a = map.track![i - 1], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) < 3.4; });
   // ---- trees along the wide streets and where the map has them; poles and wires in the narrow ones
   const sorts: Record<number, string> = {}, trees: number[][] = [], treeLight: number[][] = [], plant = (x: number, y: number, size: number): void => { if (precinct.some((m) => Math.hypot(x - m[1], y - m[2]) < GROUNDS[m[0]] * 0.75) || f(x, y) > -0.9 || (map.sea ? wet(x, y) < 9 || onRails(x, y) : open && wet(x, y) < 1.5) || gone(x, y, -8) || houseAt(x, y, map.houses[0]) || [[2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]].some(([a, b]) => houseAt(x + a, y + b, map.houses[0]))) return; let r = 0, g = 0, b = 0; for (const l of lamps) { const d = Math.hypot(l.x - x, l.y - y); if (d < 26) { const e = l.power * 9 / (d * d + 14); r += e * l.c[0]; g += e * l.c[1]; b += e * l.c[2]; } } trees.push([x, 0, -y, size, rnd.next() * 6.28, rnd.range(1, 1.35)]); treeLight.push([r + 0.1, g + 0.09, b + 0.07, rnd.next()]); };
+  for (const m of map.marks ?? []) if (m[0] === 'castle') { const c = Math.cos(m[3] * Math.PI / 180), n = Math.sin(m[3] * Math.PI / 180); for (const t of hillWoods(() => rnd.next())) { trees.push([m[1] + t.at[0] * c + t.at[1] * n, t.z, -(m[2] - t.at[0] * n + t.at[1] * c), t.size, rnd.next() * 6.28, rnd.range(1, 1.35)]); treeLight.push([0.1, 0.09, 0.07, rnd.next()]); } }
   // squares: wherever paving lies far from every road and house, lamps, benches and trees in raised beds
   if (!quiet) { const beds: Spot[] = [], step = 11; let k = 0; for (let x = map.box[0]; x < map.box[2]; x += step) for (let y = map.box[1]; y < map.box[3]; y += step) { k++; if (inPark(x, y) || f(x, y) > -4.5 || lanes[Math.round((y - field.y0) / 2) * NW + Math.round((x - field.x0) / 2)] || gone(x, y, -8) || wet(x, y) < 7 || [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].some(([a, b]) => houseAt(x + a, y + b, map.houses[0]))) continue;
     const kind = k % 3; metal.at(x, y); stone.at(x, y);
