@@ -36,6 +36,8 @@ function frontLook(): THREE.MeshBasicNodeMaterial {
   return m;
 }
 
+/** slow, soft unevenness of a wall */
+const wide2 = (p: N, seed: N): N => map4(grime.wear, vec2(p.x.add(seed.mul(40)), p.y).div(11)).y;
 /** Everything made of wood, tiles, plaster and stone. uv: metres. data: kind, seed, width, height */
 function homeLook(): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
@@ -66,7 +68,9 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       c.assign(mix(c, clay.mul(vec3(0.62, 0.56, 0.5)), isWall)); shine.mulAssign(isWall.oneMinus());
       const frame: N = max(post, beam); c.assign(mix(c, dark, frame)); shine.mulAssign(frame.oneMinus());
     }).ElseIf(is(BOARDS), () => { c.assign(wood.mul(1.6).add(vec3(0.024, 0.014, 0.009)).mul(wear.x.mul(0.6).add(0.7))); })
-    .ElseIf(is(PLASTER), () => { const v: N = cover(abs(mod(p.x, 0.95).sub(0.475)).sub(0.475).abs(), 0.06, wx); c.assign(mix(vec3(0.6, 0.56, 0.48).mul(conc.x.mul(0.3).add(0.72)).mul(conc.y.mul(-0.5).add(1)), wood.mul(1.4).add(0.012), max(v, cover(abs(p.y.sub(0.08)), 0.09, wy)))); })
+    .ElseIf(is(PLASTER), () => { // white lime between dark posts, a beam halfway up, stained at the foot
+      const v: N = cover(abs(mod(p.x, 1.82).sub(0.91)).sub(0.91).abs(), 0.065, wx), beams: N = max(cover(abs(p.y.sub(0.08)), 0.1, wy), cover(abs(p.y.sub(2.75)), 0.075, wy)), lime: N = vec3(0.66, 0.645, 0.6).mul(wide2(p, seed).mul(0.22).add(0.78)).mul(smoothstep(0.9, 0.1, p.y).mul(-0.28).add(1));
+      c.assign(mix(lime, wood.mul(0.9).add(0.008), max(v, beams))); })
     .ElseIf(is(STONEWALL), () => { const big: N = surface(SURFACE.stone, p, 5.2), one: N = surface(SURFACE.stone, p.add(3.3), 13); c.assign(big.mul(one.mul(0.8).add(0.55)).mul(0.95).mul(smoothstep(0.3, 0.8, wear.y).mul(-0.35).add(1))); })
     .ElseIf(is(PAVE), () => { c.assign(surface(SURFACE.pavers, p, 2.2).mul(1.2).mul(wear.y.mul(0.5).add(0.7))); gloss.assign(0.6); })
     .ElseIf(is(TIN), () => { c.assign(mix(surface(SURFACE.tin, p, 2.1), surface(SURFACE.rust, p, 2.4), step(0.6, fract(seed.mul(41)))).mul(wear.x.mul(0.5).add(0.6))); gloss.assign(0.3); })

@@ -52,6 +52,8 @@ export interface PartPlan {
   signs?: number[]; screens?: number; mood?: Mood; seed: number;
   /** metres without houses at its beginning and at its end */
   bare?: [number, number];
+  /** the town at its beginning, or at its end: the gate, which way it looks out, and how far the town reaches. No house of the road stands in there */
+  town?: { x: number; y: number; out: number; box: [number, number, number, number]; end: boolean };
 }
 export interface Theme { name: string; joiner?: boolean; /** lean: heading so far, right is positive (radians) */ make(rng: Rng, lean: number): PartPlan }
 
@@ -121,14 +123,16 @@ export const THEMES: Theme[] = [
 ];
 
 export const themeOf = (name: string): Theme => THEMES.find((t) => t.name === name) ?? THEMES[THEMES.length - 1];
-const RAMP: Mood = { low: 0.5, mid: 0.4, top: 30, flats: 0.5, towers: 0.15 };
+const RAMP: Mood = { low: 0.5, mid: 0.4, top: 30, flats: 0.5, towers: 0.15 }, VILLAGE: Mood = { low: 1, mid: 0, top: 9, flats: 0.1, towers: 0 };
+/** what stands beside the way out of a town of this kind: no towers around a village */
+export const moodBy = (style?: string): Partial<PartPlan> => ['post', 'suburb', 'wood', 'castle'].includes(style ?? '') ? { mood: VILLAGE, signs: [], screens: 0 } : {};
 /** From the street of a town up to the highway. The first 70 m run straight and level. */
 export function rampUp(rng: Rng): PartPlan {
   const side = rng.next() < 0.5 ? -1 : 1, pieces = [go(74, 0), turn(150, side * 34, 0.5), go(20, 1.2), turn(210, -side * 20, 5), go(120, 9), turn(260, side * 14, DECK), go(50)];
-  return { name: 'ramp up', joiner: true, look: 'highway', pieces, lamp: one(rng, [WARM, COOL, WHITE]), signs: [metres(pieces) - 60], screens: 0.3, mood: RAMP, bare: [104, 0], seed: seed(rng) };
+  return { name: 'ramp up', joiner: true, look: 'highway', pieces, lamp: one(rng, [WARM, COOL, WHITE]), signs: [metres(pieces) - 60], screens: 0.3, mood: RAMP, bare: [26, 0], seed: seed(rng) };
 }
 /** And down again: the last 90 m run straight and level into the town. */
 export function rampDown(rng: Rng): PartPlan {
   const side = rng.next() < 0.5 ? -1 : 1, pieces = [go(50), turn(260, side * 14, 9.5), go(120, 5.5), turn(210, -side * 20, 1.4), go(20, 0.5), turn(150, side * 34, 0), go(92, 0)];
-  return { name: 'ramp down', joiner: true, look: 'highway', pieces, lamp: one(rng, [WARM, COOL, WHITE]), signs: [40], screens: 0.3, mood: RAMP, bare: [0, 104], seed: seed(rng) };
+  return { name: 'ramp down', joiner: true, look: 'highway', pieces, lamp: one(rng, [WARM, COOL, WHITE]), signs: [40], screens: 0.3, mood: RAMP, bare: [0, 26], seed: seed(rng) };
 }

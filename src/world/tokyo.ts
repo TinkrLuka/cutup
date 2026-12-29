@@ -88,7 +88,7 @@ export class Tokyo {
     this.stuff = { asphalt: asphalt(this.mirror), plain: new THREE.MeshBasicNodeMaterial(), concrete: concrete(), metal: metal(), glow: glow(), panels: panels(), tubes: tubes(), water: water(), rainbow: rainbow(), tiles: tiles(),
       wall: facade(), advert: inFront(advert(this.sheet.texture)), board: inFront(board(this.sheet.texture)), halo: halo(), yard: yard(), lampFace: lampFace(),
       baked: baked(), lit: lit(), paint: paint(), movers: movers(), land: landMaterial(), tree: treeMaterial(), grove: treeMaterial(true), blossom: blossomMaterial(), leaf: leafMaterial(), ...streetMaterials(this.mirror), ...shibuyaMaterials(), ...osakaMaterials(this.mirror), ...areaMaterials(this.mirror), ...homeMaterials() };
-    this.stuff.bush = this.stuff.tree; this.stuff['area-quay'] = this.stuff['area-home'];
+    this.stuff.bush = this.stuff.tree; this.stuff.shrub = this.stuff.leaf; this.stuff['area-quay'] = this.stuff['area-home'];
     (this.stuff.plain as THREE.MeshBasicNodeMaterial).colorNode = hazed(vec3(0.035, 0.033, 0.03)) as N;
     this.below();
     if (route instanceof Endless) this.parts(route); else {

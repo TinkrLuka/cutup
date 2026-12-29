@@ -8,7 +8,7 @@ import type { Mirror } from './mirror.ts';
 export const wet = uniform(0.82) as N;
 
 /** What a street may change before the water and the light go on: colour, paint (0..1), stones (0 asphalt, 1 smooth slabs), the lines of the highway (0 to leave them out). */
-export interface Ground { at: N; near: N; wide: N; far: N; base: N; paint: N; slab: N; dry: N }
+export interface Ground { at: N; near: N; wide: N; far: N; base: N; paint: N; slab: N; dry: N; /** grass and gravel: they do not mirror */ matte: N }
 /** Worn, patched, damp asphalt with painted lines. `street` paints crossings, arrows and pavements into it. */
 export function asphalt(mirror: Mirror, street?: { /** a town: no lanes, joints or repairs in rows */ free?: boolean; lines: (at: N) => N; ground: (g: Ground) => void }): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
@@ -64,13 +64,13 @@ export function asphalt(mirror: Mirror, street?: { /** a town: no lanes, joints 
     const white: N = mix(vec3(0.34, 0.33, 0.3), vec3(0.62, 0.61, 0.57), wide.z.mul(0.6).add(stone.mul(0.4)));
     let base: N = mix(tar, white, paint);
     base = mix(base, vec3(0.1, 0.095, 0.09).mul(wide.w.mul(0.6).add(0.5)), steel).mul(float(1).sub(gap.mul(0.95)));
-    const slab: N = float(0).toVar(), dry: N = float(0).toVar();
-    if (street) { base = base.toVar(); street.ground({ at, near, wide, far, base, paint, slab, dry }); }
+    const slab: N = float(0).toVar(), dry: N = float(0).toVar(), matte: N = float(0).toVar();
+    if (street) { base = base.toVar(); street.ground({ at, near, wide, far, base, paint, slab, dry, matte }); }
 
     const soak: N = mix(mix(wet, min(wet, 0.82), inTunnel(s)), float(0.35), dry); // rain does not reach into tunnels
     // water: everywhere a little, standing where the road sinks. Stones stick out of thin water.
     const low: N = far.z.mul(0.6).add(wide.y.mul(0.26)).add(track.mul(0.1)).add(gutter.mul(slab.oneMinus()).mul(0.2)).sub(slab.mul(0.05)).add(slow.z.mul(0.12)).add(patch.mul(newer).mul(-0.1));
-    const pool: N = smoothstep(0.66, 0.88, low.add(soak.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(slab.oneMinus()).mul(0.05))).mul(float(1).sub(steel)).toVar();
+    const pool: N = smoothstep(0.66, 0.88, low.add(soak.mul(0.2)).sub(0.12).add(float(0.5).sub(h).mul(slab.oneMinus()).mul(0.05))).mul(float(1).sub(steel)).mul(matte.oneMinus()).toVar();
     const damp: N = clamp(track.mul(0.18).add(smoothstep(0.2, 0.75, low.add(soak.sub(0.7))).mul(0.5).add(0.45)), 0, 1).mul(soak.mul(1.3).min(1)).toVar();
     base = base.mul(mix(float(1), float(0.56), max(damp, pool)));
     base = mix(base, base.mul(vec3(0.92, 0.97, 1.04)), damp);
@@ -103,7 +103,7 @@ export function asphalt(mirror: Mirror, street?: { /** a town: no lanes, joints 
     const ripple: N = grain.mul(mix(float(0.012), float(0), pool)).mul(smoothstep(40, 2, dist)).add(vec2(wide.w.sub(0.5).mul(0.004), 0)).add(rings);
     const seen: N = mirror.seen(rough, ripple);
     const open: N = mix(cars.w, float(1), 0.35);
-    const shine: N = mix(damp.mul(1.25).mul(mix(h, float(0.6), slab).mul(0.6).add(0.45)), float(1), pool).mul(mix(float(1), float(0.55), paint.mul(float(1).sub(pool))));
+    const shine: N = mix(damp.mul(1.25).mul(mix(h, float(0.6), slab).mul(0.6).add(0.45)), float(1), pool).mul(mix(float(1), float(0.55), paint.mul(float(1).sub(pool)))).mul(matte.mul(-0.94).add(1));
     lit.addAssign(seen.mul(fres).mul(shine).mul(open));
     return hazed(lit);
   })() as N;

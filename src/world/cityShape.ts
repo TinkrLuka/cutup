@@ -1,14 +1,15 @@
 import type { Route } from '../sim/route.ts';
-import type { Mood } from '../sim/places.ts';
+import type { Mood, PartPlan } from '../sim/places.ts';
 import type { RoadPoint } from '../sim/road.ts';
 import { Rng } from '../sim/rng.ts';
 import { spot, type Sheet, type Sign } from './measures.ts';
+import { FRONTS } from './fronts.ts';
 import { join, raw, type Raw } from './raw.ts';
 
 // Buildings around the route, as plain boxes. What their walls show is in city.ts.
 // Kinds: 0 flats with open corridors, 1 offices, 2 small tiled blocks, 3 far towers.
 
-export interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; kind: number; seed: number; s: number; d: number }
+export interface Lot { x: number; z: number; a: number; w: number; l: number; h: number; /** 0 flats, 1 offices, 2 plain, 3 tower, 4 family house */ kind: number; seed: number; s: number; d: number }
 
 export class Boxes {
   pos: number[] = []; nor: number[] = []; uv: number[] = []; info: number[] = []; tint: number[] = []; place: number[] = []; lean: number[] = []; index: number[] = [];
@@ -28,6 +29,7 @@ export interface Plot { seed: number; rows: [number, number][]; rings: number; f
   /** metres between the road and the nearest houses, share of houses with lit boards */ gap?: [number, number]; neon?: number;
   /** other roads to keep free, and houses that stand there already */ keep?: { x: number; z: number; w: number; y: number }[]; first?: Lot[];
   /** ground that is taken: nothing is built there, and nothing is drawn for it */ taken?: Lot[];
+  /** the town this road leads to or from: it has houses of its own */ town?: PartPlan['town'];
   /** a street at ground level: its own houses stand there, so the rows behind start further out and leave the side streets open */ street?: { from: number; to: number; sides: [number, number][] } }
 
 export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
@@ -41,7 +43,13 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
     return Math.abs(dx * c + dz * s) < b.w / 2 + grow && Math.abs(-dx * s + dz * c) < b.l / 2 + grow;
   };
   const tail: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }; road.at(road.length, tail);
+  // a spot of this road, seen from the middle of the town: metres outside its edge
+  const { town } = plot, turned = town ? (town.end ? town.out + Math.PI - tail.psi : town.out) : 0, tc = Math.cos(turned), ts = Math.sin(turned), t0 = town ? (town.end ? [town.x - tail.x * tc + tail.z * ts, -town.y - tail.x * ts - tail.z * tc] : [town.x, -town.y]) : [0, 0];
+  const beyond = (x: number, z: number): number => { const X = t0[0] + x * tc - z * ts, Y = -(t0[1] + x * ts + z * tc), b = town!.box; return Math.max(b[0] - X, X - b[2], b[1] - Y, Y - b[3]); };
   const free = (b: Lot): boolean => {
+    if (town && beyond(b.x, b.z) < 48 + Math.hypot(b.w, b.l) / 2) { // before the gate the town leaves a wedge open, see `gone` in areaShape.ts
+      const X = t0[0] + b.x * tc - b.z * ts - town.x, Y = -(t0[1] + b.x * ts + b.z * tc) - town.y, on = X * Math.sin(town.out) + Y * Math.cos(town.out), r = Math.hypot(b.w, b.l) / 2; if (on < 14 + r || on > 128 || Math.abs(X * Math.cos(town.out) - Y * Math.sin(town.out)) > 14 + on * 0.4 - r * 0.8 || beyond(b.x, b.z) < r + 3) return false;
+    }
     if (plot.fenced) for (const u of [-1, 1]) for (const v of [-1, 1]) {
       const c = Math.cos(b.a), n = Math.sin(b.a), x = b.x + u * b.w / 2 * c - v * b.l / 2 * n, z = b.z + u * b.w / 2 * n + v * b.l / 2 * c;
       if (-z < 0.6 || (x - tail.x) * Math.sin(tail.psi) - (z - tail.z) * Math.cos(tail.psi) > -0.6) return false;
@@ -71,6 +79,14 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
   };
 
   const { low, mid, top, flats, towers } = plot.mood ?? { low: 0.3, mid: 0.5, top: 44, flats: 0.45, towers: 0.25 }, sides = plot.sides ?? [-1, 1];
+  const trees: number[][] = [];
+  // countryside: family houses in loose rows, trees and dark gardens between them
+  if (low === 1) for (const [from, to] of plot.rows) for (let ring = 0; ring < 6; ring++) for (const side of sides) for (let s = from; s < to; s += rng.range(10.5, 15) + ring * 2) {
+    const w = rng.range(7.2, 9.4), l = rng.range(7.6, 10.4), d = side * (road.edge(s) + 5 + w / 2 + ring * 15 + rng.range(0, 4)); if (rng.next() < 0.78) add(s, d, w, l, rng.range(5, 5.9), 4, rng.range(-0.12, 0.12));
+    for (let k = 0; k < 2; k++) { road.at(Math.min(road.length, s + rng.range(4, 9)), pt); const o = d + side * rng.range(-7, 7), x = pt.x + Math.cos(pt.psi) * o, z = pt.z + Math.sin(pt.psi) * o; if (Math.abs(o) > road.edge(s) + 3.2 && (!town || beyond(x, z) > 48) && !lots.some((b) => inside(b, x, z, 1.6)) && !path.some((p) => Math.hypot(p.x - x, p.z - z) < p.w + 3) && -z > 2) trees.push([x, 0, z, rng.range(0.7, 1.5), rng.next() * 6.28, rng.range(1, 1.35), rng.next()]); }
+  }
+  if (low === 1) { const city = dress(road, lots.slice(taken), sheet, 0); if (trees.length) { const f = (a: number[][], n: number): { a: Float32Array; n: number } => ({ a: new Float32Array(a.flat()), n }), xs = trees.map((q) => q[0]), zs = trees.map((q) => q[2]), x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    city.meshes.push({ stuff: 'leaf', order: -1, index: new Uint32Array(0), many: trees.length, attrs: { spot: f(trees.map((q) => q.slice(0, 4)), 4), turn: f(trees.map((q) => q.slice(4, 6)), 2), light: f(trees.map((q) => [0.085, 0.08, 0.075, q[6]]), 4) }, ball: [(x0 + x1) / 2, 6, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 12] }); } return city; }
   // first row along the raised road, close enough to touch from a balcony
   for (const [from, to] of plot.rows) for (const side of sides) {
     for (let s = from; s < to;) {
@@ -129,7 +145,7 @@ export function waterfront(sheet: Sheet): Raw[] {
 
 function dress(road: Route, lots: Lot[], sheet: Sheet, neon = 0.3): City {
   const pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
-  const walls = new Boxes(), ads = new Boxes();
+  const walls = new Boxes(), ads = new Boxes(), fronts = new Boxes(), roofs = new Boxes();
   const paint = [[0.42, 0.4, 0.37], [0.3, 0.27, 0.24], [0.5, 0.48, 0.45], [0.24, 0.2, 0.17], [0.36, 0.37, 0.39], [0.44, 0.37, 0.29], [0.2, 0.21, 0.23]];
   const at = (b: Lot, u: number, v: number, y: number): number[] => { const c = Math.cos(b.a), s = Math.sin(b.a); return [b.x + u * c - v * s, y, b.z + u * s + v * c]; };
   // place on the road, good enough for the lamps next to it
@@ -148,12 +164,31 @@ function dress(road: Route, lots: Lot[], sheet: Sheet, neon = 0.3): City {
     const top = [at(b, cu - w / 2, cv - l / 2, y1), at(b, cu - w / 2, cv + l / 2, y1), at(b, cu + w / 2, cv + l / 2, y1), at(b, cu + w / 2, cv - l / 2, y1)];
     walls.wall(top, [0, 1, 0], [[0, 0], [l, 0], [l, w], [0, w]], [seed, 9, fh, l], tint, top.map((q) => placed(b, q)), turn(b));
   };
+  /** the four walls of a house from one of the pictures in fronts.ts */
+  const pictured = (b: Lot, layer: number): void => {
+    const [up, over, mw, mh] = FRONTS[layer], home = layer > 7, v = home ? 2 : Math.max(1, Math.round(b.h / (mh / up))); let from = 0;
+    [[-b.w / 2, -b.l / 2], [b.w / 2, -b.l / 2], [b.w / 2, b.l / 2], [-b.w / 2, b.l / 2]].forEach((e, f, q) => {
+      const a = q[(f + 1) % 4], du = [0, 1, 0, -1][f], dv = [-1, 0, 1, 0][f], along = f % 2 ? b.l : b.w, u = Math.max(1, Math.round(along / (mw / over))), n0 = at(b, du, dv, 0), p = [at(b, a[0], a[1], 0), at(b, e[0], e[1], 0), at(b, e[0], e[1], b.h), at(b, a[0], a[1], b.h)];
+      const u0 = home ? f * 8 + 1 : from; from += u; fronts.wall(p, [n0[0] - b.x, 0, n0[2] - b.z], [[u0, 0], [u0 + u, 0], [u0 + u, v], [u0, v]], [b.seed, layer, over, up], [], p.map((c) => { const o = placed(b, c); return [o[0], o[1], Math.max(0, o[2])]; }), turn(b));
+    });
+  };
+  /** a tiled roof with four slopes, the eaves standing out */
+  const tiled = (b: Lot): void => {
+    const long = b.l >= b.w, W = Math.min(b.w, b.l) / 2 + 0.55, L = Math.max(b.w, b.l) / 2 + 0.55, R = L - W, rise = W * 0.46, low = b.h - 0.15, P = (u: number, v: number, y: number): number[] => long ? at(b, u, v, y) : at(b, v, -u, y), run = Math.hypot(W, rise), data = (len: number): number[] => [0, b.seed, len, run], put = (p: number[][], n: number[], uv: number[][], len: number): void => { const o = P(n[0], n[2], 0), q = P(0, 0, 0); roofs.wall(p, [o[0] - q[0], n[1], o[2] - q[2]], uv, data(len), [], p.map((c) => placed(b, c)), turn(b)); }, nu = rise / run, ny = W / run;
+    for (const k of [-1, 1]) {
+      const a = P(k * W, k * L, low), c = P(k * W, -k * L, low), d = P(0, -k * R, low + rise), e = P(0, k * R, low + rise); put([a, c, d, e], [k * nu, ny, 0], [[0, 0], [2 * L, 0], [L + R, run], [L - R, run]], 2 * L);
+      const g = P(-k * W, k * L, low), t = P(0, k * R, low + rise); put([g, a, t, t], [0, ny, k * nu], [[0, 0], [2 * W, 0], [W, run], [W, run]], 2 * W);
+    }
+    const u = [P(-W, -L, low), P(-W, L, low), P(W, L, low), P(W, -L, low)]; roofs.wall(u, [0, -1, 0], [[0, 0], [2 * L, 0], [2 * L, 2 * W], [0, 2 * W]], [2, b.seed, 1, 1], [], u.map((c) => placed(b, c)), turn(b));
+  };
   const board = (b: Lot, p: number[][], n: number[], s: Sign, bright: number, seed: number): void => { const [u, v, w, h] = spot(s); ads.wall(p, n, [[u, v + h], [u + w, v + h], [u + w, v], [u, v]], [seed, bright, w, h], [1, 1, 1], p.map((q) => placed(b, q))); };
 
   if (road.length) lots.sort((p, q) => p.s - q.s); // along the road, so that a cut-off piece is one stretch of it
   for (const b of lots) {
     const tint = paint[Math.floor(b.seed * 97) % paint.length];
-    block(b, 0, 0, b.w, b.l, 0, b.h, b.kind, b.seed, tint);
+    if (b.kind === 4) { pictured(b, 8 + Math.floor(b.seed * 53) % 6); tiled(b); continue; }
+    const photo = b.s >= 0 && b.kind < 3, luck = b.seed * 47 % 1;
+    if (photo) { pictured(b, b.kind === 0 ? (luck < 0.5 ? 6 : 7) : b.h > 20 ? [1, 3, 4, 5, 6, 7, 2, 0][Math.floor(luck * 8)] : [6, 7, 2, 7, 6, 1, 3][Math.floor(luck * 7)]); block(b, 0, 0, b.w - 0.02, b.l - 0.02, b.h - 0.05, b.h, 8, b.seed, tint); } else block(b, 0, 0, b.w, b.l, 0, b.h, b.kind, b.seed, tint);
     if (b.kind === 3) { block(b, 0, 0, b.w * 0.6, b.l * 0.6, b.h, b.h + 5, 8, b.seed, tint); continue; }
     if (b.s < 0) { if (b.seed > 0.5) block(b, b.w * 0.2, b.l * 0.1, 5, 6, b.h, b.h + 3.2, 8, b.seed, tint); continue; }
     // parapet, stair house, tanks and coolers on the roof
@@ -165,12 +200,12 @@ function dress(road: Route, lots: Lot[], sheet: Sheet, neon = 0.3): City {
     const deck = road.height(b.s), side = Math.sign(b.d), first = Math.abs(b.d) < road.edge(b.s) + 17;
     if (!first) continue;
     // things that stick out of the two walls a driver sees: balconies, ledges, coolers, pipes
-    const lo = Math.max(3, deck - 9), hi = Math.min(b.h - 0.4, deck + 30), fh = b.kind === 0 ? 2.9 : b.kind === 1 ? 3.5 : 3.1, grey = [0.3, 0.3, 0.29];
+    const lo = Math.max(3, deck - 9), hi = Math.min(b.h - 0.4, deck + 30), fh = b.kind === 0 ? b.h / Math.max(1, Math.round(b.h / 3.2)) : b.kind === 1 ? 3.5 : 3.1, grey = [0.3, 0.3, 0.29];
     for (const face of [0, 1]) {
       // face 0 looks at the road, face 1 back at the driver
       const long = face ? b.w : b.l, out = face ? b.l / 2 : -side * b.w / 2, way = face ? 1 : -side;
       const stick = (u: number, wide: number, deep: number, y0: number, y1: number, kind: number, t: number[], off = 0): void => { const v = out + way * (deep / 2 + off); if (face) block(b, u, v, wide, deep, y0, y1, kind, r.next(), t); else block(b, v, u, deep, wide, y0, y1, kind, r.next(), t); };
-      for (let y = Math.ceil(lo / fh) * fh; y < hi - fh * 0.6; y += fh) {
+      if (!photo || b.kind === 0) for (let y = Math.ceil(lo / fh) * fh; y < hi - fh * 0.6; y += fh) {
         if (b.kind === 0 && !face) {
           stick(0, long, 1.15, y - 0.2, y, 8, tint); stick(0, long, 0.1, y, y + 1.12, 8, tint, 1.05); stick(0, long, 0.16, y + 1.12, y + 1.17, 8, grey, 1.02);
           const n = Math.max(1, Math.floor(long / 5.6)), w = long / n;
@@ -198,5 +233,6 @@ function dress(road: Route, lots: Lot[], sheet: Sheet, neon = 0.3): City {
     }
   }
   // near things first, so what they cover is never worked out
-  return { meshes: ads.pos.length ? [walls.raw('wall', -1), ads.raw('advert', -1)] : [walls.raw('wall', -1)], lots };
+  const own = (b: Boxes, stuff: string): Raw[] => b.pos.length ? [b.raw(stuff, -1)].map((r) => { r.attrs.data = r.attrs.info; delete r.attrs.info; delete r.attrs.tint; return r; }) : [];
+  return { meshes: [...(walls.pos.length ? [walls.raw('wall', -1)] : []), ...own(fronts, 'area-wall'), ...own(roofs, 'area-home'), ...(ads.pos.length ? [ads.raw('advert', -1)] : [])], lots };
 }
