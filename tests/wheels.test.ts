@@ -40,3 +40,10 @@ test('the more a car is damaged, the worse it goes, stops and corners', (t) => {
     before = { sixty, stop, side };
   }
 });
+
+test('however broken the wheels are, the car goes the way you steer, from a stop too', (t) => {
+  for (const [name, bust] of [['front left', [0.9, 0, 0, 0]], ['front left gone', [GONE, 0, 0, 0]], ['both left', [0.9, 0, 0.9, 0]]] as const) for (const side of [1, -1]) {
+    const c = setup('grip', 0, null); c.repair(); bust.forEach((b, i) => { c.bust[side > 0 ? i : i ^ 1] = b; }); c.pull = -side; run(c, null, 3, { ...idle(), throttle: 0.6, steer: side }, () => {}); const yaw = c.pose.yaw * 180 / Math.PI * side;
+    t.diagnostic(`${name}, steering away from it: ${yaw.toFixed(0)} deg in 3 s`); assert.ok(yaw > (name === 'both left' ? 30 : 90));
+  }
+});

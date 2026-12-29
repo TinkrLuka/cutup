@@ -22,7 +22,7 @@ export const GROUPS = {
     keyRate: ['Key turn-in speed', 7, 1, 20], keyRateFast: ['Turn-in lost at speed', 1.9, 0, 6], backRate: ['Key return speed', 10.5, 1, 25], backRateFast: ['Return lost at speed', 0.6, 0, 9],
     stickRate: ['Stick speed', 14, 2, 40], smallSteer: ['Small input strength', 0.55, 0.1, 1], fastFrom: ['"High speed" starts (m/s)', 12, 0, 60], fastTo: ['"High speed" is full (m/s)', 70, 20, 120],
     fastGrip: ['Extra grip at speed', 0.08, 0, 1], lockUse: ['Steering range used', 1.06, 0.3, 2], lockUseFast: ['Extra range at speed', 0.04, 0, 1], wheelTurn: ['Front wheel turn speed', 9, 1, 30],
-    catchLock: ['Extra lock to catch slides', 0.32, 0, 0.8], pushLock: ['Extra lock to push slides', 0.1, 0, 0.8], bentPull: ['Pull from bent wheels', 0.35, 0, 2],
+    catchLock: ['Extra lock to catch slides', 0.32, 0, 0.8], pushLock: ['Extra lock to push slides', 0.1, 0, 0.8], bentPull: ['Pull from bent wheels', 0.14, 0, 2],
     alignGain: ['Straighten strength', 2.1, 0, 8], alignMax: ['Straighten limit', 4.2, 0, 15], alignFrom: ['Straighten starts (m/s)', 14, 0, 40], alignFull: ['Straighten full (m/s)', 30, 5, 60], releaseTime: ['Straighten delay', 0.12, 0.01, 1],
   },
   'Stability detail': {
