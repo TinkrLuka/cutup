@@ -11,7 +11,7 @@ export const GROUPS = {
   'Pedals': {
     gasOn: ['Gas press speed', 9, 1, 40], gasOff: ['Gas release speed', 14, 1, 40], brakeOn: ['Brake press speed', 10, 1, 40], brakeOff: ['Brake release speed', 16, 1, 40],
     brakeForce: ['Brake force', 1.25, 0.2, 3], abs: ['Anti-lock limit', 0.96, 0.3, 2], handbrakeForce: ['Handbrake force', 5, 0, 20],
-    engineBrake: ['Engine braking', 0.1, 0, 0.6], driveLoss: ['Power reaching wheels', 0.9, 0.2, 1.5], hurtPower: ['Power lost when damaged', 0.55, 0, 1],
+    engineBrake: ['Engine braking', 0.1, 0, 0.6], driveLoss: ['Power reaching wheels', 0.9, 0.2, 1.5], hurtPower: ['Power lost when damaged', 0.8, 0, 1],
   },
   'Gearbox': {
     upBase: ['Upshift point, light gas', 0.62, 0.3, 0.95], upGas: ['Upshift point added by gas', 0.345, 0, 0.5], downBase: ['Downshift point', 0.42, 0.1, 0.6], downBrake: ['Downshift added by brake', 0.2, 0, 0.35],

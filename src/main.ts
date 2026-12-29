@@ -29,7 +29,7 @@ import { COP } from './render/copCar.ts';
 import type { Wearing } from './garage/looks.ts';
 import { RAIN_WORDS, Shower } from './render/shower.ts';
 import { Effects, crackedGlassMaterial } from './render/effects.ts';
-import { STEP, type Pose } from './sim/car.ts';
+import { GONE, JAMMED, STEP, type Pose } from './sim/car.ts';
 import { K, K_START } from './sim/knobs.ts';
 import { daylight, live, street } from './render/rx7Coat.ts';
 import { SPECS, type PresetId } from './sim/params.ts';
@@ -412,6 +412,26 @@ async function boot(): Promise<void> {
       effects.puff(car.wheelX[i] - ox, 0.12, car.wheelZ[i] - oz, car.vx * v + (Math.random() - 0.5) * 1.5, 0.6 + Math.random() * 1.3, car.vz * v + (Math.random() - 0.5) * 1.5, 0.5, 0.35 + car.speed * 0.006, Math.min(0.09, car.speed * 0.0016) * (1 + (shower?.weather.rain ?? 0) * 0.8), 0.5);
     }
   };
+  /** The car drives on the wheels you see: whatever a crash did to them, the physics gets. */
+  const CORNER = ['Front left', 'Front right', 'Rear left', 'Rear right'], sag = { pitch: 0, roll: 0, drop: 0 }; let rubAt = 0;
+  const limping = (dt: number): void => {
+    let pitch = 0, roll = 0, drop = 0, broken = 0; rubAt -= dt; const rub = rubAt <= 0; if (rub) rubAt = 0.03;
+    for (let i = 0; i < 4; i++) {
+      const was = car.bust[i], b = settings.damage > 0 ? model.damage.wheelBust(i) : 0; car.bust[i] = b;
+      if (b >= GONE && was < GONE) hud.toast(`${CORNER[i]} wheel is gone. R for a repair`); else if (b >= JAMMED && was < JAMMED) hud.toast(`${CORNER[i]} wheel is jammed. R for a repair`);
+      if (b < JAMMED) continue;
+      broken++;
+      const low = b >= GONE ? 1 : 0.3; pitch += (i < 2 ? -1 : 1) * low * 0.024; roll += (i & 1 ? 1 : -1) * low * 0.034; drop += low * 0.035;
+      if (!rub || sim.tumbling || car.speed < 3) continue;
+      const x = car.wheelX[i] - ox, z = car.wheelZ[i] - oz;
+      if (b >= GONE) { effects.spark(x, 0.05, z, car.vx * 0.6 + Math.random() * 3 - 1.5, 0.6 + Math.random() * 2.4, car.vz * 0.6 + Math.random() * 3 - 1.5); if (car.speed > 12) effects.spark(x, 0.05, z, car.vx * 0.5 + Math.random() * 4 - 2, 1 + Math.random() * 2, car.vz * 0.5 + Math.random() * 4 - 2); }
+      else if (Math.random() < 0.5) effects.puff(x, 0.12, z, car.vx * 0.25, 0.7, car.vz * 0.25, 0.62, 0.35, 0.22, 0.9);
+    }
+    let off = 0; if (settings.damage > 0) for (const p of model.damage.parts) if (p.gone) off++;
+    car.torn = Math.min(1, off / 8);
+    if (broken >= 2) car.dead = true; // nobody drives home on two wheels
+    const k = Math.min(1, dt * 8); sag.pitch += (pitch - sag.pitch) * k; sag.roll += (roll - sag.roll) * k; sag.drop += (drop - sag.drop) * k;
+  };
   const smoke = (dt: number): void => {
     spray(dt);
     smokeAt -= dt;
@@ -504,9 +524,10 @@ async function boot(): Promise<void> {
       model.root.position.set(x, 0, z);
       model.root.rotation.set(0, -view.yaw, 0);
     }
-    model.body.position.y = view.heave;
-    model.body.rotation.x = view.pitch;
-    model.body.rotation.z = view.roll;
+    // a corner without its wheel sits down
+    model.body.position.y = view.heave - sag.drop;
+    model.body.rotation.x = view.pitch + sag.pitch;
+    model.body.rotation.z = view.roll - sag.roll;
     if (model.contact) model.contact.visible = !tumbling;
     model.cabin.visible = rig.mode === 'chase' || tumbling;
     for (let i = 0; i < 4; i++) {
@@ -586,6 +607,7 @@ async function boot(): Promise<void> {
       if (car.pose.s > road.finish) { car.place(road, 12, 0, 14); rig.snap(); skids.clear(); }
     }
     if (ran) input.consumed();
+    limping(simDt);
     if (car.dead && !wrecked) { wrecked = true; hud.hold(PHONE ? 'Your car is wrecked. Tap Reset for a new one' : 'Your car is wrecked. Press R for a new one'); }
     smoke(simDt);
     loose(simDt);

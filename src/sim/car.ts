@@ -53,6 +53,10 @@ const STEER_HELP = 0.38, STEER_HELP_FAST = 0.22;
 /** share of front braking given up for turning */
 const BRAKE_TURN = 0.2;
 
+/** how bent a wheel must be before it no longer turns, and the number for one that is not there any more */
+export const JAMMED = 0.7, GONE = 2;
+const BENT_TOE = 0.05;
+
 export class Car {
   readonly pose = newPose();
   readonly prev = newPose();
@@ -115,6 +119,10 @@ export class Car {
   loose = 0;
   /** damage, 1 = finished */
   hurt = 0;
+  /** each wheel, front left to rear right: 0 straight, up to JAMMED bent and wobbling, from there on stuck against the car, GONE = torn off */
+  readonly bust = new Float32Array(4);
+  /** panels that came off: the wind gets into the holes, 0..1 */
+  torn = 0;
   /** bent wheels pull to one side */
   pull = 0;
   dead = false;
@@ -222,6 +230,7 @@ export class Car {
     this.beta = beta; this.lever = input.handbrake;
     const slide = forward ? smooth(Math.abs(beta), K.slideFrom, K.slideFull) : 0;
     const awake = this.dazed > 0 ? 0.12 : 1;
+    const worn = smooth(this.hurt, 0.08, 1); // scratches are free, real damage is felt everywhere
 
     // ---- pedals: quick ramps that start on the very step the key is read
     const reverse = this.gear < 0;
@@ -337,6 +346,15 @@ export class Car {
     load[0] = frontAxle / 2 + df; load[1] = frontAxle / 2 - df;
     load[2] = rearAxle / 2 + dr; load[3] = rearAxle / 2 - dr;
 
+    const worst = Math.max(this.bust[0], this.bust[1], this.bust[2], this.bust[3]);
+    if (worst > 0) {
+      help *= 1 - 0.55 * Math.min(1, worst); // no computer drives a car straight on a broken axle
+      for (let i = 0; i < 4; i++) {
+        const b = this.bust[i];
+        if (b >= GONE) { load[i] *= 0.8; if (this.speed > 3) this.scrape = Math.max(this.scrape, 0.55); } // that corner slides on bare metal
+        else if (b > 0 && b < JAMMED) { const hop = Math.sin(pose.spin[i]) * b; load[i] *= 1 + hop * 0.7; this.shv += hop * Math.min(1, this.speed / 25) * 1.1 * dt * 60 * 0.03; } // hops once a turn
+      }
+    }
     this.drivetrain(input, slide, dt);
 
     // ---- tires, at 480 Hz
@@ -348,7 +366,7 @@ export class Car {
     const clutch = this.shifting > 0 || input.handbrake > 0.5 ? 0 : 1;
     const engineT = clutch ? this.engineTorque() * ratio * K.driveLoss * (1 - this.ease) : 0;
     const engineI = clutch * spec.engineInertia * ratio * ratio;
-    const brakeForce = this.brake * mass * spec.brakeDecel * K.brakeForce * tune.brakes;
+    const brakeForce = this.brake * mass * spec.brakeDecel * K.brakeForce * tune.brakes * (1 - 0.3 * worn);
     const cs = Math.cos(pose.steer);
     const sn = Math.sin(pose.steer);
     const half = spec.track / 2;
@@ -374,11 +392,13 @@ export class Car {
         const cl = u - this.yawRate * oy;
         const ct = v + this.yawRate * ox;
         const wl = front ? cl * cs + ct * sn : cl;
-        const wt = front ? -cl * sn + ct * cs : ct;
+        // a bent wheel points outward a little: it rubs sideways and tugs the car to its side
+        const bad = this.bust[i], stuck = bad >= JAMMED, toe = bad > 0 && !stuck ? (i & 1 ? 1 : -1) * bad * BENT_TOE : 0;
+        const wt = (front ? -cl * sn + ct * cs : ct) - wl * toe;
         const Fz = load[i];
         const vref = Math.max(Math.abs(wl), 3);
-        const mu = tune.grip * agile * (front ? 1 : tune.rearGrip * tail * loosen)
-          * (1 - spec.loadSensitivity * clamp(Fz / nominal - 1, -1, 1.5));
+        const mu = (1 - 0.16 * worn) * tune.grip * agile * (front ? 1 : tune.rearGrip * tail * loosen)
+          * (1 - spec.loadSensitivity * clamp(Fz / nominal - 1, -1, 1.5)) * (bad >= GONE ? 0.5 : stuck ? 0.6 : 1 - 0.4 * bad);
         const peak = mu * Fz;
         const ap = front ? spec.alphaFront : spec.alphaRear;
         const kx = 1 / (vref * spec.slipPeak);
@@ -391,7 +411,7 @@ export class Car {
         const share = front ? spec.frontDrive : 1 - spec.frontDrive;
         const latUse = Math.min(1, Math.abs(ny));
         const spare = Math.max(K.minSide, Math.sqrt(1 - latUse * latUse));
-        let drive = engineT * share * 0.5;
+        let drive = stuck ? 0 : engineT * share * 0.5;
         if (drive * ratio > 0) {
           const plain = spec.tractionStraight + (spec.tractionSlide - spec.tractionStraight) * slide;
           const tc = plain - Math.max(0, plain - 0.99) * this.nitro * (1 - slide); // nitro is let in only as fast as the tires can take it
@@ -401,6 +421,7 @@ export class Car {
         const I = spec.wheelInertia + (share > 0 ? engineI * share * 0.5 : 0);
         let stop = brakeForce * (front ? spec.brakeFront : 1 - spec.brakeFront) * 0.5 * R;
         stop = Math.min(stop, peak * R * K.abs * spare * (front ? 1 - BRAKE_TURN * this.hold : 1)); // ABS, and it leaves the front tires room to steer
+        if (bad > 0) stop += stuck ? 1e6 : bad * bad * peak * R * 0.35; // rubs on the arch, or does not turn at all
         if (!front) stop += input.handbrake * tune.handbrake * mass * K.handbrakeForce * R;
 
         // Solve wheel speed implicitly so stiff tires can never blow up.
@@ -433,7 +454,7 @@ export class Car {
         }
       }
 
-      const drag = 0.5 * K.airDensity * spec.dragArea * tune.drag * this.speed;
+      const drag = 0.5 * K.airDensity * spec.dragArea * tune.drag * (1 + 0.25 * worn + 0.7 * this.torn) * this.speed;
       const roll = K.rollingDrag * total / Math.max(this.speed, 2);
       // eased off by itself in a bend, or pushed along by the gas in a held drift: along the way it travels, not the nose
       const along = (mass * (-K.bendSlow * this.over + 9 * K.shiftKeep * drift * this.throttle * Math.min(1, Math.abs(beta) * 2.5))) / Math.max(this.speed, 4);
@@ -508,6 +529,7 @@ export class Car {
 
   private lock(i: number, j: number, amount: number): void {
     const w = this.wheelW;
+    if (this.bust[i] >= JAMMED || this.bust[j] >= JAMMED) return; // the shaft to that wheel is broken
     const half = (w[i] - w[j]) * 0.5 * amount;
     w[i] -= half;
     w[j] += half;
@@ -526,6 +548,7 @@ export class Car {
     const { spec, tune } = this;
     if (this.limitCut > 0) return 0;
     const full = this.torqueShape(this.rpm) * this.torquePeak * tune.power * (1 + K.nosPower * spec.bottlePower * this.nitro) * (1 - K.hurtPower * Math.min(1, this.hurt));
+    if (this.hurt > 0.55 && Math.sin(this.pose.spin[2] * 0.37) + Math.sin(this.pose.spin[2] * 0.113) > 2.6 - this.hurt * 1.6) return 0; // coughs
     const drag = K.engineBrake * this.torquePeak * tune.power * (this.rpm / spec.redline);
     if (this.rpm <= spec.idle * 1.05 && this.throttle < 0.02) return 0;
     return full * (1 - spec.boostHelp * (1 - this.boost)) * this.throttle - drag * (1 - this.throttle);
@@ -646,7 +669,7 @@ export class Car {
     this.wheelSlip.fill(Math.min(3, Math.abs(this.v) * 0.4));
   }
 
-  repair(): void { this.hurt = this.pull = 0; this.dead = false; }
+  repair(): void { this.bust.fill(0); this.torn = 0; this.hurt = this.pull = 0; this.dead = false; }
 
   /** Push the car with a hit at a world point. Returns nothing; velocities change. */
   impulse(px: number, pz: number, jx: number, jz: number, turn: number): void {
