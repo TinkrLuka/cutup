@@ -102,7 +102,8 @@ function homeLook(): THREE.MeshBasicNodeMaterial {
       c.assign(mix(rock, vec3(0.02), hole)); shine.assign(mix(rock.mul(vec3(1, 0.77, 0.48)).mul(wash).mul(sill.mul(-0.5).add(1)).mul(0.95), mix(glassy, vec3(0.05, 0.045, 0.04), bar), hole)); gloss.assign(hole);
     });
     // a road may lead through the hills: they open up before you
-    If(is(HILL).and(positionWorld.sub(cameraPosition).length().lessThan(170)), () => { Discard(); });
+    // hills are a backdrop for the town they stand around: never from behind, never close by
+    If(is(HILL).and(positionWorld.sub(cameraPosition).length().lessThan(230).or(dot(eye, normalWorldGeometry).greaterThan(-0.02))), () => { Discard(); });
     If(is(HILL), () => { const t: N = map4(grime.wear, at.yx.div(210)).toVar(); c.assign(vec3(0)); shine.assign(mix(vec3(0.0075, 0.0105, 0.0125), vec3(0.016, 0.021, 0.028), p.y.mul(0.8).add(t.y.mul(0.4)))); });
     const light: N = lightOn(at, n).toVar(), flat: N = float(1).sub(abs(dot(eye, normalWorldGeometry))).pow(3);
     // wet tiles and glass take up the glow of the sky over the city
