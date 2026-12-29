@@ -127,15 +127,22 @@ export function castle(g: Ground, x: number, y: number, a: number): void {
 
 /** A tower of steel beams on four legs, orange and white, lit from inside. */
 export function steelTower(g: Ground, x: number, y: number, a: number, high: number, foot: number): void {
-  const { metal, glow } = g, P = placer({ x, y, a }), half = (h: number): number => { const t = h / high; return foot / 2 * Math.max(0.018, 0.1 * (1 - t) + 0.9 * (1 - t) ** 3.1); }, ORANGE = [0.95, 0.24, 0.05, -5], PALE = [0.9, 0.8, 0.66, -5];
+  const { metal, glow } = g, P = placer({ x, y, a }), half = (h: number): number => { const t = h / high; return foot / 2 * Math.max(0.018, 0.1 * (1 - t) + 0.9 * (1 - t) ** 3.1); }, lit = (h: number, pale: boolean): number[] => { const k = 2.6 + 9 * (h / high) ** 0.8; return pale ? [0.86, 0.66, 0.44, -k * 0.8] : [0.9, 0.22, 0.04, -k]; }, ORANGE = lit(high, false); // the lamps stand inside it, so the top shines like the foot
   const floors = 26, levels = Array.from({ length: floors + 1 }, (_, i) => high * 0.9 * (1 - (1 - i / floors) ** 1.25)), q: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  for (let i = 0; i < floors; i++) { const h0 = levels[i], h1 = levels[i + 1], w0 = half(h0), w1 = half(h1), c = Math.floor(h0 / high * 11) % 2 ? PALE : ORANGE, r = 0.18 + 1.05 * (1 - h0 / high) ** 2;
-    q.forEach(([u, v], k) => { const [u2, v2] = q[(k + 1) % 4], leg = i < 5; metal.pipe(P(u * w0, v * w0, h0), P(u * w1, v * w1, h1), r, 4, c, r * 0.94); metal.pipe(P(u * w1, v * w1, h1), P(u2 * w1, v2 * w1, h1), r * 0.5, 4, c);
-      if (!leg) { metal.pipe(P(u * w0, v * w0, h0), P(u2 * w1, v2 * w1, h1), r * 0.36, 3, c); metal.pipe(P(u2 * w0, v2 * w0, h0), P(u * w1, v * w1, h1), r * 0.36, 3, c); }
-      else { const t = 0.36, i0: V = P(u * w0 + (u2 - u) * w0 * t * 0.5, v * w0 + (v2 - v) * w0 * t * 0.5, h0), i1 = P(u * w1 + (u2 - u) * w1 * t * 0.5, v * w1 + (v2 - v) * w1 * t * 0.5, h1), j0 = P(u2 * w0 + (u - u2) * w0 * t * 0.5, v2 * w0 + (v - v2) * w0 * t * 0.5, h0), j1 = P(u2 * w1 + (u - u2) * w1 * t * 0.5, v2 * w1 + (v - v2) * w1 * t * 0.5, h1); metal.pipe(i0, i1, r * 0.7, 4, c); metal.pipe(j0, j1, r * 0.7, 4, c); metal.pipe(P(u * w0, v * w0, h0), i1, r * 0.4, 3, c); metal.pipe(P(u2 * w0, v2 * w0, h0), j1, r * 0.4, 3, c); } });
+  // the four legs up to where they meet: each a square cage of angle steel, corner posts with crosses between them on every side
+  const join = levels[5], thick = (h: number): number => 8.6 - 5.2 * Math.min(1, h / join), panels = 15; for (const [u, v] of q) for (let i = 0; i < panels; i++) {
+    const h0 = join * i / panels, h1 = join * (i + 1) / panels, pale = Math.floor((h0 + h1) / 2 / high * 11) % 2 === 1, c = lit(h0, pale), post = 0.4 - 0.12 * i / panels, on = (h: number, k: number): V => { const w = half(h), s = thick(h), [i, j] = [[0, 0], [1, 0], [1, 1], [0, 1]][k]; return P(u * (w - i * s), v * (w - j * s), h); };
+    for (let k = 0; k < 4; k++) { const n = (k + 1) % 4, A = on(h0, k), B = on(h0, n), C = on(h1, n), D = on(h1, k), M: V = [(D[0] + C[0]) / 2, (D[1] + C[1]) / 2, h1]; metal.pipe(A, D, post, 6, c); metal.pipe(D, C, 0.15, 4, c); metal.pipe(A, C, 0.13, 4, c); metal.pipe(B, D, 0.13, 4, c); if (i < 6) { const E: V = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, h0], X: V = [(E[0] + M[0]) / 2, (E[1] + M[1]) / 2, (h0 + h1) / 2]; metal.pipe(E, X, 0.08, 4, c); } }
+    if (!i) for (let k = 0; k < 4; k++) { const f = on(0, k); metal.box(f[0], f[1], 0, a, 2.2, 2.2, 0.9, [0.42, 0.41, 0.38, -0.8]); } }
+  for (let i = 0; i < floors; i++) { const h0 = levels[i], h1 = levels[i + 1], w0 = half(h0), w1 = half(h1), c = lit(h0, Math.floor(h0 / high * 11) % 2 === 1), r = 0.18 + 1.05 * (1 - h0 / high) ** 2;
+    q.forEach(([u, v], k) => { const [u2, v2] = q[(k + 1) % 4];
+      if (i < 5) { if (i < 2) return; const s = i === 4 ? 3.4 : 2.6, N = Math.max(4, Math.round(w1 / 2)); for (const z of [0, -s]) metal.pipe(P(u * w1, v * w1, h1 + z), P(u2 * w1, v2 * w1, h1 + z), 0.26, 5, c); for (let j = 0; j < N * 2; j++) { const at = (t: number, z: number): V => P((u + (u2 - u) * t) * w1, (v + (v2 - v) * t) * w1, h1 + z), t0 = j / N / 2, t1 = (j + 1) / N / 2; metal.pipe(at(t0, j % 2 ? 0 : -s), at(t1, j % 2 ? -s : 0), 0.12, 4, c); } return; } // girders between the legs
+      const pale = Math.floor(h0 / high * 11) % 2 === 1, g2 = pale ? [1, 0.6, 0.3, 0.62] : [1, 0.3, 0.05, 0.85], shine = glow; // far up the lamps inside are all you see
+      shine.pipe(P(u * w0, v * w0, h0), P(u * w1, v * w1, h1), r * 0.62, 6, g2, r * 0.58); shine.pipe(P(u * w1, v * w1, h1), P(u2 * w1, v2 * w1, h1), r * 0.34, 4, g2);
+      const m = 2; for (let j = 0; j < m; j++) { const a0 = j / m, a1 = (j + 1) / m, S = (t: number, w: number, h: number): V => P((u + (u2 - u) * t) * w, (v + (v2 - v) * t) * w, h); shine.pipe(S(a0, w0, h0), S(a1, w1, h1), r * 0.2, 4, g2); shine.pipe(S(a1, w0, h0), S(a0, w1, h1), r * 0.2, 4, g2); if (j) shine.pipe(S(a0, w0, h0), S(a0, w1, h1), r * 0.24, 4, g2); } });
   }
   for (const [h, w, t] of [[high * 0.45, 22, 9], [high * 0.75, 11, 6]]) { metal.box(x, y, h, a, w, w, t, [0.8, 0.78, 0.74, -3], true); for (const z of [0.25, 0.62]) glow.box(x, y, h + t * z, a, w + 0.15, w + 0.15, t * 0.16, [1, 0.86, 0.6, 3.2]); }
-  metal.pipe([x, y, high * 0.9], [x, y, high], 0.9, 6, ORANGE, 0.3); glow.box(x, y, high, a, 1.2, 1.2, 1.2, [1, 0.05, 0.02, 14]); g.halo.push([x, y, high * 0.3, 1, 0.42, 0.12, 60], [x, y, high * 0.62, 1, 0.42, 0.12, 40]);
+  metal.pipe([x, y, high * 0.9], [x, y, high], 0.9, 6, ORANGE, 0.3); glow.box(x, y, high, a, 1.2, 1.2, 1.2, [1, 0.05, 0.02, 14]);
   for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2; g.sources.push({ x: x + Math.cos(t) * foot * 0.6, y: y + Math.sin(t) * foot * 0.6, h: 11, c: [1, 0.5, 0.2], power: 1.1 }); }
 }
 
