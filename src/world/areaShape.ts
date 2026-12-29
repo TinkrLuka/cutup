@@ -302,9 +302,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   /** the street of shops below the mountain */
   const main = retro ? map.streets.filter((s) => s.n?.includes('139') && s.w < 5) : []; if (retro) arcades(homes, main, (x, y) => f(x, y) < -0.9 && !gone(x, y, -6) && !houseAt(x, y, map.houses[0]));
   /** no shop twice within a few minutes' walk, and no two of a kind next to each other */
-  const known: { k: number; x: number; y: number }[] = [], other = (k: number, x: number, y: number): (typeof SHOPS)[number] => {
-    let best = k, most = -1; for (let t = 0; t < SHOPS.length && most < 1; t++) { const j = (k + t * 7) % SHOPS.length; let free = 1; for (const q of known) { const d = Math.hypot(q.x - x, q.y - y); if (q.k === j) free = Math.min(free, d / 130); else if (SHOPS[q.k].room === SHOPS[j].room) free = Math.min(free, d / 42); } if (free > most) { most = free; best = j; } }
-    known.push({ k: best, x, y }); return SHOPS[best]; };
+  const known = new Map<string, { k: number; x: number; y: number }[]>(), other = (k: number, x: number, y: number): (typeof SHOPS)[number] => {
+    const X = Math.floor(x / 130), Y = Math.floor(y / 130), near = new Float64Array(SHOPS.length).fill(1e9); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of known.get(`${X + i},${Y + j}`) ?? []) near[q.k] = Math.min(near[q.k], Math.hypot(q.x - x, q.y - y));
+    let best = k, most = -1; for (let t = 0; t < SHOPS.length && most < 1; t++) { const j = (k + t * 7) % SHOPS.length; let free = Math.min(1, near[j] / 130); for (let q = 0; q < SHOPS.length; q++) if (q !== j && SHOPS[q].room === SHOPS[j].room) free = Math.min(free, near[q] / 42); if (free > most) { most = free; best = j; } }
+    const key = `${X},${Y}`, list = known.get(key); if (list) list.push({ k: best, x, y }); else known.set(key, [{ k: best, x, y }]); return SHOPS[best]; };
   /** the pale corner house under the clock */
   const clock = map.marks?.find((m) => m[0] === 'clock');
   for (const [no, h] of map.houses.entries()) {
@@ -440,6 +441,12 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     let best = 9, line: { p: Spot[]; layer: number } | null = null, mid = 0; const [X0, Y0] = map.girders; for (const r of map.rails) if (r.layer === 2) { let run = 0; for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], b = r.p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < L; s += 2) { const d = Math.hypot(a[0] + (b[0] - a[0]) * s / L - X0, a[1] + (b[1] - a[1]) * s / L - Y0); if (d < best) { best = d; line = r; mid = run + s; } } run += L; } }
     if (line) { const { p, layer } = line, long = p.reduce((s, q, i) => i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0), z = 8.1 + (layer - 1) * 5, on = (s: number): Spot => { for (let i = 1; i < p.length; i++) { const L = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (s <= L || i === p.length - 1) return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * s / L, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * s / L]; s -= L; } return p[0]; };
       for (let s = Math.max(10, mid - 90); s < Math.min(long - 10, mid + 90); s += 20) { const q = on(s - 9.7), w = on(s + 9.7), t = Math.atan2(w[0] - q[0], w[1] - q[1]), x = (q[0] + w[0]) / 2, y = (q[1] + w[1]) / 2; walls.box(x, y, z, t, 2.9, 19.4, 3.1, [0.3, 1, 3.1, 19], [0.56, 0.57, 0.57]); metal.box(x, y, z + 0.62, t, 2.96, 19.42, 0.24, [0.78, 0.6, 0.05, 0.4]); metal.box(x, y, z + 2.8, t, 2.96, 19.42, 0.12, [0.78, 0.6, 0.05, 0.4]); } } }
+
+  // ---- where the road out begins: yellow drums before the ends of its walls, a striped board on each, and light between the last lamp of the town and the first of the road
+  for (const g of gates) { const c = Math.cos(g.a), s = Math.sin(g.a), at = (o: number, l: number): Spot => [g.x + c * o + s * l, g.y - s * o + c * l];
+    for (const o of [-3.5, 3.5]) for (const [l, power] of [[-21, 0.3], [-10, 0.15]]) { const p = at(o, l); sources.push({ x: p[0], y: p[1], h: 9, c: [1, 0.95, 0.88], power }); }
+    for (const e of [-1, 1]) { for (const [l, o] of [[-0.5, 6.42], [-1.25, 6.42]]) { const p = at(e * o, l); metal.pipe([p[0], p[1], 0], [p[0], p[1], 0.86], 0.35, 16, [0.74, 0.5, 0.02, -0.4]); for (const z of [0.3, 0.6]) metal.pipe([p[0], p[1], z], [p[0], p[1], z + 0.1], 0.356, 16, [0.62, 0.62, 0.6, -0.4]); metal.pipe([p[0], p[1], 0.86], [p[0], p[1], 0.9], 0.36, 16, [0.05, 0.05, 0.05, 0.4], 0.02); }
+      const q = at(e * 6.42, -0.06); metal.box(q[0], q[1], 0.95, g.a, 0.56, 0.05, 0.86, DARK, true); for (let k = -2; k < 5; k++) { const z = (u: number): number => Math.max(0.98, Math.min(1.78, 0.98 + k * 0.2 + u * e)), a0 = z(-0.12), a1 = z(0.12), b0 = Math.max(0.98, Math.min(1.78, a0 + 0.1)), b1 = Math.max(0.98, Math.min(1.78, a1 + 0.1)), P = (u: number, h: number): V => [q[0] + c * u - s * 0.03, q[1] - s * u - c * 0.03, h]; if (b0 - a0 + b1 - a1 < 0.02) continue; metal.at(q[0], q[1]).quad(P(-0.25, a0), P(0.25, a1), P(0.25, b1), P(-0.25, b0), [-s, -c, 0], [0, 0, 1, 1], [0.85, 0.6, 0.02, -0.7]); } } }
 
   // ---- light on the ground
   for (const l of lamps) sources.push(l);
