@@ -11,6 +11,8 @@ export interface AreaMap {
   houses: AreaHouse[]; trees: Spot[]; rails: AreaLine[]; decks: AreaLine[]; water: AreaLine[]; /** outlines of ponds and moats, and of parks and woods */ ponds?: Spot[][]; greens?: Spot[][];
   /** a crossing painted all over: middle and reach */ scramble?: [number, number, number]; /** share of houses with lit signs */ signs?: number; /** how many of the places for trees have one */ green?: number; /** share of the gardens along the lanes with a tree or a tall bush at the wall */ leafy?: number;
   /** what kind of place: neon, fine, canal, bay (city), wood (Kyoto), post (post town), castle, suburb, retro (a small town's shopping street among family houses) */ style?: string; /** width of each water line that is open water between walls; the others lie under the streets */ canal?: number[]; /** where the signs are thickest */ busyAt?: Spot; /** metres east where the canal is brightest */ heart?: number;
+  /** car parks: ground you can drive all over. islands: what stands in them. bays: middle, way the nose points in degrees, 1 for lorries */ lots?: Spot[][]; islands?: Spot[][]; bays?: number[][];
+  /** roads on stilts above everything: east, north, height of the road */ ramps?: { p: [number, number, number][]; lanes: number }[];
   /** great landmarks: kind, place, heading in degrees, height or radius, width */ marks?: [string, number, number, number, number, number][];
 }
 export interface AreaLine { p: Spot[]; layer: number; lanes: number }
@@ -68,6 +70,11 @@ export function contour(f: Field, level: number, put: (x0: number, y0: number, x
   }
 }
 
+/** metres to the rim of a closed outline, above 0 inside */
+function within(p: Spot[], x: number, y: number): number {
+  let on = false, near = 1e9; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) on = !on; near = Math.min(near, toLine(x, y, a[0], a[1], b[0], b[1])); }
+  return on ? near : -near;
+}
 /** Metres to the edge of the road for every square metre: above 0 on the road, below 0 beside it. */
 export function fieldOf(map: AreaMap): Field {
   const M = BEYOND + 20, x0 = Math.floor(map.box[0]) - M, y0 = Math.floor(map.box[1]) - M, nx = Math.ceil(map.box[2]) + M - x0, ny = Math.ceil(map.box[3]) + M - y0;
@@ -75,10 +82,13 @@ export function fieldOf(map: AreaMap): Field {
   segs.forEach((s, i) => near.add(i, s[0], s[1], s[2], s[3], s[4] + DEEP));
   const each = (fn: (k: number, x: number, y: number) => void): void => { for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) fn(j * nx + i, x0 + i, y0 + j); };
   each((k, x, y) => { let v = -DEEP; for (const i of near.at(x, y)) { const s = segs[i]; v = Math.max(v, s[4] - toLine(x, y, s[0], s[1], s[2], s[3])); } first.v[k] = v; });
+  const over = (p: Spot[], more: number, fn: (k: number, d: number) => void): void => { const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]); for (let j = Math.max(0, Math.floor(Math.min(...ys) - more - y0)); j < Math.min(ny, Math.max(...ys) + more - y0); j++) for (let i = Math.max(0, Math.floor(Math.min(...xs) - more - x0)); i < Math.min(nx, Math.max(...xs) + more - x0); i++) fn(j * nx + i, within(p, x0 + i, y0 + j)); };
+  for (const p of map.lots ?? []) over(p, DEEP, (k, d) => { first.v[k] = Math.max(first.v[k], d); });
   // grow the road by ROUND and shrink it back: only the corners between two streets fill up
   const rim: number[][] = [], by = new Near(4), far = ROUND + 9; contour(first, -ROUND, (a, b, c, d) => { by.add(rim.length, a, b, c, d, far); rim.push([a, b, c, d]); });
   const out = new Float32Array(nx * ny);
   each((k, x, y) => { const v = first.v[k]; if (v <= -ROUND) { out[k] = v; return; } let e = far; for (const i of by.at(x, y)) { const s = rim[i]; e = Math.min(e, toLine(x, y, s[0], s[1], s[2], s[3])); } out[k] = e - ROUND; });
+  for (const p of map.islands ?? []) over(p, 9, (k, d) => { out[k] = Math.min(out[k], -d); });
   return { x0, y0, nx, ny, v: out };
 }
 export const depth = (f: Field, x: number, y: number): number => {

@@ -16,6 +16,7 @@ export class TownDrive {
   readonly lane: Int32Array; readonly u: Float64Array; readonly off: Float64Array; private next: Int32Array; private then: Int32Array;
   private push: Float64Array; private stuck: Float64Array; private aim: Float64Array; private tempo: Float64Array; private sulk: Float64Array; private asleep: Float64Array;
   private t: Traffic; private many: number; private on: number[][] = []; private town: Town | null = null; /** clock of the traffic lights */ clock = 0; private tick = 0;
+  /** the bay it stands in, engine off; -1: it is on its way */ readonly bay: Int32Array; private bays: number[][] = []; private taken = new Set<number>(); /** share of the bays with a car tonight */ private filled = 0.6;
   private spot: LaneSpot = { x: 0, y: 0, psi: 0 }; private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }; private pos: RoadPos = { s: 0, d: 0 };
   /** things in the way that do not follow lanes: you, and broken cars */
   private blocks: { x: number; y: number; r: number; v: number; h: number; who: number }[] = []; private me = { x: 0, y: 0 };
@@ -25,20 +26,21 @@ export class TownDrive {
 
   constructor(t: Traffic, many: number) {
     this.t = t; this.many = many; const f = (): Float64Array => new Float64Array(many);
-    this.lane = new Int32Array(many); this.next = new Int32Array(many); this.then = new Int32Array(many);
+    this.lane = new Int32Array(many); this.next = new Int32Array(many); this.then = new Int32Array(many); this.bay = new Int32Array(many).fill(-1);
     this.u = f(); this.off = f(); this.push = f(); this.stuck = f(); this.aim = f(); this.tempo = f(); this.sulk = f(); this.asleep = f();
   }
 
   /** Who is where, before anyone decides. */
   begin(road: Country, car: Car): void {
     this.clock += STEP; this.tick++;
-    if (road.town !== this.town) { this.town = road.town; this.on = road.town ? road.town.net.lanes.map(() => []) : []; }
+    if (road.town !== this.town) { this.town = road.town; this.on = road.town ? road.town.net.lanes.map(() => []) : []; this.bays = road.town?.map.bays ?? []; this.bay.fill(-1); }
     if (!road.town) return;
-    for (const l of this.on) l.length = 0; this.blocks.length = 0;
+    for (const l of this.on) l.length = 0; this.blocks.length = 0; this.taken.clear();
     const m = road.toTown(car.pose.x, car.pose.z); this.me.x = m.x; this.me.y = m.y; this.blocks.push({ x: m.x, y: m.y, r: HALF_LENGTH, v: car.speed, h: Math.atan2(car.vx, -car.vz) - road.town.psi, who: -1 });
     const t = this.t;
     for (let i = 0; i < this.many; i++) {
-      if (!t.live[i]) continue;
+      if (!t.live[i]) { this.bay[i] = -1; continue; }
+      if (this.bay[i] >= 0) { if (t.wreck[i] || t.crash.active[i + 1] || !t.town[i]) this.bay[i] = -1; else { this.taken.add(this.bay[i]); continue; } }
       if (t.town[i] && !t.wreck[i] && !t.crash.active[i + 1]) this.on[this.lane[i]].push(i);
       else { const p = road.at(t.s[i], this.pt), w = road.toTown(p.x + Math.cos(p.psi) * t.d[i], p.z + Math.sin(p.psi) * t.d[i]); if (Math.hypot(w.x - m.x, w.y - m.y) < 200) this.blocks.push({ x: w.x, y: w.y, r: t.halfLen[i], v: t.speed[i], h: p.psi + t.yaw[i] - road.town.psi, who: i }); }
     }
@@ -51,9 +53,23 @@ export class TownDrive {
     let sum = 0; const w = l.next.map((n) => { const q = this.lanes()[n], v = q.way ? 0.55 : 1.5; sum += v; return v; }); let r = rng.next() * sum; for (let i = 0; i < w.length; i++) if ((r -= w[i]) <= 0) return l.next[i]; return l.next[0];
   }
 
+  /** cars that belong in the bays around you */
+  parked(): number { let n = 0; for (const b of this.bays) if (Math.hypot(b[0] - this.me.x, b[1] - this.me.y) < REACH) n++; return Math.min(78, Math.round(n * this.filled)); }
+  /** Leave one in a free bay. They stand still, so all of them are there before you can see them. */
+  private park(i: number, rng: Rng): boolean {
+    for (let go = 0; go < 30; go++) {
+      const k = Math.floor(rng.next() * this.bays.length), b = this.bays[k]; if (this.taken.has(k)) continue; const far = Math.hypot(b[0] - this.me.x, b[1] - this.me.y); if (far > REACH || far < 7) continue;
+      this.t.left(i, !!b[3]); this.t.town[i] = 1; this.bay[i] = k; this.taken.add(k); this.t.speed[i] = 0; this.off[i] = 0; return true;
+    }
+    return false;
+  }
+  /** how many stand in bays now */
+  get standing(): number { return this.taken.size; }
+
   /** Put a new one on a lane somewhere out of sight, or anywhere while `all`. */
   spawn(i: number, rng: Rng, all = false): boolean {
     const t = this.t, lanes = this.lanes(); if (!lanes.length) return false;
+    if (this.bays.length && this.taken.size < this.parked() && this.park(i, rng)) return true;
     for (let go = 0; go < 14; go++) {
       const id = Math.floor(rng.next() * lanes.length), l = lanes[id]; if (l.turn || (!l.next.length && l.leaves < 0) || l.long < 14 || (!l.big && rng.next() < 0.35)) continue;
       const u = rng.range(5, l.long - 3), p = onLane(l, u, this.spot), far = Math.hypot(p.x - this.me.x, p.y - this.me.y);
@@ -64,7 +80,7 @@ export class TownDrive {
     return false;
   }
   private enter(i: number, id: number, u: number, rng: Rng): void {
-    this.t.town[i] = 1; this.lane[i] = id; this.u[i] = u; this.off[i] = 0; this.push[i] = 0; this.stuck[i] = 0; this.sulk[i] = 0; this.asleep[i] = 0; this.tempo[i] = rng.range(0.78, 1.22); this.next[i] = this.choose(id, rng); this.then[i] = this.next[i] >= 0 ? this.choose(this.next[i], rng) : -1; this.on[id].push(i);
+    this.t.town[i] = 1; this.bay[i] = -1; this.lane[i] = id; this.u[i] = u; this.off[i] = 0; this.push[i] = 0; this.stuck[i] = 0; this.sulk[i] = 0; this.asleep[i] = 0; this.tempo[i] = rng.range(0.78, 1.22); this.next[i] = this.choose(id, rng); this.then[i] = this.next[i] >= 0 ? this.choose(this.next[i], rng) : -1; this.on[id].push(i);
   }
   /** A car that drives in from the highway, or gets going again after a knock, takes the lane it is closest to. */
   adopt(i: number, road: Country, rng: Rng): boolean {
@@ -126,6 +142,7 @@ export class TownDrive {
   }
 
   drive(i: number, dt: number, road: Country, car: Car, rng: Rng): void {
+    if (this.bay[i] >= 0) { this.stand(i, road); return; }
     const t = this.t, lanes = this.lanes(); let l = lanes[this.lane[i]]; const v = t.speed[i];
     if ((this.tick + i) % 5 === 0) {
       const left = l.long - this.u[i], line = l.stop - this.u[i]; let [room, w] = this.look(i, l, v);
@@ -161,8 +178,12 @@ export class TownDrive {
     let yaw = h; if (road.inTown) { t.s[i] = TOWN + y; t.d[i] = x; } else { const w = road.toWorld(x, y); road.project(w.x, w.z, t.s[i], this.pos); t.s[i] = this.pos.s; t.d[i] = this.pos.d; yaw = h + road.town!.psi - road.at(this.pos.s, this.pt).psi; }
     const was = t.yaw[i], turn = Math.atan2(Math.sin(yaw - was), Math.cos(yaw - was)); t.yaw[i] = was + turn; // no jump from half a turn to minus half a turn
   }
+  private stand(i: number, road: Country): void {
+    const t = this.t, b = this.bays[this.bay[i]], h = b[2] * Math.PI / 180; t.speed[i] = 0; t.braking[i] = 0; t.signal[i] = 0;
+    if (road.inTown) { t.s[i] = TOWN + b[1]; t.d[i] = b[0]; t.yaw[i] = h; } else { const w = road.toWorld(b[0], b[1]); road.project(w.x, w.z, t.s[i], this.pos); t.s[i] = this.pos.s; t.d[i] = this.pos.d; t.yaw[i] = h + road.town!.psi - road.at(this.pos.s, this.pt).psi; }
+  }
   /** just set down: no way from before */
-  land(i: number, road: Country): void { const t = this.t; this.place(i, this.lanes()[this.lane[i]], road, 0); t.yaw[i] = Math.atan2(Math.sin(t.yaw[i]), Math.cos(t.yaw[i])); t.ps[i] = t.s[i]; t.pd[i] = t.d[i]; t.pyaw[i] = t.yaw[i]; }
+  land(i: number, road: Country): void { const t = this.t; if (this.bay[i] >= 0) this.stand(i, road); else this.place(i, this.lanes()[this.lane[i]], road, 0); t.yaw[i] = Math.atan2(Math.sin(t.yaw[i]), Math.cos(t.yaw[i])); t.ps[i] = t.s[i]; t.pd[i] = t.d[i]; t.pyaw[i] = t.yaw[i]; }
   /** metres to you */
   away(i: number, road: Country): number { const t = this.t, p = road.at(t.s[i], this.pt), w = road.toTown(p.x + Math.cos(p.psi) * t.d[i], p.z + Math.sin(p.psi) * t.d[i]); return Math.hypot(w.x - this.me.x, w.y - this.me.y); }
 }

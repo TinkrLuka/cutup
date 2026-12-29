@@ -322,7 +322,8 @@ export function bodywork(sheet: Sheet, cube: THREE.CubeTexture, r: Ride, both = 
     const mirror: N = (cubeTexture(cube, ray) as N).level(mix(float(2.6), float(1.4), mask.g)).rgb.min(6);
     // straight highlight of the nearest lamps, so far cars still catch the light
     const coat: N = f.mul(0.9).add(mix(float(0.045), float(0.07), mask.g)).mul(gloss).mul(gutter).mul(float(1).sub(dirt));
-    const brake: N = r.ride.w, on: N = mix(float(1), brake.mul(5).add(0.75), mask.b);
+    // parked, engine off: -1. Its lamps only catch what light there is
+    const brake: N = r.ride.w, off1: N = step(brake, -0.5), on: N = mix(float(1), brake.mul(5).add(0.75), mask.b).mul(float(1).sub(off1)).add(off1.mul(0.004));
     const face: N = hazed(base.mul(light).mul(gutter).mul(mix(float(1), float(0.25), mask.g)).add(mirror.mul(coat)).add(model ? mirror.mul(pic).mul(metal).mul(gutter).mul(float(1).sub(dirt)).mul(0.55) : vec3(0)).add(shine.mul(on).mul(mix(float(16), float(5), mask.b)).mul(night.mirrored.mul(3).add(1))));
     // the back of a torn or bent panel is bare dark metal, never the paint again
     return both ? mix(vec3(0.011, 0.0105, 0.01), face, float(frontFacing as N)) : face;
