@@ -2,7 +2,7 @@ import { AREAS } from '../areas/index.ts';
 import { BEYOND, depth, fieldOf, gatesOf, netOf, onLane, rimOf, type LaneSpot, type Spot, type AreaMap, type Field, type Gate, type Net } from './area.ts';
 import { Endless, Part, type Placed } from './endless.ts';
 import { GROUND, LINKS, PLACES, START, type Link } from './japan.ts';
-import { rampDown, rampUp, themeOf, type PartPlan } from './places.ts';
+import { rampDown, moodBy, rampUp, themeOf, type PartPlan } from './places.ts';
 import { Rng } from './rng.ts';
 import type { RoadPoint, RoadPos } from './road.ts';
 
@@ -75,7 +75,7 @@ export class Country extends Endless {
   }
   private wayOut(gate: number): Exit {
     const t = this.town!, g = t.gates[gate], trip = this.tripFrom(t.name, gate), w = this.toWorld(g.x, g.y); let best: Exit | null = null, room = -1e9;
-    for (let k = 0; k < 6 && room < CLEAR; k++) { const e = { gate, trip, chain: [{ part: new Part(rampUp(this.luck)), s0: 0, x: w.x, z: w.z, psi: t.psi + g.out }] }, r = Math.min(this.outside(e.chain[0]) * 2, ...this.others(gate).map((o) => apart(e.chain, o))); if (r > room) { room = r; best = e; } }
+    for (let k = 0; k < 6 && room < CLEAR; k++) { const e = { gate, trip, chain: [{ part: new Part({ ...rampUp(this.luck), ...moodBy(t.map.style), town: { x: g.x, y: g.y, out: g.out, box: t.map.box, end: false } }), s0: 0, x: w.x, z: w.z, psi: t.psi + g.out }] }, r = Math.min(this.outside(e.chain[0]) * 2, ...this.others(gate).map((o) => apart(e.chain, o))); if (r > room) { room = r; best = e; } }
     return best!;
   }
   /** least metres between a ramp, after its first bend, and the edge of the town */
@@ -105,7 +105,7 @@ export class Country extends Endless {
     const stops = t.back ? [...t.link.via].reverse() : t.link.via;
     if (t.joiner && t.i < stops.length) { t.joiner = false; return this.fresh(themeOf(stops[t.i++].theme)); }
     if (t.i < stops.length) { t.joiner = true; return this.fresh(themeOf('highway')); }
-    if (t.i === stops.length) { t.i++; return new Part(rampDown(this.luck)); }
+    if (t.i === stops.length) { t.i++; const to = AREAS[t.to], g = gatesOf(to)[t.gate]; return new Part({ ...rampDown(this.luck), ...moodBy(to.style), town: { x: g.x, y: g.y, out: g.out, box: to.box, end: true } }); }
     return null;
   }
   private fresh(theme: { make(r: Rng, lean: number): PartPlan }): Part { return new Part(theme.make(this.luck, 0)); }

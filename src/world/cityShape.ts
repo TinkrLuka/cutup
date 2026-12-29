@@ -1,5 +1,5 @@
 import type { Route } from '../sim/route.ts';
-import type { Mood } from '../sim/places.ts';
+import type { Mood, PartPlan } from '../sim/places.ts';
 import type { RoadPoint } from '../sim/road.ts';
 import { Rng } from '../sim/rng.ts';
 import { spot, type Sheet, type Sign } from './measures.ts';
@@ -28,6 +28,7 @@ export interface Plot { seed: number; rows: [number, number][]; rings: number; f
   /** metres between the road and the nearest houses, share of houses with lit boards */ gap?: [number, number]; neon?: number;
   /** other roads to keep free, and houses that stand there already */ keep?: { x: number; z: number; w: number; y: number }[]; first?: Lot[];
   /** ground that is taken: nothing is built there, and nothing is drawn for it */ taken?: Lot[];
+  /** the town this road leads to or from: it has houses of its own */ town?: PartPlan['town'];
   /** a street at ground level: its own houses stand there, so the rows behind start further out and leave the side streets open */ street?: { from: number; to: number; sides: [number, number][] } }
 
 export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, rows: [[road.parts.gate[0] + 70, road.parts.city[1]]], rings: 3, far: true, fenced: false }): City {
@@ -41,7 +42,11 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
     return Math.abs(dx * c + dz * s) < b.w / 2 + grow && Math.abs(-dx * s + dz * c) < b.l / 2 + grow;
   };
   const tail: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }; road.at(road.length, tail);
+  // a spot of this road, seen from the middle of the town: metres outside its edge
+  const { town } = plot, turned = town ? (town.end ? town.out + Math.PI - tail.psi : town.out) : 0, tc = Math.cos(turned), ts = Math.sin(turned), t0 = town ? (town.end ? [town.x - tail.x * tc + tail.z * ts, -town.y - tail.x * ts - tail.z * tc] : [town.x, -town.y]) : [0, 0];
+  const beyond = (x: number, z: number): number => { const X = t0[0] + x * tc - z * ts, Y = -(t0[1] + x * ts + z * tc), b = town!.box; return Math.max(b[0] - X, X - b[2], b[1] - Y, Y - b[3]); };
   const free = (b: Lot): boolean => {
+    if (town && beyond(b.x, b.z) < 48 + Math.hypot(b.w, b.l) / 2) return false;
     if (plot.fenced) for (const u of [-1, 1]) for (const v of [-1, 1]) {
       const c = Math.cos(b.a), n = Math.sin(b.a), x = b.x + u * b.w / 2 * c - v * b.l / 2 * n, z = b.z + u * b.w / 2 * n + v * b.l / 2 * c;
       if (-z < 0.6 || (x - tail.x) * Math.sin(tail.psi) - (z - tail.z) * Math.cos(tail.psi) > -0.6) return false;
@@ -86,7 +91,7 @@ export function buildCity(road: Route, sheet: Sheet, plot: Plot = { seed: 41, ro
   for (const [from, to] of plot.rows) for (let ring = 0; ring < plot.rings; ring++) for (const side of sides) for (let s = from; s < to; s += rng.range(17, 30)) {
     const w = rng.range(14, 26), l = rng.range(14, 28), half = road.edge(s) + (plot.street && s > plot.street.from - 16 && s < plot.street.to + 16 ? 13 : 0);
     if (plot.street?.sides.some(([a, b]) => s + l * 0.65 > a && s - l * 0.65 < b)) continue;
-    add(s, side * (half + 32 + ring * 34 + rng.range(-6, 9)), w, l, rng.next() < towers ? rng.range(38, Math.max(74, top)) : rng.range(12, 38), rng.next() < 0.5 ? 1 : 0, rng.range(-0.3, 0.3));
+    add(s, side * (half + 32 + ring * 34 + rng.range(-6, 9)), w, l, rng.next() < towers ? rng.range(38, Math.max(74, top)) : low === 1 ? rng.range(6, 11) : rng.range(12, 38), rng.next() < 0.5 ? 1 : 0, rng.range(-0.3, 0.3));
   }
   // the city further out, taller in two districts
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;

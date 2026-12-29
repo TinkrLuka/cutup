@@ -127,7 +127,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const parks = new Uint8Array(NW * NH), curl = (x: number, y: number): number => Math.sin(x * 0.034 + 1.1) + Math.cos(y * 0.041 + x * 0.013) * 0.9 + 0.35 * Math.sin(y * 0.09), inPark = (x: number, y: number): boolean => parks[Math.round((y - field.y0) / 2) * NW + Math.round((x - field.x0) / 2)] > 0;
   if (!quiet) { const built = new Uint8Array(NW * NH); for (let j = 0; j < NH; j++) for (let i = 0; i < NW; i++) { const x = field.x0 + i * 2, y = field.y0 + j * 2; if (f(x, y) < -1 && (houseAt(x, y, map.houses[0]) || (map.houses[0] && inside(map.houses[0].p, x, y)))) built[j * NW + i] = 1; }
     const R = 4, near = (i: number, j: number): boolean => { for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (built[(j + b) * NW + i + a]) return true; return false; };
-    for (let j = R; j < NH - R; j++) for (let i = R; i < NW - R; i++) { const x = field.x0 + i * 2, y = field.y0 + j * 2; if (f(x, y) > -6.5 || lanes[j * NW + i] || (map.scramble && Math.hypot(x - map.scramble[0], y - map.scramble[1]) < 130) || near(i, j)) continue; parks[j * NW + i] = 1; if (Math.abs(curl(x, y)) > 0.16) lanes[j * NW + i] = 255; } }
+    for (let j = R; j < NH - R; j++) for (let i = R; i < NW - R; i++) { const x = field.x0 + i * 2, y = field.y0 + j * 2; if (f(x, y) > -6.5 || lanes[j * NW + i] || (map.scramble && Math.hypot(x - map.scramble[0], y - map.scramble[1]) < 130) || near(i, j)) continue; parks[j * NW + i] = 1; }
+    // a patch on a traffic island is no park
+    const done = new Uint8Array(NW * NH); for (let k0 = 0; k0 < parks.length; k0++) { if (!parks[k0] || done[k0]) continue; const patch = [k0]; done[k0] = 1; for (let n = 0; n < patch.length; n++) for (const q of [patch[n] - 1, patch[n] + 1, patch[n] - NW, patch[n] + NW]) if (parks[q] && !done[q]) { done[q] = 1; patch.push(q); } if (patch.length < 110) for (const q of patch) parks[q] = 0; }
+    for (let k = 0; k < parks.length; k++) if (parks[k] && Math.abs(curl(field.x0 + (k % NW) * 2, field.y0 + Math.floor(k / NW) * 2)) > 0.16) lanes[k] = 255; }
 
   // ---- kerbs and railings along the edge of every road
   const zebra = map.walks.map((w) => ({ a: w[0], b: w[w.length - 1] })), stops = net.lanes.filter((l) => l.light >= 0 && !l.turn);
