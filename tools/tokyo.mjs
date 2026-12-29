@@ -141,7 +141,7 @@ if (mode === 'shot') {
     };
     const poll = c.input.poll.bind(c.input); c.input.poll = () => { poll(); window.pilot(); };
   }, [top, Number(rest[1]) || 12]);
-  const until = Date.now() + 150000; let s = 0, was = 0;
+  const until = Date.now() + (Number(process.env.SECS) || 150) * 1000; let s = 0, was = 0;
   while (Date.now() < until) { await page.waitForTimeout(1000); s = await page.evaluate(() => window.cutup.car.pose.s); if (s < was - 500) break; was = Math.max(was, s); }
   const r = await page.evaluate(() => {
     const { probe: p, road, quality } = window.cutup, n = p.n, dt = [...p.dt.slice(5, n)], w = window.where.slice(5, n), out = {};

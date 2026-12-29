@@ -8,9 +8,9 @@ import { Route, bend, piece, type Piece } from './route.ts';
 export const DECK = 12;
 /** part lengths are whole numbers of lamp gaps, so the row of lamps runs through every joint */
 const GAP = 34, H = DECK;
-export type Look = 'highway' | 'tunnel';
+export type Look = 'highway' | 'tunnel' | 'bridge';
 export interface PartPlan {
-  name: string; look: Look; pieces: Piece[];
+  name: string; look: Look; /** plain road that only leads from one place to the next */ joiner?: boolean; pieces: Piece[];
   /** colour of the street lamps */
   lamp: number[];
   /** metres with buildings beside them; inside a tunnel there are none */
@@ -25,10 +25,13 @@ const turn = (radius: number, angle: number, to = H): Piece => piece('highway', 
 const WARM = [1, 0.8, 0.58], SODIUM = [1, 0.53, 0.19], COOL = [0.84, 1, 0.94];
 
 export const PLANS: PartPlan[] = [
-  { name: 'long bends', look: 'highway', pieces: [go(60), turn(230, 52), go(50), turn(190, -66), go(60)], lamp: WARM, signs: [96], screens: 0.5, seed: 41 },
-  { name: 'yellow tunnel', look: 'tunnel', pieces: [go(60), go(130, 4), turn(300, -34, 3), go(60, 3), turn(260, 44, 3), go(130, H), go(60)], lamp: SODIUM, tunnel: [118, 0], seed: 5 },
-  { name: 'old town', look: 'highway', pieces: [go(60), turn(170, -48), go(30), turn(210, 30), go(90)], lamp: SODIUM, screens: 0.15, seed: 77 },
-  { name: 'office canyon', look: 'highway', pieces: [go(120), turn(260, 46), go(80), turn(300, -30), go(60)], lamp: COOL, signs: [150], screens: 0.3, seed: 112 },
+  // the places worth driving through
+  { name: 'yellow tunnel', look: 'tunnel', pieces: [go(60), go(130, 4), turn(300, -34, 3), go(90, 3), turn(260, 44, 3), go(120, 3), turn(380, -36, 3), turn(280, 30, 3), go(130, H), go(60)], lamp: SODIUM, tunnel: [118, 0], seed: 5 },
+  { name: 'rainbow bridge', look: 'bridge', pieces: [go(60), go(260, 17), turn(1500, 9, 19), go(260, 19), turn(1700, -7, 17), go(260, H), go(60)], lamp: COOL, seed: 9 },
+  // short pieces of city highway that lead from one to the next
+  { name: 'long bends', joiner: true, look: 'highway', pieces: [go(34), turn(230, 24), turn(190, -32), go(34)], lamp: WARM, screens: 0.5, seed: 41 },
+  { name: 'old town', joiner: true, look: 'highway', pieces: [go(34), turn(170, -40), turn(210, 26), go(40)], lamp: SODIUM, screens: 0.15, seed: 77 },
+  { name: 'office canyon', joiner: true, look: 'highway', pieces: [go(60), turn(260, 34), turn(300, -22), go(34)], lamp: COOL, signs: [90], screens: 0.3, seed: 112 },
 ];
 
 /** One part, laid out from its own start. */
@@ -73,8 +76,8 @@ export class Endless extends Road {
       const last = this.chain[this.chain.length - 1], to = last.s0 + last.part.length;
       if (to > this.focus + 800) return;
       this.at(to, this.end);
-      const used = this.chain.map((p) => p.part), free = this.lib.filter((p) => !used.includes(p));
-      // stay roughly on one course, so the road never comes back to where it has been
+      const used = this.chain.map((p) => p.part), open = this.lib.filter((p) => !used.includes(p)), other = open.filter((p) => !p.plan.joiner === !!last.part.plan.joiner), free = other.length ? other : open;
+      // a place, a short joiner, the next place. And stay roughly on one course, so the road never comes back to where it has been
       const psi = (p: Part): number => Math.abs(this.end.psi + p.turned);
       const fits = free.filter((p) => psi(p) < 0.75), from = fits.length ? fits : [free.reduce((a, b) => (psi(a) < psi(b) ? a : b))];
       this.put(from[Math.floor(this.rnd.next() * from.length)], to, this.end.x, this.end.z, this.end.psi);

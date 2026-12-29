@@ -76,7 +76,7 @@ P opens the panel: every number the game uses is a slider, in sections, with sea
 
 ## Tokyo night map
 
-Press N in the game, or open `?map=tokyo`. A fixed 2.7 km road (`src/sim/route.ts`): back streets, gate and ramp, a spiral of two turns, raised highway, a 180 degree turn down, city streets. Driving and crashes are still worked out flat; `Tokyo.frame` tilts everything that drives onto the slope for drawing.
+Press N in the game, or open `?map=tokyo`. An endless road (`src/sim/endless.ts`) made of finished parts that all start and end the same way (straight, level, 12 m up, lengths in whole lamp gaps), so any part fits any other. Places (`yellow tunnel`, `rainbow bridge`) take turns with short joiners of plain highway. Every part is built once while loading and only moved while driving. A new part needs a line in `PLANS` and, if it looks different, a builder such as `src/world/tunnel.ts` or `bridge.ts`. `?part=rainbow%20bridge` starts on one. `?map=loop` opens the older fixed 2.7 km road (`src/sim/route.ts`). Driving and crashes are still worked out flat; `Tokyo.frame` tilts everything that drives onto the slope for drawing.
 
 - `src/world/night.ts`: light of street lamps, headlamps and tail lamps, worked out per pixel in road coordinates.
 - `src/world/surface.ts`: wet asphalt, concrete, metal. `mirror.ts`: the upside-down picture the road reflects.

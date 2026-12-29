@@ -487,6 +487,7 @@ async function boot(): Promise<void> {
   progress('Preparing the graphics', 0.74);
   await breathe();
   model.apart?.(true);
+  tokyo?.warm(true);
   if (!tokyo) await renderer.compileAsync(scene, camera);
   progress('Practice crash', 0.9);
   await breathe();
@@ -512,6 +513,7 @@ async function boot(): Promise<void> {
     await new Promise(requestAnimationFrame);
   }
   model.apart?.(false);
+  tokyo?.warm(false);
   // One full pretend crash behind the loading moment: cracked glass, loose parts, bent metal,
   // and the physics engine itself all get their slow first run here instead of on the road.
   const trial = [model.damage, samples[0].damage, samples[samples.length - 1].damage];
