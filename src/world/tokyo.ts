@@ -11,7 +11,7 @@ import { panels, tunnel } from './tunnel.ts';
 import { bridge, water } from './bridge.ts';
 import type { Pose } from '../sim/car.ts';
 import { buildCity, skyline, type City } from './city.ts';
-import { HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
+import { DOT, HAZE, LAMP, TUBE, MAX_CARS, grime, hazed, loadMaps, map4, mapsReady, night, type N } from './night.ts';
 import { Mirror } from './mirror.ts';
 import { Shape } from './shape.ts';
 import { asphalt, concrete, glow, metal } from './surface.ts';
@@ -24,7 +24,7 @@ const SMOOTH = ask('aa', 4), BLUR = ask('blur', 0);
 const TOP = 0.98; // concrete part of the side wall
 const STEEL = [0.3, 0.31, 0.31, 0.5], DARK = [0.06, 0.062, 0.065, 0.4];
 const lampOf = (k: number): number[] => { const v = Math.floor(k / 5) * 0.618 + 0.31, g = v - Math.floor(v); return g > 0.74 ? [0.84, 1, 0.94] : g < 0.34 ? [1, 0.53, 0.19] : [1, 0.8, 0.58]; };
-const dotOf = (n: number): number => { const i = n % 17, g = i * 0.618 - Math.floor(i * 0.618); return g < 0.11 ? 0 : g * 0.9 + 0.35; };
+const dotOf = (n: number): number => { const g = (n % 8) * 0.618; return (g - Math.floor(g)) * 0.4 + 0.75; };
 
 /** The Tokyo night map: everything you see except the cars. */
 export class Tokyo {
@@ -164,8 +164,10 @@ export class Tokyo {
       const e = Math.min(to, s + 2);
       for (const h of [0.17, 0.34]) m.pipe([s, w(s) + 0.21, TOP + h], [e, w(e) + 0.21, TOP + h], h > 0.3 ? 0.045 : 0.03, undefined, 7, STEEL);
       // little lamps that draw the bend, as in the photo
-      l.box(s + 1, w(s + 1) + 0.075, TOP - 0.13, 0.17, 0.02, 0.06, [0.66, 0.84, 1, 13 * dotOf(Math.round((s - from) / 2))]);
-      m.box(s + 1, w(s + 1) + 0.085, TOP - 0.15, 0.17, 0.03, 0.075, DARK);
+    }
+    for (let n = 0; from + (n + 0.5) * DOT < to; n++) {
+      const s = from + (n + 0.5) * DOT;
+      l.box(s, w(s) + 0.075, TOP - 0.13, 0.2, 0.02, 0.06, [0.66, 0.84, 1, 11 * dotOf(n)]); m.box(s, w(s) + 0.085, TOP - 0.15, 0.2, 0.03, 0.075, DARK);
     }
     // sound wall on the left: grey steel sheets with ribs between posts, in long pieces
     for (let s = screens; s < to; s += 4) {
