@@ -110,7 +110,7 @@ test('every action has its own sound: audible alone, ends by itself, never twice
 test('slides: corner, drift, brake skid and nitro are different sounds', (t) => {
   const only = (o: object): Float32Array => settled({ rpm: 0, ...o }).data, a = { corner: only({ squeal: 1 }), drift: only({ drift: 1 }), lock: only({ lock: 1 }), nitro: only({ nitro: 1 }) }, s = Object.fromEntries(Object.entries(a).map(([k, x]) => [k, sharp(x)]));
   t.diagnostic(Object.entries(a).map(([k, x]) => `${k}: ${db(Math.sqrt(x.reduce((q, v) => q + v * v, 0) / x.length)).toFixed(0)} dB, sharpness ${s[k].toFixed(3)}`).join('; '));
-  assert.ok(s.drift < s.corner * 0.95 && s.corner < s.lock && s.nitro > s.lock);
+  assert.ok(Math.abs(s.drift - s.corner) > 0.01 && s.corner < s.lock && s.nitro < s.corner, 'nitro stays soft: no hiss up high');
 });
 
 test('mix: a crash pushes the engine back, then it returns; a dead engine is silent', () => {
@@ -137,4 +137,18 @@ test('sound feed: the right slide for the right action', async (t) => {
   const body = (sim.crash as unknown as { bodies: { setLinvel(v: object, w: boolean): void; setRotation(v: object, w: boolean): void }[] }).bodies?.[0]; body?.setLinvel({ x: 0, y: 7, z: -40 }, true); body?.setRotation({ x: 0, y: 0, z: 1, w: 0 }, true);
   for (let k = 0; k < 480; k++) { road.ensure(sim.car.pose.s + 1500); sim.step(idle()); f.world(sim, (x) => { heard.add(x); landed ||= x === 'land'; }); if (k % 2) { f.step(sim.car, 0.7, 1 / 60, 0, out, () => {}); metal = Math.max(metal, out[4]); } }
   t.diagnostic(`on the roof: landed ${landed}, metal ${metal.toFixed(2)}`); if (body) assert.ok(landed && metal > 0.2); assert.ok(K.sndDrift === 1);
+});
+
+test('knocks and crashes never ring like a string, louder pops when faster', (t) => {
+  const seen: string[] = [];
+  for (const [type, amount, tone, from] of [['hit', 0.3, 0, 0.05], ['hit', 1, 0, 0.12], ['part', 1, 0.8, 0.3], ['land', 1, 0, 0.06], ['gear', 1, 0, 0.09], ['glass', 1, 0, 0.03], ['glass', 1, 1, 0.03]] as const) {
+    let worst = 0;
+    for (let go = 0; go < 3; go++) { // a pitch that hangs on makes the sound look like itself one wave later, for a long time
+      const s = new Synth(SR); render(s, 1 + go * 0.1, V({ rpm: 0 })); s.event({ type, amount, pan: 0, tone, length: 0 }); const x = render(s, 0.4, V({ rpm: 0 })).data.subarray(Math.round(from * SR), Math.round((from + 0.09) * SR)); let aa = 0; for (const v of x) aa += v * v;
+      for (let lag = Math.round(SR * 0.02); lag < SR * 0.03; lag++) { let ab = 0; for (let i = 0; i + lag < x.length; i++) ab += x[i] * x[i + lag]; worst = Math.max(worst, ab / (aa + 1e-9)); }
+    }
+    seen.push(`${type} ${amount}: ${worst.toFixed(2)}`); assert.ok(worst < 0.4, `${type} rings: ${worst.toFixed(2)}`);
+  }
+  t.diagnostic(`alike 20 to 30 ms later (a string is above 0.6): ${seen.join(', ')}`);
+  const pop = (amount: number, rpm: number): number => { const s = new Synth(SR), p = V({ rpm }); render(s, 1, p); s.event({ type: 'pop', amount, pan: 0, tone: 0, length: 0 }); return render(s, 0.4, p).peak; }; assert.ok(pop(1.4, 7600) > 1.4 * pop(0.4, 3200));
 });

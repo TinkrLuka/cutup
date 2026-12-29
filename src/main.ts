@@ -218,7 +218,7 @@ async function boot(): Promise<void> {
       // breaking glass throws a breath of white dust
       else for (let k = 0; k < 3; k++) effects.puff(at3.x + (Math.random() - 0.5) * 0.5, at3.y, at3.z + (Math.random() - 0.5) * 0.5, carry.x * 0.8 + Math.random() - 0.5, 0.3, carry.z * 0.8 + Math.random() - 0.5, 0.85, 0.22, 0.16, 0.5);
       const now = performance.now();
-      if (now - lastGlass > 70) { lastGlass = now; sound.play('glass', near(at3.x, at3.z), side(at3.x, at3.z)); }
+      if (now - lastGlass > 70) { lastGlass = now; sound.play('glass', near(at3.x, at3.z), side(at3.x, at3.z), area <= 0 ? 1 : area < 0.2 ? 2 : 0); }
     };
     d.onDetach = (object) => { object.getWorldPosition(at3); sound.play('part', near(at3.x, at3.z), side(at3.x, at3.z), Math.random()); effects.throwPart(object, carry.x, carry.y, carry.z); };
   };

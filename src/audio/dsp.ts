@@ -11,7 +11,7 @@ export type ParamName = (typeof PARAMS)[number];
  * squeal: tires pushed in a corner. drift: tail out or wheels spinning. lock: wheels locked by the brake. pads: brake rubbing.
  * other: another car sliding near you, side: where it is (0 left, 0.5 middle, 1 right)
  */
-/** part: something breaks off, `tone` = size 0..1. whoosh: a car goes by, `tone` = how much faster you are (m/s), `length` = gap (m). horn: `tone` = pitch, `length` = seconds */
+/** part: something breaks off, `tone` = size 0..1. glass: `tone` 0 = side window bursts, 1 = windscreen cracks, 2 = lamp or mirror. whoosh: a car goes by, `tone` = how much faster you are (m/s), `length` = gap (m). horn: `tone` = pitch, `length` = seconds */
 export type SoundEvent = { type: 'pop' | 'whoosh' | 'hit' | 'horn' | 'glass' | 'blow' | 'chirp' | Move; amount: number; pan: number; tone: number; length: number };
 
 const TAU = Math.PI * 2, AIR = 343;
@@ -48,13 +48,13 @@ export class Synth {
   private sr: number; private rnd = new Random(); private engine: Engine; private wreck: Wreck; private street: Street;
   private rpm = 900; private load = 0; private speed = 0; private squeal = 0; private scrape = 0; private boost = 0; private wet = 0; private volume = 0;
   private windL = new Filter(); private windR = new Filter(); private buffet = 0; private buffet2 = 0; private roar = new Filter(); private road = new Filter(); private grain = new Filter(); private spray = new Filter(); private sprayR = new Filter(); private patter = 0;
-  private corner: Rubber; private tail: Rubber; private locked: Rubber; private stranger: Rubber; private moves: Moves; private nitro: Nitro; private wear: Wear;
-  private far = 0; private side = 0.5; private chirp = 0; private wreckPan = 0; private duck = 0; private asleep = 0; private flare = 0;
+  private corner: Rubber; private tail: Rubber; private howl: Rubber; private locked: Rubber; private stranger: Rubber; private moves: Moves; private nitro: Nitro; private wear: Wear;
+  private far = 0; private side = 0.5; private chirp = 0; private wreckPan = 0; private duck = 0; private asleep = 0; private flare = 0; private deep = 0;
   private passers = Array.from({ length: 4 }, () => new Passer()); private horns = Array.from({ length: 3 }, () => ({ left: 0, total: 1, amount: 0, pan: 0, tone: 400, p1: 0, p2: 0, f: new Filter() })); private hornNext = 0;
   private squash = 1;
 
   constructor(sampleRate: number) { this.sr = sampleRate; this.engine = new Engine(sampleRate, this.rnd); this.wreck = new Wreck(sampleRate, this.rnd); this.street = new Street(sampleRate);
-    const tire = (k: keyof typeof SLIDES): Rubber => new Rubber(SLIDES[k], sampleRate, this.rnd); this.corner = tire('corner'); this.tail = tire('drift'); this.locked = tire('lock'); this.stranger = tire('lock');
+    const tire = (k: keyof typeof SLIDES): Rubber => new Rubber(SLIDES[k], sampleRate, this.rnd); this.corner = tire('corner'); this.tail = tire('drift'); this.howl = tire('howl'); this.locked = tire('lock'); this.stranger = tire('lock');
     this.moves = new Moves(sampleRate, this.rnd); this.nitro = new Nitro(sampleRate, this.rnd); this.wear = new Wear(sampleRate, this.rnd);
   }
 
@@ -62,10 +62,10 @@ export class Synth {
 
   event(e: SoundEvent): void {
     if (!(e.amount > 0)) return;
-    if (e.type === 'pop') this.engine.bang(Math.min(1, e.amount));
+    if (e.type === 'pop') this.engine.bang(Math.min(1.6, e.amount));
     else if (e.type === 'blow') this.engine.blow(Math.min(1, e.amount));
     else if (e.type === 'hit') { this.wreckPan += (e.pan - this.wreckPan) * Math.min(1, e.amount * 1.5); this.wreck.hit(e.amount); }
-    else if (e.type === 'glass') { this.wreckPan += (e.pan - this.wreckPan) * 0.4; this.wreck.shatter(e.amount); }
+    else if (e.type === 'glass') { this.wreckPan += (e.pan - this.wreckPan) * 0.4; this.wreck.shatter(e.amount, e.tone === 1 ? 1 : e.tone === 2 ? 2 : 0); }
     else if (e.type === 'chirp') this.chirp = Math.max(this.chirp, 1.3 * Math.min(1, e.amount));
     else if (e.type === 'gear' || e.type === 'lever' || e.type === 'release' || e.type === 'land' || e.type === 'part') this.moves.play(e.type, e.amount, e.pan, e.tone);
     else if (e.type === 'start') { this.moves.play('start', e.amount); this.asleep = 0.62; this.flare = 1; }
@@ -87,11 +87,13 @@ export class Synth {
       const white = rnd.next(), white2 = rnd.next(), sp = Math.min(1.4, this.speed / 60);
       if (this.asleep > 0) this.asleep -= dt; else this.flare *= 1 - dt / 0.28; // the starter turns, it catches, revs jump and settle
       const alive = this.asleep > 0 ? 0 : Math.min(1, Math.max(0, (this.rpm - 180) / 320)), rpm = Math.min(13000, Math.max(200, this.rpm * (1 + 1.3 * this.flare * (this.asleep > 0 ? 0 : 1))));
+      engine.sick = Math.min(1, Math.max(0, (p[13] - 0.35) / 0.55));
       const tail = engine.sample(rpm, Math.max(this.load, this.asleep > 0 ? 0 : 0.6 * this.flare), this.boost, p[7], this.speed);
       // the car around you steps back for a moment when something loud happens, like your ears do
       const room = 1 - this.duck * 0.55 * Math.min(1.8, engine.voice.duck);
+      this.deep += (tail - this.deep) * 0.017; // with nitro the engine digs in: more of its bottom
       const nitro = this.nitro.sample(p[12], engine.pulse);
-      let mono = ((tail * (1 + 0.3 * p[12]) + engine.front) * alive + this.wear.sample(p[11], this.speed, p[13], rpm * alive)) * room + nitro * 2.2;
+      let mono = ((tail * (1 + 0.3 * p[12]) + this.deep * p[12] * 0.9 + engine.front) * alive + this.wear.sample(p[11], this.speed, p[13], rpm * alive, engine.pulse)) * room + nitro;
 
       // ---- road under the tires: a low rumble, stone grain, and on a wet road water thrown at the arches
       let l = 0, r = 0;
@@ -107,7 +109,7 @@ export class Synth {
 
       // ---- tires: each kind of slide has its own voice, and one melts into the next
       this.chirp *= 1 - dt / 0.1;
-      mono += this.corner.sample(this.squeal, this.wet) + this.tail.sample(p[9], this.wet, 0.92 + 0.16 * Math.min(1, this.speed / 40)) + this.locked.sample(Math.max(p[10], this.chirp), this.wet, this.chirp > p[10] ? 1.12 : 0.9 + 0.12 * Math.min(1, this.speed / 40));
+      mono += this.corner.sample(this.squeal, this.wet) + this.tail.sample(p[9], this.wet, 0.92 + 0.16 * Math.min(1, this.speed / 40)) + this.howl.sample(p[9] * 0.62, this.wet, 0.8 + 0.14 * Math.min(1, this.speed / 40)) + this.locked.sample(Math.max(p[10], this.chirp), this.wet, this.chirp > p[10] ? 1.12 : 0.9 + 0.12 * Math.min(1, this.speed / 40));
       const near = this.stranger.sample(p[14], this.wet, 0.86); // someone else sliding: duller the further away
       if (near) { this.side += (p[15] - this.side) * slow; this.far += (near - this.far) * (0.12 + 0.5 * p[14]); l += this.far * 1.5 * (1 - this.side); r += this.far * 1.5 * this.side; }
       this.moves.sample(); l += this.moves.l; r += this.moves.r;
