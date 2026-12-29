@@ -317,6 +317,9 @@ export class DamageModel {
     }
   }
 
+  /** How broken wheel i looks: 0 straight, 1 bent as far as it goes, 2 torn off. */
+  wheelBust(i: number): number { const w = this.wheels[i]; return w.gone ? 2 : Math.min(1, (Math.max(0, w.stress - BEND.wheelBendAt) * BEND.wheelBend) / BEND.wheelBendMax); }
+
   /** The rest of its clips give way: it is on its own now. */
   private off(part: Part, push: THREE.Vector3): void {
     if (part.state === 1) this.hanging--;
