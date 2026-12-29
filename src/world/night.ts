@@ -18,6 +18,8 @@ export const night = {
   sizes: uniformArray(Array.from({ length: MAX_CARS }, () => new THREE.Vector4(2.2, 0.9, 1.3, 1))).setGroup(renderGroup) as N,
   count: uniform(1, 'int').setGroup(renderGroup) as N,
   time: uniform(0).setGroup(renderGroup) as N,
+  /** metres the road moves in one picture */
+  travel: uniform(0).setGroup(renderGroup) as N,
   /** 1 while drawing what mirrors see: there lamps have their true strength, far beyond what a screen can show */
   mirrored: uniform(0).setGroup(renderGroup) as N,
   lamps: uniform(1).setGroup(renderGroup) as N,
