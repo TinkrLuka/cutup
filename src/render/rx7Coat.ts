@@ -65,10 +65,14 @@ export const sharpBend: N = smoothstep(0.03, 0.3, fwidth(smoothNormal).length())
 /** the spot, read the same way */
 const smoothSpot: N = varying(modelWorldMatrix.mul(vec4(positionGeometry, 1)).xyz).setInterpolation(THREE.InterpolationSamplingType.PERSPECTIVE, THREE.InterpolationSamplingMode.CENTROID);
 
+/** the brightest a lamp may look in the paint: low in tunnels, where endless rows of lamps would turn black paint into gold */
+export const glareMost = uniform(16).setGroup(renderGroup) as N;
+/** hold a light back without changing its colour */
+const held = (c: N, most: N): N => c.mul(most.div(c.x.max(c.y).max(c.z).max(most)));
 const seenAtNight = (): N => Fn(() => {
   const nor: N = smoothNormal, eye: N = smoothSpot.sub(cameraPosition).normalize();
   const n: N = dot(nor, eye).greaterThan(0).select(nor.negate(), nor), r: N = reflect(eye, n).toVar();
-  const bend: N = sharpBend.toVar(), sharp: N = mirrored(r, mix(float(0.4), float(4), bend)).min(mix(float(40), float(1.1), bend)), wide: N = mirrored(r, 3.6).min(mix(float(12), float(1.1), bend));
+  const bend: N = sharpBend.toVar(), sharp: N = held(mirrored(r, mix(float(0.4), float(4), bend)), mix(glareMost, float(1.1), bend)), wide: N = held(mirrored(r, 3.6), mix(glareMost.mul(0.2), float(1.1), bend));
   const c: N = sharp.mul(0.8).add(wide.mul(0.45));
   return vec4(c, float(1).sub(dot(n, eye.negate()).clamp(0, 1)).pow(5));
 })();
@@ -123,7 +127,7 @@ const GLINT = 1.3;
 /** Puts a clear coat over a finished colour. `strength` 1 is fresh lacquer. */
 export function coat(env: THREE.Texture, under: N, strength: N, alpha: N, warm = false, worn: N = float(0)): N {
   const s: N = live.cube ? seenAtNight() : seen(env), hollow: N = smoothstep(0.02, 0.38, attribute('_ao', 'float'));
-  const f: N = s.w.mul(0.96).add(live.cube ? 0.1 : 0.043).mul(strength).mul(hollow).mul(float(1).sub(worn.mul(0.8)));
+  const f: N = s.w.mul(0.96).add(0.045).mul(strength).mul(hollow).mul(float(1).sub(worn.mul(0.8)));
   // At night a mirrored lamp is a hundred times brighter than black paint: one sliver of it on a thin edge would light the whole pixel.
   // Held just above white it still looks like a lamp, and thin edges stay lines instead of rows of dots.
   const lit: N = s.xyz.mul(warm ? paint.mirror : vec3(1)).mul(f), peak: N = lit.x.max(lit.y).max(lit.z), held: N = live.cube ? lit.div(peak.div(GLINT).add(1)) : lit;
