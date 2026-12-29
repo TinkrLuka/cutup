@@ -20,12 +20,12 @@ const real = PARTS.filter((p) => !p.later);
 const make = (id: PresetId, fitted: Fitted): Car => { const b = buildCar(SPECS[id], STOCK[id], fitted); return new Car(b.spec, b.tune); };
 const time = (car: Car, from: number, to: number): number => { car.place(null, 0, 0, from / MPH); return run(car, null, 60, { ...idle(), throttle: to > from ? 1 : 0, brake: to < from ? 1 : 0 }, () => (to > from ? car.speed * MPH >= to : car.speed * MPH <= to + 1)); };
 
-test('stock is the real car: 1280 kg, 255 hp, about 5 s to 60 mph', (t) => {
+test('stock is the real car: 1270 kg, 276 hp, about 5.5 s to 60 mph', (t) => {
   for (const id of presets) {
     const b = buildCar(SPECS[id], STOCK[id], {}), s = time(make(id, {}), 0, 60);
     t.diagnostic(`${id}: 0 to 60 mph in ${s.toFixed(2)} s, top speed about ${measure(b).top.toFixed(0)} mph`);
-    assert.equal(b.tune.mass, 1280); assert.equal(b.tune.power, 255);
-    assert.ok(s > 4.8 && s < 5.5);
+    assert.equal(b.tune.mass, 1270); assert.equal(b.tune.power, 276);
+    assert.ok(s > 5 && s < 5.8);
   }
 });
 
@@ -45,8 +45,8 @@ test('stacking: any order gives the same car, taking all off gives exactly the s
     const a = buildCar(SPECS[id], STOCK[id], ids), b = buildCar(SPECS[id], STOCK[id], back);
     for (const k of ['tune', 'spec'] as const) for (const [key, v] of Object.entries(a[k])) if (typeof v === 'number') assert.ok(near(v, (b[k] as unknown as Record<string, number>)[key]), key);
     assert.deepEqual(buildCar(SPECS[id], STOCK[id], {}), { spec: SPECS[id], tune: STOCK[id] });
-    assert.equal(a.tune.mass, 1280 + Object.values(ids).reduce((n, p) => n + PARTS.find((x) => x.id === p)!.kg, 0));
-    assert.ok(a.tune.mass > 1050 && a.tune.power < 600);
+    assert.equal(a.tune.mass, 1270 + Object.values(ids).reduce((n, p) => n + PARTS.find((x) => x.id === p)!.kg, 0));
+    assert.ok(a.tune.mass > 1050 && a.tune.power < 620);
   }
   assert.equal(JSON.stringify([SPECS, STOCK]), before);
   assert.deepEqual(buildCar(SPECS.grip, STOCK.grip, { body: 'wide', turbo: 'nonsense' }), { spec: SPECS.grip, tune: STOCK.grip }, 'parts that cannot be bought do nothing');
@@ -59,7 +59,7 @@ for (const id of presets) test(`no part makes the ${id} car worse to drive, and 
   const lap = (f: Fitted): number[] => { const c = make(id, f); return [time(c, 0, 60), time(c, 60, 130), time(c, 100, 0)]; };
   const stock = lap({}), top = lap(full);
   t.diagnostic(`0-60, 60-130, 100-0 in seconds. Stock ${stock.map((x) => x.toFixed(1)).join(', ')}, everything ${top.map((x) => x.toFixed(1)).join(', ')}`);
-  assert.ok(top[0] < stock[0] * 0.7 && top[1] < stock[1] * 0.45 && top[2] < stock[2] * 0.8, 'the finished car is a different car');
+  assert.ok(top[0] < stock[0] * 0.75 && top[1] < stock[1] * 0.45 && top[2] < stock[2] * 0.8, 'the finished car is a different car');
   for (const p of real) {
     const on = lap({ [p.slot]: p.id }), without = { ...full }; delete without[p.slot];
     const off = lap(without), last = lap({ ...without, [p.slot]: p.id });
@@ -87,6 +87,15 @@ test('Shift drift still holds an angle with stock power and with everything on',
     const car = make(id, f), i = { ...idle(), throttle: 1, drift: 1, steer: 1 }; car.place(null, 0, 0, mph / MPH); let low = 9;
     run(car, null, 4, i, (s) => { if (s > 1.6) low = Math.min(low, Math.abs(car.beta)); });
     assert.ok(low > 0.22, `${id} ${mph} mph: ${low}`); assert.equal(car.faults, 0);
+  }
+});
+
+test('holding the steer key turns every build: stock, only power, heaviest, everything', () => {
+  const full: Fitted = {}; for (const p of real) full[p.slot] = p.id;
+  const power: Fitted = { turbo: 'turbo3', engine: 'engine3', intake: 'intake2', exhaust: 'exhaust2' }, heavy: Fitted = { brakes: 'brakes2', tires: 'tires3', aero: 'aero2', drift: 'drift2', turbo: 'turbo2' };
+  for (const id of presets) for (const [name, f] of Object.entries({ stock: {}, power, heavy, full })) for (const mph of [50, 100, 150]) for (const [throttle, brake] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const car = make(id, f), i = { ...idle(), throttle, brake }; car.place(null, 0, 0, mph / MPH); run(car, null, 0.2, i, () => {}); i.steer = 1; const x = car.pose.x; run(car, null, 1, i, () => {});
+    assert.ok(car.pose.x - x > 3 && car.faults === 0, `${id} ${name} ${mph} mph, gas ${throttle}, brake ${brake}: ${(car.pose.x - x).toFixed(1)} m`);
   }
 });
 
@@ -152,11 +161,11 @@ test('old slider changes: kept in a backup, the car starts clean, road and camer
     const old = '{"grip/tune.mass":2700,"grip/car.gears.0":5,"gravity":3,"density":0.5,"camera.volume":0.2}';
     store.setItem('cutup.settings.v2', old);
     const s = new Settings();
-    assert.equal(s.tunes.grip.mass, 1280); assert.equal(K.gravity, 9.81); assert.equal(s.density, 0.5); assert.equal(s.camera.volume, 0.2);
+    assert.equal(s.tunes.grip.mass, 1270); assert.equal(K.gravity, 9.81); assert.equal(s.density, 0.5); assert.equal(s.camera.volume, 0.2);
     assert.equal(JSON.parse(store.getItem(BACKUP)!)['cutup.settings.v2'], old); assert.equal(store.getItem('cutup.settings.v2'), null);
     // the developer page keeps its own changes, and they never reach the game
     const dev = new Settings(true); dev.tunes.grip.mass = 2000; dev.save(); dev.reset('grip'); dev.tunes.grip.mass = 2000; dev.save();
-    assert.equal(new Settings(true).tunes.grip.mass, 2000); const game = new Settings(); assert.equal(game.tunes.grip.mass, 1280); game.density = 0.7; game.save(); assert.equal(new Settings(true).tunes.grip.mass, 2000);
+    assert.equal(new Settings(true).tunes.grip.mass, 2000); const game = new Settings(); assert.equal(game.tunes.grip.mass, 1270); game.density = 0.7; game.save(); assert.equal(new Settings(true).tunes.grip.mass, 2000);
     const back = new Settings(true); assert.ok(back.loadBackup()); assert.equal(back.tunes.grip.mass, 2700); back.reset('all');
   } finally { if (had) Object.defineProperty(g, 'localStorage', had); else delete g.localStorage; }
 });

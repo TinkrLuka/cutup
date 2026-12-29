@@ -9,7 +9,7 @@ import type { SoundEvent } from '../../src/audio/dsp.ts';
 
 const SR = 48000, [out = 'drive.wav', other] = process.argv.slice(2);
 const { Synth } = await import(other ?? '../../src/audio/dsp.ts');
-const car = new Car(SPECS.grip, { ...DEFAULT_TUNE.grip }), road = new Road(1, true), feed = new Feed(), synth = new Synth(SR), v = new Float32Array(9);
+const car = new Car(SPECS.grip, { ...DEFAULT_TUNE.grip }), road = new Road(1, true), feed = new Feed(), synth = new Synth(SR), v = new Float32Array(16);
 car.place(road, 100, 0, 0);
 const input = { steer: 0, throttle: 0, brake: 0, handbrake: 0, analog: false }, SECONDS = 38, L = new Float32Array(SR * SECONDS), R = new Float32Array(SR * SECONDS);
 const say = (type: SoundEvent['type'], amount: number, pan = 0, tone = 0, length = 0): void => synth.event({ type, amount, pan, tone, length });
