@@ -4,22 +4,19 @@ import { Grit } from './grit.ts';
 /**
  * Fuel burning in the hot exhaust: separate bangs you can count, not a buzz in the engine note. Each is a pressure wave
  * a millisecond long, the crack of it leaving the pipe, and the thump of the pipe behind it.
- * kind 0: hard cracks with gaps. 1: a fast crackle with a few big ones. 2: a few deep bangs.
  */
 export class Pops {
   private sr: number; private rnd: Random; private grit: Grit; private wait = new Float32Array(20); private amp = new Float32Array(20); private long = new Float32Array(20); private count = 0; private t = 1; private size = 0; private secs = 0.001; private pipe = new Filter();
   constructor(sr: number, rnd: Random) { this.sr = sr; this.rnd = rnd; this.grit = new Grit(sr, rnd); }
 
   /** `single`: one bang for a gear change, else a run of them as you lift */
-  fire(amount: number, single: boolean, kind: number): void {
+  fire(amount: number, single: boolean): void {
     if (amount < 0.12) return; const { rnd } = this, a = Math.min(1.5, amount), u = (lo: number, hi: number): number => lo + (hi - lo) * rnd.unit();
-    this.count = 0; const add = (at: number, amp: number, long: number): void => { if (this.count < 20) { this.wait[this.count] = at; this.amp[this.count] = amp; this.long[this.count++] = long; } };
-    const long = kind === 2 ? 0.0021 : kind === 1 ? 0.0008 : 0.0012, loud = a * (kind === 1 ? 0.95 : 1);
-    if (single) { add(0.004, loud, long); if (rnd.unit() < 0.6) add(u(0.05, 0.09), loud * u(0.3, 0.6), long); return; }
-    const n = kind === 1 ? Math.round(7 + 7 * a) : kind === 2 ? Math.round(2 + 1.6 * a) : Math.round(3 + 4 * a);
+    this.count = 0; const add = (at: number, amp: number, long: number): void => { this.wait[this.count] = at; this.amp[this.count] = amp; this.long[this.count++] = long; }, long = 0.0012;
+    if (single) { add(0.004, a, long); if (rnd.unit() < 0.6) add(u(0.05, 0.09), a * u(0.3, 0.6), long); return; }
+    const n = Math.round(3 + 4 * a);
     for (let k = 0, t = u(0.03, 0.08); k < n; k++) { // the first ones are the strongest, then it runs out of fuel
-      const big = kind === 1 ? (k % 4 === 0 || rnd.unit() < 0.15 ? 1 : u(0.25, 0.55)) : u(0.55, 1); add(t, loud * big * (1 - (0.5 * k) / n), long * u(0.8, 1.25));
-      t += kind === 1 ? u(0.018, 0.075) : kind === 2 ? u(0.13, 0.27) : rnd.unit() < 0.3 ? u(0.035, 0.05) : u(0.075, 0.17);
+      add(t, a * u(0.55, 1) * (1 - (0.5 * k) / n), long * u(0.8, 1.25)); t += rnd.unit() < 0.3 ? u(0.035, 0.05) : u(0.075, 0.17);
     }
   }
   sample(): number {
