@@ -12,7 +12,7 @@ export interface Slider {
   start(p: PresetId): number;
 }
 
-const both = <T>(make: (p: PresetId) => T): Record<PresetId, T> => ({ grip: make('grip'), drift: make('drift') });
+const both = <T>(make: (p: PresetId) => T): Record<PresetId, T> => ({ grip: make('grip'), drift: make('drift'), cop: make('cop'), copdrift: make('copdrift') });
 type Num<T> = { [P in keyof T]: T[P] extends number ? P : never }[keyof T] & string;
 
 const SPEC: [group: string, key: Num<CarSpec>, label: string, min: number, max: number][] = [

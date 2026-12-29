@@ -81,7 +81,8 @@ export interface CameraTune {
   volume: number;
 }
 
-export type PresetId = 'grip' | 'drift';
+export type PresetId = 'grip' | 'drift' | 'cop' | 'copdrift';
+export const PRESETS: readonly PresetId[] = ['grip', 'drift', 'cop', 'copdrift'];
 
 /** Every number of one car, in one flat object. Change any of them while the game runs, then call car.use(numbers). */
 export interface CarNumbers extends CarSpec, Tune {}
@@ -104,6 +105,16 @@ const FD = {
 const FD_GEARS = (): number[] => [14.28, 8.26, 5.7, 4.1, 2.95];
 const FD_TORQUE = (): number[] => [0.3, 0.42, 0.62, 0.86, 0.95, 0.98, 1, 1, 0.96, 0.87, 0.75];
 
+// The police car: the same chassis made into a patrol car. It carries radios, a light bar and a heavy push bar behind the nose, has a bigger
+// engine with small quick turbos, wide tires and stiff springs. Chosen numbers, not measured ones: heavy and planted, hard to upset,
+// strong out of corners and on the brakes, slower to turn in and slower on a long straight (the light bar drags).
+const COP = {
+  ...FD, a: 1.17, b: 1.255, mass: 1480, power: 355, cgHeight: 0.5, yawRadius: 1.5, engineInertia: 0.11, redline: 7400, launchRpm: 3900, shiftTime: 0.16, boostHelp: 0.1,
+  brakeDecel: 16.5, brakeFront: 0.63, dragArea: 1.12, liftArea: 0.16,
+};
+const COP_GEARS = (): number[] => [12.9, 7.9, 5.5, 4.05, 3.05];
+const COP_TORQUE = (): number[] => [0.42, 0.66, 0.88, 0.98, 1, 1, 0.98, 0.94, 0.86, 0.76, 0.62];
+
 /** The two setups of the same car: same weight, engine and gearbox, different tires, springs and driving help. */
 export const CARS: Record<PresetId, CarNumbers> = {
   grip: {
@@ -122,6 +133,22 @@ export const CARS: Record<PresetId, CarNumbers> = {
     grip: 0.95, rearGrip: 1.03, steerAmount: 1, steerSpeed: 1.45, straighten: 0.7, stability: 0.6,
     softness: 1.25, slideGrip: 0.9, driftHelp: 1.3, counterSteer: 0.85, handbrake: 1,
   },
+  cop: {
+    ...COP, name: 'Police', gears: COP_GEARS(), torque: COP_TORQUE(),
+    alphaFront: 0.135, alphaRear: 0.095, slipPeak: 0.1, loadSensitivity: 0.1, diffLock: 0.45,
+    rollFront: 0.61, pitchHz: 2.15, rollHz: 2.4, damping: 0.55,
+    maxLock: 0.54, tractionStraight: 1.06, tractionSlide: 1.02, slideAngle: 0.36,
+    grip: 1.08, rearGrip: 1.15, steerAmount: 0.95, steerSpeed: 0.62, straighten: 0.9, stability: 1.8,
+    softness: 0.75, slideGrip: 0.86, driftHelp: 0.55, counterSteer: 0.9, handbrake: 1.1,
+  },
+  copdrift: {
+    ...COP, name: 'Police drift', gears: COP_GEARS(), torque: COP_TORQUE(),
+    alphaFront: 0.13, alphaRear: 0.115, slipPeak: 0.13, loadSensitivity: 0.08, diffLock: 0.85,
+    rollFront: 0.52, pitchHz: 2.2, rollHz: 2.1, damping: 0.45,
+    maxLock: 0.72, tractionStraight: 1.1, tractionSlide: 9, slideAngle: 0.42,
+    grip: 1, rearGrip: 1.05, steerAmount: 1, steerSpeed: 1.2, straighten: 0.75, stability: 0.8,
+    softness: 1, slideGrip: 0.9, driftHelp: 1.15, counterSteer: 0.88, handbrake: 1.15,
+  },
 };
 
 /** the same objects, for code that only needs the parts that come from the factory */
@@ -130,7 +157,7 @@ export const SPECS: Record<PresetId, CarSpec> = CARS;
 const tuneOf = ({ grip, rearGrip, steerAmount, steerSpeed, straighten, stability, mass, softness, slideGrip, driftHelp, counterSteer, handbrake, power, drag, brakes }: Tune): Tune =>
   ({ grip, rearGrip, steerAmount, steerSpeed, straighten, stability, mass, softness, slideGrip, driftHelp, counterSteer, handbrake, power, drag, brakes });
 /** starting values of the driving feel, a copy */
-export const DEFAULT_TUNE: Record<PresetId, Tune> = { grip: tuneOf(CARS.grip), drift: tuneOf(CARS.drift) };
+export const DEFAULT_TUNE: Record<PresetId, Tune> = { grip: tuneOf(CARS.grip), drift: tuneOf(CARS.drift), cop: tuneOf(CARS.cop), copdrift: tuneOf(CARS.copdrift) };
 
 export const DEFAULT_CAMERA: CameraTune = {
   distance: 5.5, height: 2.45, fov: 58, speedFov: 24, motion: 1, swing: 0.55, shake: 0.5, volume: 0.7,

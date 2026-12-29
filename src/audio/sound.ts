@@ -2,6 +2,7 @@ import workletUrl from './worklet.ts?worker&url';
 import { PARAMS, type SoundEvent } from './dsp.ts';
 import { PLAIN, type Voice } from './engine.ts';
 import { Feed, voiceNow } from './feed.ts';
+import { Siren } from './siren.ts';
 import { K } from '../sim/knobs.ts';
 import type { Car } from '../sim/car.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -53,6 +54,13 @@ export class Sound {
 
   /** Everything around the car: other cars sliding, metal on the road, coming down after a flight. Every step of the world. */
   world(sim: Sim): void { this.feed.world(sim, this.shot); }
+
+  private siren: Siren | null = null;
+  /** Made the first time it is switched on, and silent for good on cars that have none. */
+  wail(on: boolean, volume: number, dt: number): void {
+    if (!this.ctx || (!on && !this.siren)) return;
+    (this.siren ??= new Siren(this.ctx)).update(on, this.muted ? 0 : volume, dt);
+  }
 
   /** `wet`: 1 on a rainy road */
   update(car: Car, volume: number, dt: number, wet = 0): void {

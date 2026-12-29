@@ -8,4 +8,5 @@ const start = { brakes: 0.47 };
 export const STOCK: Readonly<Record<PresetId, Readonly<Tune>>> = {
   grip: { ...DEFAULT_TUNE.grip, ...start },
   drift: { ...DEFAULT_TUNE.drift, ...start },
+  cop: { ...DEFAULT_TUNE.cop, brakes: 0.5 }, copdrift: { ...DEFAULT_TUNE.copdrift, brakes: 0.5 },
 };
