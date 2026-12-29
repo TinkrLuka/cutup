@@ -36,6 +36,7 @@ import { SPECS, type PresetId } from './sim/params.ts';
 import { Road, useLanes } from './sim/road.ts';
 import { Route } from './sim/route.ts';
 import { Endless } from './sim/endless.ts';
+import { Country, TOWN } from './sim/country.ts';
 import { Tokyo } from './world/tokyo.ts';
 import { night } from './world/night.ts';
 import { Sim } from './sim/sim.ts';
@@ -66,7 +67,7 @@ async function boot(): Promise<void> {
   let preset: PresetId = driving === 'cop' ? 'cop' : 'grip';
 
   // ---- simulation
-  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), route = map === 'tokyo' ? new Endless(Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), query.get('part') ?? undefined) : map === 'loop' ? new Route() : null;
+  const map = query.get('map') ?? localStorage.getItem('cutup.map') ?? (PHONE || query.has('test') ? 'highway' : 'tokyo'), seed0 = Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), land = map === 'tokyo' && !query.has('part') ? new Country(seed0, query.get('town') ?? undefined) : null, route = land ?? (map === 'tokyo' ? new Endless(Number(query.get('seed')) || (query.has('test') ? 3 : 1 + Math.floor(Math.random() * 1e9)), query.get('part') ?? undefined) : map === 'loop' ? new Route() : null);
   if (route) useLanes(3, 3.4, 1.1);
   const road = route ?? new Road(Number(query.get('seed')) || 7);
   const sim = await Sim.create(road, SPECS[preset], settings.tunes[preset]);
@@ -74,7 +75,7 @@ async function boot(): Promise<void> {
   sim.damage = settings.damage; sim.forgive = settings.forgive;
   traffic.density = settings.density;
   traffic.limit = BUDGET.traffic; traffic.reach = BUDGET.trafficReach;
-  car.place(road, Number(query.get('at')) || (route ? 12 : 60), 0, 0);
+  if (land) { const [x, y, a] = (query.get('spot') ?? '-70,2,95').split(',').map(Number), q = land.lane(TOWN + y, x, a * Math.PI / 180 + land.town!.psi); car.place(road, q.s, q.d, 0, q.yaw); } else car.place(road, Number(query.get('at')) || (route ? 12 : 60), 0, 0);
 
   // ---- drawing
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -190,13 +191,6 @@ async function boot(): Promise<void> {
     rig.snap();
     if (cost) hud.toast(`Repairs $${cost}`);
   };
-  const changeDensity = (by: number): void => {
-    settings.density = Math.round(Math.min(1, Math.max(0.05, settings.density + by)) * 20) / 20;
-    traffic.density = settings.density;
-    settings.save();
-    panel?.refresh();
-    hud.toast(`Traffic ${Math.round(settings.density * 100)}%${traffic.enabled ? '' : ' (press T to turn on)'}`);
-  };
   const showState = (): void => {
     hud.setLive('car', CAR_WORDS[driving]); hud.setLive('feel', /drift/.test(preset) ? 'Drift' : 'Grip'); hud.setLive('siren', ride.beacon ? (ride.beacon.on ? 'On' : 'Off') : '');
     hud.setLive('traffic', traffic.enabled ? `On, ${Math.round(settings.density * 100)}%` : 'Off');
@@ -209,7 +203,7 @@ async function boot(): Promise<void> {
   const act = (code: string): void => {
     switch (code) {
       case 'KeyR': reset(); break;
-      case 'KeyT': traffic.setEnabled(!traffic.enabled, car); hud.toast(traffic.enabled ? 'Traffic on' : 'Traffic off'); break;
+      case 'KeyT': if (!query.has('test')) break; traffic.setEnabled(!traffic.enabled, car); hud.toast(traffic.enabled ? 'Traffic on' : 'Traffic off'); break;
       case 'KeyQ': preset = driving === 'cop' ? (preset === 'cop' ? 'copdrift' : 'cop') : preset === 'grip' ? 'drift' : 'grip'; applyTune(); panel?.show(preset); hud.toast(`${SPECS[preset].name} car`); break;
       case 'KeyP': if (panel) panel.toggle(); else garage.show('pause'); break;
       case 'Escape': garage.show('pause'); break;
@@ -220,8 +214,6 @@ async function boot(): Promise<void> {
       case 'KeyV': if (shower) hud.toast(`Rain: ${RAIN_WORDS[shower.next()].toLowerCase()}`); break;
       case 'KeyH': hud.toggleHelp(); break;
       case 'KeyN': localStorage.setItem('cutup.map', route ? 'highway' : 'tokyo'); location.search = ''; break;
-      case 'BracketLeft': changeDensity(-0.1); break;
-      case 'BracketRight': changeDensity(0.1); break;
     }
     showState();
   };
@@ -764,6 +756,7 @@ async function boot(): Promise<void> {
 
   // two fingers on the trackpad look around; let go and the view glides back behind the car
   rig.follow(road);
+  if (land) { const was = land.onSwap; land.onSwap = () => { was(); for (const p of effects.chunks) p.guess = car.pose.s; }; }
   addEventListener('wheel', (e) => {
     if (e.target !== renderer.domElement && e.target !== document.body && e.target !== document.documentElement) return; // panels and menus scroll as usual
     e.preventDefault(); // no page swipe, no pinch zoom

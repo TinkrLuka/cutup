@@ -197,6 +197,16 @@ export class Country extends Endless {
     return out.sort((a, b) => a.d - b.d).slice(0, most).map((o) => o.w);
   }
 
+  /** A place in the world in the metres that do not count now: of the road while you are in town, of the town while you are on the road. x: along, z: across, psi: heading of the road there. */
+  elsewhere(x: number, z: number, out: RoadPoint): void {
+    if (!this.inTown) { const m = this.toTown(x, z); out.x = TOWN + m.y; out.z = m.x; out.psi = this.town!.psi; return; }
+    const c = this.near(); if (!c.length) { out.x = -1e4; out.z = 0; out.psi = 0; return; }
+    const o: RoadPos = { s: 0, d: 0 }, p: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }, start = c === this.arrival; let s = start ? c[c.length - 1].s0 + c[c.length - 1].part.length : c[0].s0;
+    for (let n = 0; n < 3; n++) { this.on2(c, s, p); const dx = x - p.x, dz = z - p.z, sn = Math.sin(p.psi), cs = Math.cos(p.psi); o.d = dx * cs + dz * sn; s += (dx * sn - dz * cs) / Math.max(0.3, 1 - p.k * o.d); }
+    out.x = s; out.z = o.d; out.psi = p.psi;
+  }
+  private on2(c: Placed[], s: number, out: RoadPoint): void { let i = c.length - 1; while (i > 0 && c[i].s0 > s) i--; const p = c[i]; p.part.at(s - p.s0, out); const k = Math.cos(p.psi), n = Math.sin(p.psi), x = out.x, z = out.z; out.x = p.x + x * k - z * n; out.z = p.z + x * n + z * k; out.psi += p.psi; }
+
   override get minS(): number { return -1e9; }
   override at(s: number, out: RoadPoint): RoadPoint {
     if (!this.inTown) return super.at(s, out);

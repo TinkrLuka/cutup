@@ -9,6 +9,7 @@ export interface AreaMap {
   name: string; box: [number, number, number, number]; nodes: Spot[]; streets: AreaStreet[];
   gates: { node: number; to: string; name: string }[]; signals: number[]; crossings: [number, number, number, number][];
   houses: AreaHouse[]; trees: Spot[]; rails: AreaLine[]; decks: AreaLine[]; water: AreaLine[];
+  /** a crossing painted all over: middle and reach */ scramble?: [number, number, number]; /** share of houses with lit signs */ signs?: number;
 }
 export interface AreaLine { p: Spot[]; layer: number; lanes: number }
 

@@ -2,6 +2,7 @@ import type * as THREE from 'three/webgpu';
 import { HALF_LENGTH, type Car, type Pose } from '../sim/car.ts';
 import { K } from '../sim/knobs.ts';
 import type { CameraTune } from '../sim/params.ts';
+import { Country } from '../sim/country.ts';
 import type { Road } from '../sim/road.ts';
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
@@ -86,9 +87,16 @@ export class Rig {
   }
 
   /** Between the walls, also in bends. Squeezed against one it climbs instead of sliding into the car. */
+  /** how close the houses let the camera be, 1 as far as it likes */
+  private town = 1;
   private inside(cam: THREE.PerspectiveCamera, pose: Pose, x: number, z: number): void {
     const { road, spot } = this;
     if (!road) return;
+    if (road instanceof Country && road.inTown) { // over the pavement at most, never into a house
+      const q = cam.position, wx = pose.x - x, wz = pose.z - z, side = { nx: 0, nz: 0 }; let t = 1;
+      for (; t > 0.3; t -= 0.06) { road.project(x + (q.x - x) * t + wx, z + (q.z - z) * t + wz, 0, spot); if (road.wall(spot.s, spot.d, side) > -0.95) break; }
+      this.town += (t - this.town) * (t < this.town ? 0.35 : 0.05); if (this.town < 0.995) { q.x = x + (q.x - x) * this.town; q.z = z + (q.z - z) * this.town; } return;
+    }
     const ox = pose.x - x, oz = pose.z - z, p = cam.position, bx = x - p.x, bz = z - p.z, was = Math.hypot(bx, bz);
     road.project(p.x + ox, p.z + oz, pose.s - was * Math.cos(this.turnX) * (this.behind ? -1 : 1), spot);
     const most = Math.max(0.5, road.edge(spot.s, Math.sign(spot.d) || 1) - 0.35), over = clamp(spot.d, -most, most) - spot.d;

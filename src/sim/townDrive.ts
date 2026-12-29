@@ -15,7 +15,7 @@ export class TownDrive {
   /** lane each one is on, metres along it, metres beside its middle, the lane it takes next */
   readonly lane: Int32Array; readonly u: Float64Array; readonly off: Float64Array; private next: Int32Array; private then: Int32Array;
   private push: Float64Array; private stuck: Float64Array; private aim: Float64Array; private tempo: Float64Array; private sulk: Float64Array; private asleep: Float64Array;
-  private t: Traffic; private many: number; private on: number[][] = []; private town: Town | null = null; private clock = 0; private tick = 0;
+  private t: Traffic; private many: number; private on: number[][] = []; private town: Town | null = null; /** clock of the traffic lights */ clock = 0; private tick = 0;
   private spot: LaneSpot = { x: 0, y: 0, psi: 0 }; private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 }; private pos: RoadPos = { s: 0, d: 0 };
   /** things in the way that do not follow lanes: you, and broken cars */
   private blocks: { x: number; y: number; r: number; v: number; h: number; who: number }[] = []; private me = { x: 0, y: 0 };
