@@ -302,9 +302,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   /** the street of shops below the mountain */
   const main = retro ? map.streets.filter((s) => s.n?.includes('139') && s.w < 5) : []; if (retro) arcades(homes, main, (x, y) => f(x, y) < -0.9 && !gone(x, y, -6) && !houseAt(x, y, map.houses[0]));
   /** no shop twice within a few minutes' walk, and no two of a kind next to each other */
-  const known: { k: number; x: number; y: number }[] = [], other = (k: number, x: number, y: number): (typeof SHOPS)[number] => {
-    let best = k, most = -1; for (let t = 0; t < SHOPS.length && most < 1; t++) { const j = (k + t * 7) % SHOPS.length; let free = 1; for (const q of known) { const d = Math.hypot(q.x - x, q.y - y); if (q.k === j) free = Math.min(free, d / 130); else if (SHOPS[q.k].room === SHOPS[j].room) free = Math.min(free, d / 42); } if (free > most) { most = free; best = j; } }
-    known.push({ k: best, x, y }); return SHOPS[best]; };
+  const known = new Map<string, { k: number; x: number; y: number }[]>(), other = (k: number, x: number, y: number): (typeof SHOPS)[number] => {
+    const X = Math.floor(x / 130), Y = Math.floor(y / 130), near = new Float64Array(SHOPS.length).fill(1e9); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of known.get(`${X + i},${Y + j}`) ?? []) near[q.k] = Math.min(near[q.k], Math.hypot(q.x - x, q.y - y));
+    let best = k, most = -1; for (let t = 0; t < SHOPS.length && most < 1; t++) { const j = (k + t * 7) % SHOPS.length; let free = Math.min(1, near[j] / 130); for (let q = 0; q < SHOPS.length; q++) if (q !== j && SHOPS[q].room === SHOPS[j].room) free = Math.min(free, near[q] / 42); if (free > most) { most = free; best = j; } }
+    const key = `${X},${Y}`, list = known.get(key); if (list) list.push({ k: best, x, y }); else known.set(key, [{ k: best, x, y }]); return SHOPS[best]; };
   /** the pale corner house under the clock */
   const clock = map.marks?.find((m) => m[0] === 'clock');
   for (const [no, h] of map.houses.entries()) {
