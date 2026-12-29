@@ -185,9 +185,10 @@ function cat(f: Kit, s: number, d: number, h: number): void {
 /** A koi made of paper and light, hung over the road. */
 function koi(f: Kit, s: number, h: number, ink: number[]): void {
   const m = (t: number): number => 0.1 + t * 0.35, line = through([[s - 3.4, 0, h], [s - 1.4, 0.3, h + 0.15], [s + 1, -0.3, h], [s + 3.4, 0.25, h + 0.1]], 22);
+  f.ball([s - 3.35, 0, h], [0.62, 0.84, 0.84], [0.95, 0.72, 0.45], 0.7, 0.1, false, 14); f.ball([s - 3.95, 0, h - 0.2], [0.16, 0.3, 0.22], [0.5, 0.06, 0.03], 0.3, 0.1);
   f.limb(line, (t) => 0.25 + 1.35 * Math.sin(Math.min(1, t * 1.05 + 0.1) * Math.PI) ** 0.75, (_, i, up) => up < -0.3 ? [0.9, 0.62, 0.36] : (i * 7) % 11 < 6 ? ink : [0.95, 0.72, 0.45], m, 0.7, 16);
   for (const k of [-1, 1]) {
-    look(f, [s - 2.7, k * 0.85, h + 0.4], 0.27, [-0.6, k * 0.8, 0.1], 0.12); f.limb(through([[s - 3.3, k * 0.35, h - 0.2], [s - 4, k * 0.8, h - 0.7], [s - 3.8, k * 1.2, h - 1.2]], 7), (t) => 0.1 * (1 - t) + 0.025, () => ink, () => 0.2, 0.4, 5);
+    look(f, [s - 2.9, k * 0.98, h + 0.45], 0.3, [-0.6, k * 0.8, 0.1], 0.12); f.limb(through([[s - 3.3, k * 0.35, h - 0.2], [s - 4, k * 0.8, h - 0.7], [s - 3.8, k * 1.2, h - 1.2]], 7), (t) => 0.1 * (1 - t) + 0.025, () => ink, () => 0.2, 0.4, 5);
     f.ball([s - 0.9, k * 1.7, h - 0.5], [0.7, 0.75, 0.1], ink, 0.6, 0.3); f.ball([s + 4.2, 0.2, h + k * 0.8], [1.1, 0.1, 0.62], ink, 0.6, 0.45); f.limb([[s, k * 0.5, h + 1.3], [s, k * 2.2, h + 3.2]], () => 0.035, () => INK, () => 0, 0, 5);
   }
   f.ball([s + 0.4, 0, h + 1.55], [1.2, 0.09, 0.5], ink, 0.6, 0.2);
@@ -201,7 +202,7 @@ function daruma(f: Kit, s: number, h: number, ink: number[]): void {
   for (let i = 0; i < 4; i++) f.limb(through([[s - 2.9 + i * 0.35, 1.2 + i * 0.75 - 0.6, h - 1.4 - (i % 2) * 0.3], [s - 2.8 + i * 0.45, 1.3 + i * 0.7 - 0.5, h - 2.4]], 4), (t) => 0.16 - t * 0.06, () => GOLD, () => 0.08, 0.15);
 }
 
-/** A bowl of noodles pouring steam, chopsticks lifting some out. */
+/** A bowl of noodles, chopsticks lifting some out. */
 function bowl(f: Kit, s: number, h: number, ink: number[]): void {
   const o = 0.8; f.limb(Array.from({ length: 12 }, (_, i): V => [s, o, h + i * 0.3]), (t) => 1.3 + 2 * Math.sin(t * Math.PI / 2) ** 0.8, (_, i) => i > 8 && i < 11 ? CREAM : ink, () => 0, 0, 26);
   f.ball([s, o, h + 3.05], [3.15, 3.15, 0.25], [0.55, 0.16, 0.02], 0.1, 0, false, 24);

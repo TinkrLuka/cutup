@@ -70,7 +70,10 @@ export function block(boxes: Boxes, part: Part, s0: number, s1: number, d0: numb
 /** The road and everything flat beside it, in one mesh. data.x says what it is, see floorLook. */
 export function streetFloor(part: Part, f: Shape): void {
   const [a, b] = part.street!, { crossings, walk } = part.plan.street!, w = (s: number): number => part.edge(s), wide = walk + (part.plan.street!.under ?? UNDER), level = part.plan.street!.level ?? 0;
-  const lane = (from: number, to: number, data: number[] = [0]): void => { if (to - from > 0.01) f.sweep(from, to, 1.5, (s) => [[-w(s), 0], [-w(s) / 3, 0], [w(s) / 3, 0], [w(s), 0]], data); };
+  const roofs = part.plan.street!.roof ?? [], lane = (from: number, to: number, data: number[] = [0]): void => {
+    // plain road under a roof is marked in data.w: no rain falls on it
+    if (data[0] === 0 && !data[3]) for (const [p, q] of roofs) if (p >= from && q <= to) { lane(from, p); lane(p, q, [0, 0, 0, 1]); lane(q, to); return; }
+    if (to - from > 0.01) f.sweep(from, to, 1.5, (s) => [[-w(s), 0], [-w(s) / 3, 0], [w(s) / 3, 0], [w(s), 0]], data); };
   // along the road: stop line and writing before each crossing, then the crossing itself
   let at = 0;
   for (const c of crossings) {
@@ -110,7 +113,8 @@ function floorLook(mirror: Mirror): THREE.Material {
   const k: N = attribute('data', 'vec4'), is = (n: number): N => step(abs(k.x.sub(n)), 0.5), words = writing();
   return asphalt(mirror, {
     lines: () => max(is(0), is(2)),
-    ground: ({ at, wide, far, base, paint, slab }: Ground) => {
+    ground: ({ at, wide, far, base, paint, slab, dry }: Ground) => {
+      dry.assign(is(0).mul(k.w).mul(0.3));
       const s: N = at.x.sub(partStart).sub(k.y).toVar(), d: N = at.y, ws: N = max(fwidth(at.x), 0.0008), wd: N = max(fwidth(d), 0.0008);
       // bars that lie along the road, `gap` apart; `bar` is the middle of the bar this spot belongs to
       const bars = (v: N, gap: number, w: N): N => cover(abs(mod(v, gap).sub(gap / 2)), gap * 0.25, w), bar = (v: N, gap: number): N => floor(v.div(gap)).add(0.5).mul(gap);

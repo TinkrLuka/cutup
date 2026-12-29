@@ -91,7 +91,7 @@ export function asphalt(mirror: Mirror, street?: { lines: (at: N) => N; ground: 
     const rough: N = mix(mix(float(0.22), float(0.115), damp), float(0.011), pool.pow(1.5));
     // rings of falling drops: one per small square, each at its own moment
     const rings: N = vec2(0, 0).toVar();
-    If(night.rain.mul(float(1).sub(inTunnel(s))).mul(smoothstep(24, 14, dist)).greaterThan(0.02), () => {
+    If(night.rain.mul(float(1).sub(inTunnel(s))).mul(step(dry, 0.01)).mul(smoothstep(24, 14, dist)).greaterThan(0.02), () => {
       for (const [size, late] of [[0.34, 0], [0.21, 0.5]]) {
         const q: N = p.div(size).add(late * 7.3), cell: N = floor(q), own: N = hash(cell), beat: N = night.time.mul(1.9).add(own.mul(9)).add(late), age: N = fract(beat);
         const spot: N = vec2(hash(cell.add(floor(beat).mul(0.37))), hash(cell.sub(floor(beat).mul(0.73)))).mul(0.4).add(0.3), away: N = fract(q).sub(spot), r: N = away.length();
