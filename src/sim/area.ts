@@ -16,7 +16,7 @@ export interface AreaMap {
   /** a quarter of old warriors' houses behind earth walls: middle and reach */ quarter?: [number, number, number];
   /** deep winter: heaps of snow along the kerbs, bare trees, falling flakes */ snow?: number; /** rails in the road */ trams?: Spot[][];
   /** open sea: its outline, and the foot of the sea wall with the line the water reaches */ sea?: Spot[]; beach?: [Spot[], Spot[]]; /** a railway on the ground beside the road, and where its station is */ track?: Spot[]; station?: Spot;
-  /** great landmarks: kind, place, heading in degrees, height or radius, width */ marks?: [string, number, number, number, number, number][];
+  /** the railway crosses its streets on green steel girders; a train stands on them here */ girders?: Spot; /** great landmarks: kind, place, heading in degrees, height or radius, width */ marks?: [string, number, number, number, number, number][];
 }
 export interface AreaLine { p: Spot[]; layer: number; lanes: number }
 

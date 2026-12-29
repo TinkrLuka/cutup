@@ -14,7 +14,7 @@ import { earthWall, gate } from './samurai.ts';
 import { gassho } from './gassho.ts';
 import { susukino } from './susukinoShape.ts';
 import { shopThings } from './pavement.ts';
-import { ADS, BOARDS, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPRIGHT, VENDING, type Cell } from './shibuyaSheet.ts';
+import { ADS, BOARDS, ELECTRIC, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPRIGHT, VENDING, type Cell } from './shibuyaSheet.ts';
 
 // The shapes of a town, worked out from its street plan: road, kerbs, paint, lights, houses with shops, signs, railways.
 // Metres east (x), north (y) and up. Only numbers in here: no materials and no page, so it runs in the background worker.
@@ -22,7 +22,7 @@ import { ADS, BOARDS, LANTERNS, PLACES, PLAQUE, POSTERS, SHOPS, SMALL, TALL, UPR
 type V = [number, number, number];
 /** height of the kerb stones, and of the ground floor */
 const KERB = 0.16, TILE = 200;
-const WHITE = [0.5, 0.5, 0.48, 0.5], DARK = [0.05, 0.052, 0.056, 0.45], POLE = [0.2, 0.21, 0.2, 0.4];
+const WHITE = [0.5, 0.5, 0.48, 0.5], DARK = [0.05, 0.052, 0.056, 0.45], STEEL = [0.3, 0.46, 0.39, -0.5], WEB = [0.15, 0.26, 0.21, -0.5], POLE = [0.2, 0.21, 0.2, 0.4];
 /** kinds of ground, as the material reads them from data.x */
 export const ROAD = 0, PAINT = 2, YELLOW = 3, STONE = 4, LID = 4, REPAIR = 5, WORDS = 6, TRAM = 7;
 
@@ -288,6 +288,11 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     const name = (at: Spot, n: Spot, w: number, y0: number, c: Cell, o: number, bright: number): void => board(sign, at, n, w, y0, w / 4, c, o, bright);
     if (m[0] === 'redgate') redGate(homes, name, PLACES[0], m[1], m[2], a, m[4]); if (m[0] === 'mintgate') mintGate(homes, name, PLACES[1], m[1], m[2], a, m[4]); if (m[0] === 'clock') clockTower(homes, m[1], m[2], a, m[4]);
     const script = { lanterns: LANTERNS, plaque: PLAQUE, upright: UPRIGHT }; if (m[0] === 'thunder') thunderGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'treasure') treasureGate(homes, sign, script, m[1], m[2], a); if (m[0] === 'hall') greatHall(homes, sign, script, m[1], m[2], a); if (m[0] === 'fuji') mountFuji(homes, m[1], m[2], m[4]); if (m[0] === 'torii') bronzeGate(homes, (p, n, w, z, c, o, bright) => board(sign, p, n, w, z, w / c.wide, c, o, bright), m[1], m[2], a, m[5], m[4]); if (m[0] === 'skytower') skyTower(homes, m[1], m[2], a, m[4]); if (m[0] === 'pagoda') pagoda(homes, m[1], m[2], a);
+    if (m[0] === 'mansei') for (const u of [-1, 1]) for (const v of [-1, 1]) { // the four stone pillars of the bridge, a lantern of yellow glass on each
+      const x = m[1] + Math.cos(a) * u * m[4] + Math.sin(a) * v * m[5] / 2, y = m[2] - Math.sin(a) * u * m[4] + Math.cos(a) * v * m[5] / 2;
+      for (const [w, z, hh] of [[2.1, 0, 1.3], [1.75, 1.3, 1.9], [1.5, 3.2, 1.5], [1.75, 4.7, 0.25]]) concrete.box(x, y, z, a, w, w, hh, [], true); glow.box(x, y, 4.95, a, 0.92, 0.92, 0.95, [1, 0.6, 0.2, 2.6]); for (const i of [-1, 1]) for (const j of [-1, 1]) concrete.box(x + Math.cos(a) * i * 0.55 + Math.sin(a) * j * 0.55, y - Math.sin(a) * i * 0.55 + Math.cos(a) * j * 0.55, 4.95, a, 0.28, 0.28, 0.95, []);
+      concrete.box(x, y, 5.9, a, 2, 2, 0.22, [], true); concrete.box(x, y, 6.12, a, 1.35, 1.35, 0.35, []); concrete.box(x, y, 6.47, a, 0.6, 0.6, 0.4, []); for (const i of [-1, 1]) for (const [ox, oy] of [[i * 1.05, 0], [0, i * 1.05]]) { const X = x + Math.cos(a) * ox + Math.sin(a) * oy, Y = y - Math.sin(a) * ox + Math.cos(a) * oy; metal.box(X, Y, 3.5, a, 0.36, 0.36, 0.1, DARK, true); glow.box(X, Y, 3.6, a, 0.24, 0.24, 0.7, [1, 0.62, 0.25, 1.4]); metal.box(X, Y, 4.3, a, 0.4, 0.4, 0.12, DARK, true); }
+      sources.push({ x, y, h: 5, c: [1, 0.62, 0.28], power: 0.7 }); }
     if (m[0] === 'crab') crab(homes, name, PLACES[3], m[1], m[2], a); if (m[0] === 'bridge') glassBridge(homes, floor, name, PLACES[2], m[1], m[2], a, m[4], m[5]); }
   if (map.ramps) stilts(homes, trifle, map.ramps, f);
   if (map.bays) { bays(homes, paint, concrete, map.bays, PAINT); (map.islands ?? []).forEach((p) => { const x = p.reduce((s, q) => s + q[0] / p.length, 0), y = p.reduce((s, q) => s + q[1] / p.length, 0), wide = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]); if (wide > 3) return; mast(homes, lamps, x, y, Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]) * -1); }); }
@@ -351,9 +356,9 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       while (at < end - 0.8 && n < 9) { if (rnd.next() < 0.3 && end - at > w * 4.8) { const hh = w * 768 / 160; blade(sign, metal, [x, y], s.n, w, at, hh, TALL[Math.floor(rnd.next() * TALL.length)]); at += hh + 0.12; } else { blade(sign, metal, [x, y], s.n, w, at, w, SMALL[Math.floor(rnd.next() * SMALL.length)]); at += w + 0.08; } n++; if (rnd.next() < 0.12) break; }
       sources.push({ x: x + s.n[0] * 1.6, y: y + s.n[1] * 1.6, h: 5, c: [1, 0.72, 0.6], power: 0.2 + n * 0.03 });
     }
-    const roofAd = (w: number, hh: number): void => { const c = advert(rnd, 0.9), y0 = tall + 0.9, a = Math.atan2(s.n[0], s.n[1]), X = M[0] - s.n[0] * 0.7, Y = M[1] - s.n[1] * 0.7; metal.box(X, Y, y0 - 0.1, a, w + 0.3, 0.7, hh + 0.2, DARK, true); board(sign, [X, Y], s.n, w, y0, hh, c, 0.37, 0.95); for (const k of [-1, 0, 1]) metal.box(X + ux * k * w * 0.42, Y + uy * k * w * 0.42, tall, a, 0.14, 0.5, 0.9, DARK); lit(w, 9, hh); };
+    const roofAd = (w: number, hh: number): void => { const c = map.girders && rnd.next() < 0.7 ? ELECTRIC[Math.floor(rnd.next() * 16)] : advert(rnd, 0.9), y0 = tall + 0.9, a = Math.atan2(s.n[0], s.n[1]), X = M[0] - s.n[0] * 0.7, Y = M[1] - s.n[1] * 0.7; metal.box(X, Y, y0 - 0.1, a, w + 0.3, 0.7, hh + 0.2, DARK, true); board(sign, [X, Y], s.n, w, y0, hh, c, 0.37, 0.95); for (const k of [-1, 0, 1]) metal.box(X + ux * k * w * 0.42, Y + uy * k * w * 0.42, tall, a, 0.14, 0.5, 0.9, DARK); lit(w, 9, hh); };
     if (h.k === 'ads') { // the front is hardly to be seen for boards
-      const cols = Math.max(1, Math.round(s.l / 5)), cw = s.l / cols; for (let i = 0; i < cols; i++) for (let y0 = 4.6; y0 < tall - 2;) { const c = rnd.next() < 0.55 ? advert(rnd) : SMALL[Math.floor(rnd.next() * SMALL.length)], w = Math.min(cw - 0.3, (tall - y0 - 0.5) * c.wide), hh = w / c.wide; if (hh < 0.8) break; if (rnd.next() < 0.8) board(sign, [s.a[0] + ux * cw * (i + 0.5), s.a[1] + uy * cw * (i + 0.5)], s.n, w, y0, hh, c, 0.24, 0.9); y0 += hh + rnd.range(0.15, 1.3); }
+      const cols = Math.max(1, Math.round(s.l / 5)), cw = s.l / cols; for (let i = 0; i < cols; i++) for (let y0 = 4.6; y0 < tall - 2;) { const c = map.girders && rnd.next() < 0.6 ? ELECTRIC[Math.floor(rnd.next() * 16)] : rnd.next() < 0.55 ? advert(rnd) : SMALL[Math.floor(rnd.next() * SMALL.length)], w = Math.min(cw - 0.3, map.girders && c.wide < 1.1 ? 2.6 : 99, (tall - y0 - 0.5) * c.wide), hh = w / c.wide; if (hh < 0.8) break; if (rnd.next() < 0.8) board(sign, [s.a[0] + ux * cw * (i + 0.5), s.a[1] + uy * cw * (i + 0.5)], s.n, w, y0, hh, c, 0.24, 0.9); y0 += hh + rnd.range(0.15, 1.3); }
       roofAd(Math.min(9, s.l * 0.95), Math.min(4.5, s.l * 0.47)); lit(s.l, 6, tall * 0.5);
     } else if (h.k === 'front' && q) { // the glass tower on the crossing: two screens one above the other, a band of light under the roof
       const dx = q[0] - mx, dy = q[1] - my, L = Math.hypot(dx, dy), n: Spot = [dx / L, dy / L]; let far = -1e9; for (const c of p) far = Math.max(far, (c[0] - mx) * n[0] + (c[1] - my) * n[1]); const C: Spot = [mx + n[0] * far, my + n[1] * far];
@@ -421,6 +426,8 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     let next = 8; for (let i = 1; i < l.p.length; i++) {
       const a = l.p[i - 1], b = l.p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.2) continue; const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, t = Math.atan2(b[0] - a[0], b[1] - a[1]); if (gone(x, y, -30) || x < map.box[0] - 60 || x > map.box[2] + 60 || y < map.box[1] - 60 || y > map.box[3] + 60) continue;
       concrete.box(x, y, h - thick, t, wide, L + 0.4, thick, [], true); for (const k of [-1, 1]) concrete.box(x + Math.cos(t) * k * (wide / 2 - 0.12), y - Math.sin(t) * k * (wide / 2 - 0.12), h, t, 0.24, L + 0.4, rail ? 1.1 : 1, []);
+      if (rail && map.girders) for (let n = Math.max(1, Math.round(L / 1.6)), i2 = 0; i2 < n; i2++) { // over a street: plate girders of riveted green steel, a rib every stride
+        const e = (i2 + 0.5) / n, px = a[0] + (b[0] - a[0]) * e, py = a[1] + (b[1] - a[1]) * e; if (f(px, py) < -4.5) continue; for (const k of [-1, 1]) { const X = px + Math.cos(t) * k * (wide / 2 + 0.05), Y = py - Math.sin(t) * k * (wide / 2 + 0.05), z = h - thick - 1.5; metal.box(X, Y, z, t, 0.1, L / n + 0.03, thick + 1.7, WEB); for (const y of [z - 0.05, z + thick + 1.65]) metal.box(X, Y, y, t, 0.46, L / n + 0.03, 0.07, STEEL, true); metal.box(X + Math.cos(t) * k * 0.14, Y - Math.sin(t) * k * 0.14, z, t, 0.24, 0.12, thick + 1.65, STEEL); } }
       for (; next < L; next += rail ? 14 : 26) { const px = a[0] + Math.sin(t) * next, py = a[1] + Math.cos(t) * next, d = f(px, py); if (d > -0.9) continue; concrete.box(px, py, 0, t, rail ? 1.1 : 2.2, rail ? 1.1 : 2, h - thick, []); if (!rail) concrete.box(px, py, h - thick - 1.4, t, wide * 0.92, 2, 1.4, [], true); } next -= L;
       if (!rail) for (let s = 6; s < L; s += 24) { const px = a[0] + Math.sin(t) * s, py = a[1] + Math.cos(t) * s; glow.box(px, py, h - thick - 0.06, t, 0.22, 1.2, 0.05, [1, 0.9, 0.72, 16], true); sources.push({ x: px, y: py, h: 8, c: [1, 0.88, 0.7], power: 0.35 }); }
     }
@@ -428,6 +435,11 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   /* where the line runs on the ground, its few metres of bridge would stand alone */ const viaduct = map.rails.some((r) => r.layer > 0 && r.p.reduce((l, q, i) => i ? l + Math.hypot(q[0] - r.p[i - 1][0], q[1] - r.p[i - 1][1]) : 0, 0) > 26); if (viaduct) for (const r of map.rails) if (r.layer > 0) span(r, 7.6 + (r.layer - 1) * 5, 4.4, 1.1, true); for (const d of map.decks) if (d.layer > 0) span(d, 7 + d.layer * 3.2, (d.lanes || 1) * 3.4 + 2.6, 1.9, false);
   // rows of windows of a train that waits above the street
   if (viaduct) for (const r of map.rails) if (r.layer > 0 && r.p.length > 1 && rnd.next() < 0.5) { const i = Math.max(1, r.p.length >> 1), a = r.p[i - 1], b = r.p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = Math.atan2(b[0] - a[0], b[1] - a[1]); for (let s = 10; s + 10 < Math.min(L, 90); s += 20) walls.box(a[0] + Math.sin(t) * s, a[1] + Math.cos(t) * s, 8.1 + (r.layer - 1) * 5, t, 2.9, 19.4, 2.7, [0.3, 1, 2.7, 19], [0.5, 0.52, 0.52]); }
+
+  if (map.girders) { // a train of the yellow line stands on the bridge over the widest street
+    let best = 9, line: { p: Spot[]; layer: number } | null = null, mid = 0; const [X0, Y0] = map.girders; for (const r of map.rails) if (r.layer === 2) { let run = 0; for (let i = 1; i < r.p.length; i++) { const a = r.p[i - 1], b = r.p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let s = 0; s < L; s += 2) { const d = Math.hypot(a[0] + (b[0] - a[0]) * s / L - X0, a[1] + (b[1] - a[1]) * s / L - Y0); if (d < best) { best = d; line = r; mid = run + s; } } run += L; } }
+    if (line) { const { p, layer } = line, long = p.reduce((s, q, i) => i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0, 0), z = 8.1 + (layer - 1) * 5, on = (s: number): Spot => { for (let i = 1; i < p.length; i++) { const L = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (s <= L || i === p.length - 1) return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * s / L, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * s / L]; s -= L; } return p[0]; };
+      for (let s = Math.max(10, mid - 90); s < Math.min(long - 10, mid + 90); s += 20) { const q = on(s - 9.7), w = on(s + 9.7), t = Math.atan2(w[0] - q[0], w[1] - q[1]), x = (q[0] + w[0]) / 2, y = (q[1] + w[1]) / 2; walls.box(x, y, z, t, 2.9, 19.4, 3.1, [0.3, 1, 3.1, 19], [0.56, 0.57, 0.57]); metal.box(x, y, z + 0.62, t, 2.96, 19.42, 0.24, [0.78, 0.6, 0.05, 0.4]); metal.box(x, y, z + 2.8, t, 2.96, 19.42, 0.12, [0.78, 0.6, 0.05, 0.4]); } } }
 
   // ---- light on the ground
   for (const l of lamps) sources.push(l);
