@@ -24,7 +24,7 @@ import { Pool, type Slot } from './pool.ts';
 import type { Raw } from './raw.ts';
 import { AREAS } from '../areas/index.ts';
 import { Country, TOWN, giveField, type Town } from '../sim/country.ts';
-import { fieldOf, type Field } from '../sim/area.ts';
+import { fieldOf, type Field, type Net, type Spot } from '../sim/area.ts';
 import { areaMaterials } from './area.ts';
 import { homeMaterials } from './homes.ts';
 import { loadPhotos } from './photos.ts';
@@ -42,6 +42,8 @@ const ask = (k: string, d: number): number => Number(new URLSearchParams(locatio
 const SMOOTH = ask('aa', 4), BLUR = ask('blur', 0);
 
 /** The Tokyo night map: everything you see except the cars. */
+/** what the picture of the streets holds where there is no town, as half a float */
+const FAR_OFF = THREE.DataUtils.toHalfFloat(-14);
 export class Tokyo {
   readonly group = new THREE.Group();
   readonly mirror = new Mirror();
@@ -123,7 +125,7 @@ export class Tokyo {
     road.onPlace = (p) => this.stand(p); road.onPlan = (part) => this.ask(part);
     if (road.coming) this.ask(road.coming);
     if (land) {
-      const t = land.town!; this.towns.set(t.name, buildTown(t.map, t.field)); this.found(t); for (const s of this.townSlots) s.root.visible = true; this.toRaise.length = 0; this.townPool.late = 0;
+      const t = land.town!; this.towns.set(t.name, buildTown(t.map, t.field)); this.found(t); this.pourTown(1e9); for (const s of this.townSlots) s.root.visible = true; this.toRaise.length = 0; this.townPool.late = 0;
       land.onSoon = (name) => this.askTown(name); land.onTown = (q) => this.found(q); land.onGone = () => this.clearTown(); land.onSwap = () => this.places();
       this.places();
     }
@@ -140,16 +142,21 @@ export class Tokyo {
   }
   /** A town is set down in the world. */
   private found(t: Town): void {
-    if (this.townSlots.length) this.clearTown();
+    if (this.townSlots.length || this.toPour.length) this.clearTown();
     const made = this.towns.get(t.name); if (!made) { this.waits = t; this.askTown(t.name); return; }
     this.waits = null; this.towns.delete(t.name); // its numbers now belong to the graphics chip; another visit works them out again
-    const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(THREE.DataUtils.toHalfFloat(-14)); light.fill(0);
-    for (let j = 0; j < f.ny; j++) for (let i = 0; i < f.nx; i++) put[j * TOWN_SIZE + i] = THREE.DataUtils.toHalfFloat(f.v[j * f.nx + i]);
+    const f = t.field, put = townField.image.data as unknown as Uint16Array, light = townLight.image.data as unknown as Uint16Array; put.fill(FAR_OFF); light.fill(0);
+    for (let j = 0; j < f.ny; j++) put.set(made.deep.subarray(j * f.nx, (j + 1) * f.nx), j * TOWN_SIZE);
     for (let j = 0; j < made.high; j++) light.set(made.light.subarray(j * made.wide * 4, (j + 1) * made.wide * 4), j * LIGHT_SIZE * 4);
     townField.needsUpdate = townLight.needsUpdate = true; night.townAt.value.set(f.x0, f.y0); this.cityAround = !['wood', 'post', 'castle', 'suburb'].includes(t.map.style ?? ''); night.paving.value = ({ wood: 1, post: 2, suburb: 3 } as Record<string, number>)[t.map.style ?? ''] ?? 4; this.lampsOfTown = made.lamps;
-    for (const r of made.meshes) { const q = this.townPool.pour(r); q.root.matrix.makeRotationY(-t.psi).setPosition(t.x, 0, t.z); q.root.matrixWorldNeedsUpdate = true; for (const m of q.meshes) { m.userData.s0 = TOWN; m.userData.town = true; } this.townSlots.push(q); this.toRaise.push(q); }
+    this.toPour = made.meshes.map((raw) => ({ raw, t }));
   }
-  private clearTown(): void { for (const s of this.townSlots) this.townPool.free(s); this.townSlots.length = this.toRaise.length = 0; this.raised = null; }
+  private toPour: { raw: Raw; t: Town }[] = [];
+  /** Give the next meshes of a town their numbers. All at once would hold up the picture. */
+  private pourTown(most: number): void {
+    for (const { raw, t } of this.toPour.splice(0, most)) { const q = this.townPool.pour(raw); q.root.matrix.makeRotationY(-t.psi).setPosition(t.x, 0, t.z); q.root.matrixWorldNeedsUpdate = true; for (const m of q.meshes) { m.userData.s0 = TOWN; m.userData.town = true; } this.townSlots.push(q); this.toRaise.push(q); }
+  }
+  private clearTown(): void { this.toPour.length = 0; for (const s of this.townSlots) this.townPool.free(s); this.townSlots.length = this.toRaise.length = 0; this.raised = null; }
   /** Which metres count now: those of the town or those of the road. */
   private places(): void { here.town = (this.road as Country).inTown; }
   /** The four lamps of the town closest to you light the body of the car. */
@@ -163,7 +170,7 @@ export class Tokyo {
   private help(): void {
     if (!this.helper) {
       this.helper = new Worker(new URL('./works.ts', import.meta.url), { type: 'module' });
-      this.helper.onmessage = ({ data }: MessageEvent<{ id: number; made: Raw[]; town?: string; field?: Field }>) => { if (data.town) { giveField(data.town, data.field!); this.towns.set(data.town, data.made as unknown as TownMade); this.askedTown = ''; if (this.waits?.name === data.town) this.found(this.waits); return; } const p = this.asked.get(data.id); this.asked.delete(data.id); if (p) { this.made.set(p, data.made); this.fill(p); } };
+      this.helper.onmessage = ({ data }: MessageEvent<{ id: number; made: Raw[]; town?: string; field?: Field; net?: Net; rim?: Spot[][] }>) => { if (data.town) { giveField(data.town, data.field!, data.net, data.rim); this.towns.set(data.town, data.made as unknown as TownMade); this.askedTown = ''; if (this.waits?.name === data.town) this.found(this.waits); return; } const p = this.asked.get(data.id); this.asked.delete(data.id); if (p) { this.made.set(p, data.made); this.fill(p); } };
       // no helper to be had: do it here, better a short stop than no road
       this.helper.onerror = () => { for (const p of this.asked.values()) { this.made.set(p, buildPart(p, this.sheet)); this.fill(p); } this.asked.clear(); if (this.askedTown) { const n = this.askedTown, f = fieldOf(AREAS[n]); this.askedTown = ''; giveField(n, f); this.towns.set(n, buildTown(AREAS[n], f)); if (this.waits) this.found(this.waits); } };
     }
@@ -194,6 +201,7 @@ export class Tokyo {
   private show(s: number): void {
     if (this.shown) { for (const m of this.shown.meshes) m.frustumCulled = !(m as THREE.Sprite).isSprite; this.shown.fresh = false; this.shown = null; }
     if (this.raised) { for (const m of this.raised.meshes) m.frustumCulled = !(m as THREE.Sprite).isSprite; this.raised.fresh = false; this.raised = null; }
+    if (this.toPour.length) this.pourTown((this.road as Country).inTown || (this.road as Country).toEnd?.(s) < 150 ? 1e9 : 2);
     for (let i = 0; i < 2 && this.toRaise.length; i++) { const q = this.toRaise.shift()!; q.root.visible = true; if (i === 0 && q.fresh) { this.raised = q; for (const m of q.meshes) m.frustumCulled = false; } }
     const next = this.toShow[0]; if (!next) return;
     let near = false; for (const p of this.standing.values()) if (p.slots?.includes(next) && p.at.s0 < s + 350) near = true;

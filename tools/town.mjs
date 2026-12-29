@@ -27,7 +27,7 @@ if (rest[0] === 'drive') { // drives itself along the lanes: x,y,heading seconds
     };
     await new Promise((r) => setTimeout(r, 1200)); const a = [], cpu = []; let last = performance.now(), end = last + secs * 1000; c.probe.n = 0; c.probe.on = true;
     while (performance.now() < end) await new Promise(requestAnimationFrame); c.probe.on = false; for (let i = 0; i < c.probe.n; i++) { a.push(c.probe.dt[i]); cpu.push(c.probe.cpu[i]); } const s = [...a].sort((p, q) => p - q), k = [...cpu].sort((p, q) => p - q);
-    return { frames: a.length, mean: a.reduce((p, q) => p + q, 0) / a.length, mid: s[a.length >> 1], worst: s.at(-1), p99: s[Math.floor(a.length * 0.99)], late: a.filter((v) => v > 20).length, cpuMid: k[a.length >> 1], cpu99: k[Math.floor(a.length * 0.99)], lanes, swaps, cars: traffic.live.reduce((p, q) => p + q, 0), poolLate: c.tokyo.townPool.late };
+    return { frames: a.length, mean: a.reduce((p, q) => p + q, 0) / a.length, mid: s[a.length >> 1], worst: s.at(-1), p99: s[Math.floor(a.length * 0.99)], late: a.filter((v) => v > 20).length, cpuMid: k[a.length >> 1], cpu99: k[Math.floor(a.length * 0.99)], hitches: a.map((v, i) => [Math.round(a.slice(0, i).reduce((p, q) => p + q, 0) / 100) / 10, Math.round(v), Math.round(cpu[i])]).filter((q) => q[1] > 40).slice(0, 14).join(' | '), lanes, swaps, cars: traffic.live.reduce((p, q) => p + q, 0), poolLate: c.tokyo.townPool.late };
   }, [x, y, h, secs, mph, !!process.env.ALONE]); console.log(JSON.stringify(r)); await page.screenshot({ path: `shots/${out}-end.jpg`, type: 'jpeg', quality: 88 }); rest.length = 0;
 }
 let n = 0; for (const a of rest) {

@@ -68,7 +68,7 @@ export function ears(p: Spot[]): [number, number, number][] {
 
 /** One lamp of the town: place, height, colour, how strong. */
 export interface TownLamp { x: number; y: number; h: number; c: number[]; power: number }
-export interface TownMade { meshes: Raw[]; /** light that reaches the ground, red green blue per square, two metres each */ light: Uint16Array; wide: number; high: number; lamps: Float32Array }
+export interface TownMade { meshes: Raw[]; /** metres to the edge of the road, per square metre, as half floats */ deep: Uint16Array; /** light that reaches the ground, red green blue per square, two metres each */ light: Uint16Array; wide: number; high: number; lamps: Float32Array }
 
 const TINTS = [[0.42, 0.4, 0.37], [0.34, 0.33, 0.32], [0.5, 0.48, 0.44], [0.36, 0.3, 0.25], [0.28, 0.28, 0.3], [0.46, 0.4, 0.33], [0.22, 0.22, 0.24], [0.44, 0.44, 0.45], [0.33, 0.22, 0.17], [0.52, 0.5, 0.47]];
 const inside = (p: Spot[], x: number, y: number): boolean => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) on = !on; return on; };
@@ -322,11 +322,11 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
   const crowds: Raw[] = []; { const T = 200, bins = new Map<string, number[]>(); trees.forEach((q, i) => { const k = `${Math.floor(q[0] / T)},${Math.floor(q[2] / T)}`; bins.set(k, [...(bins.get(k) ?? []), i]); });
     for (const ids of bins.values()) { const g = (a: number[][], n: number): { a: Float32Array<ArrayBuffer>; n: number } => ({ a: new Float32Array(a.flat()), n }), l = ids.map((i) => trees[i]), X = l.map((q) => q[0]), Z = l.map((q) => q[2]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z); crowds.push({ stuff: 'leaf', order: -1, index: new Uint32Array(0), many: l.length, attrs: { spot: g(l.map((q) => q.slice(0, 4)), 4), turn: g(l.map((q) => q.slice(4, 6)), 2), light: g(ids.map((i) => treeLight[i]), 4) }, ball: [(x0 + x1) / 2, 5, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + 12] }); } }
   const haloRaw = raw('halo', 3, [0, 1, 2, 0, 2, 3], { position: [[-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3], uv: [[0, 0, 1, 0, 1, 1, 0, 1], 2], spot: [halo.flatMap((h) => [h[0], h[2], -h[1]]), 3], glow: [halo.flatMap((h) => h.slice(3, 6)), 3], wide: [halo.map((h) => h[6]), 1] }); haloRaw.many = halo.length;
-  return { meshes: [...[floor, paint, metal, stone, glow, shop, sign, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
+  return { meshes: [...[floor, paint, metal, stone, glow, shop, sign, screen, signal, concrete, glass, home, front1, water, quay].flatMap((q) => q.raws()), ...walls.raws(), ...crowds, haloRaw], light, wide: W, high: H, deep: Uint16Array.from(field.v, halfOf), lamps: new Float32Array(lamps.flatMap((l) => [l.x, l.y, l.h, ...l.c, l.power])) };
 }
 const gapTo = (a: Lane, b: Lane): number => { const p = onLane(a, a.long / 2, { x: 0, y: 0, psi: 0 }); let d = 9; for (let i = 0; i < b.x.length; i++) d = Math.min(d, Math.hypot(b.x[i] - p.x, b.y[i] - p.y)); const q = onLane(b, b.long / 2, { x: 0, y: 0, psi: 0 }); return Math.min(4.4, Math.max(2.6, Math.min(d, Math.abs((q.x - p.x) * Math.cos(p.psi) - (q.y - p.y) * Math.sin(p.psi))))); };
 const buf = new Float32Array(1), bits = new Uint32Array(buf.buffer);
-const halfOf = (v: number): number => { buf[0] = Math.min(60000, v); const x = bits[0], e = ((x >> 23) & 255) - 112; return e <= 0 ? 0 : (e << 10) | ((x >> 13) & 1023); };
+const halfOf = (v: number): number => { buf[0] = Math.min(60000, v); const x = bits[0], e = ((x >> 23) & 255) - 112; return e <= 0 ? 0 : ((x >>> 16) & 0x8000) | (e << 10) | ((x >> 13) & 1023); };
 
 /** A flat picture on a wall, w wide, from y0 up, o in front of it. */
 function face(s: Pile, m: Spot, n: Spot, w: number, y0: number, h: number, o: number, data: number[], c?: Cell): void {

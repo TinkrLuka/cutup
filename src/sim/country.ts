@@ -34,10 +34,10 @@ export function apart(a: Placed[], b: Placed[]): number {
 }
 
 /** worked out in the background, or here if nobody did */
-const fields = new Map<string, Field>();
-export const giveField = (name: string, f: Field): void => { fields.set(name, f); };
-const fieldFor = (name: string): Field => { let f = fields.get(name); if (!f) fields.set(name, f = fieldOf(AREAS[name])); return f; };
 const nets = new Map<string, Net>(), rims = new Map<string, Spot[][]>();
+const fields = new Map<string, Field>();
+export const giveField = (name: string, f: Field, net?: Net, rim?: Spot[][]): void => { fields.set(name, f); if (net) nets.set(name, net); if (rim) rims.set(name, rim); };
+const fieldFor = (name: string): Field => { let f = fields.get(name); if (!f) fields.set(name, f = fieldOf(AREAS[name])); return f; };
 
 export class Country extends Endless {
   town: Town | null = null;
