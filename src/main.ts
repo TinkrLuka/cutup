@@ -25,6 +25,7 @@ import { Road, useLanes } from './sim/road.ts';
 import { Route } from './sim/route.ts';
 import { Endless } from './sim/endless.ts';
 import { Tokyo } from './world/tokyo.ts';
+import { night } from './world/night.ts';
 import { Sim } from './sim/sim.ts';
 
 const query = new URLSearchParams(location.search);
@@ -419,6 +420,7 @@ async function boot(): Promise<void> {
   // still too slow at the lowest sharpness: fewer cars, first a third less, then half
   quality.onRelief = (step) => { traffic.limit = Math.round(BUDGET.traffic * (step === 1 ? 0.65 : 0.45)); };
   const detail: Record<number, string> = {}, maker = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? ', WebGPU' : ', WebGL';
+  let myTurn = true;
   const frame = (now: number): void => {
     const began = performance.now();
     const raw = last ? (now - last) / 1000 : 1 / 60;
@@ -448,8 +450,12 @@ async function boot(): Promise<void> {
     if (ran) input.consumed();
     if (car.dead && !wrecked) { wrecked = true; hud.hold(PHONE ? 'Your car is wrecked. Tap Reset for a new one' : 'Your car is wrecked. Press R for a new one'); }
     smoke(simDt);
-    model.damage.update(BUDGET.bend);
-    trafficMesh.work(BUDGET.work);
+    // Metal bends in what time is left. Physics of a pile-up, your dents and theirs in one picture made it late,
+    // so they take turns, and a picture with heavy physics bends only a little. A dent is done a few hundredths later.
+    const spent = performance.now() - began, room = Math.max(0.3, Math.min(1, (6 - spent) / 3));
+    if (model.damage.busy && (myTurn || !trafficMesh.copies.some((c) => c.owner >= 0 && c.damage.busy))) model.damage.update(BUDGET.bend * room);
+    else trafficMesh.work(BUDGET.work * room);
+    myTurn = !myTurn;
 
     sound.update(car, settings.camera.volume, dt, tokyo ? 1 : 0);
     const slip = Math.max(car.wheelSlip[2], car.wheelSlip[3]);
@@ -471,9 +477,23 @@ async function boot(): Promise<void> {
 
   // ---- warm up: build every road piece and draw every kind of object once, before driving
   applyTune();
-  // what you can make out of your own car in a wet road: body, tires, rims, lamps. Seats, dials and badges stay out of that picture
-  if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !/^(orange|black|hoodblack|gloss|plastic|underside|rubber|tire|chrome|steel|steelp|red|tail|lamp|plate_rear|glass_rear)/.test(m.name)) tokyo.mirrorLess.push(o); });
+  // what you can make out of your own car in a wet road: body, tires, rims, tail lamps. Seats, dials, badges, brakes and headlamp bowls
+  // stay out of that picture: without them it is the same to the last dot, and each costs script time in every frame
+  if (tokyo) model.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && !/^(orange|black|hoodblack|gloss|plastic|underside|rubber|tire|chrome|red|tail|plate_rear|glass_rear)/.test(m.name)) tokyo.mirrorLess.push(o); });
   const show = (): void => { if (tokyo) for (let i = 0; i < 6; i++) tokyo.render(renderer, scene, camera, notInPaint); else renderer.render(scene, camera); };
+  /** Nothing hidden and nothing skipped for being out of sight. Returns the way back. */
+  const showAll = (): (() => void) => {
+    const undo: (() => void)[] = [], movable = [model.root, effects.group, trafficMesh.group, ...(model.glass ? [model.glass.group] : [])];
+    scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; undo.push(() => { o.frustumCulled = true; }); } });
+    for (const top of movable) top.traverse((o) => {
+      const crowd = o instanceof THREE.InstancedMesh ? o : null, plain = o instanceof THREE.Mesh ? o : null;
+      if (crowd && crowd.count === 0) { crowd.count = 1; undo.push(() => { crowd.count = 0; }); }
+      else if (crowd && crowd.parent === trafficMesh.group && !crowd.visible) return; // the plain boxes of the other map
+      if (o.visible || plain?.geometry.getAttribute('position')?.count === 0) return;
+      o.visible = true; undo.push(() => { o.visible = false; });
+    });
+    return () => { for (const f of undo) f(); };
+  };
   roadMesh?.update(car.pose.s, ox, oz, 99);
   if (route) {
     const m = { x: 0, z: 0, psi: 0, k: 0 };
@@ -530,6 +550,23 @@ async function boot(): Promise<void> {
     for (let k = 0; k < 6; k++) { model.glass?.update(1 / 20); show(); }
     await new Promise(requestAnimationFrame);
   }
+  if (tokyo) {
+    // Working out how to draw something the first time costs 5 to 50 ms. So everything that can ever show up is drawn
+    // now, wherever it stands: the whole route, every car whole and broken, blurred spokes, each pane in pieces.
+    for (const broken of [false, true]) {
+      model.apart?.(true);
+      if (broken) {
+        for (const p of model.damage.panes) p.look?.hit(99, p.centre.x, p.centre.y, p.centre.z, 0, 0, 1);
+        for (const c of samples) for (const p of c.damage.panes) for (const s of p.skins) if (s.glass) s.mesh.material = cracked;
+      }
+      const undo = showAll();
+      show();
+      undo();
+      await new Promise(requestAnimationFrame);
+    }
+    model.apart?.(false);
+    await (renderer.backend as unknown as { device?: { queue: { onSubmittedWorkDone(): Promise<void> } } }).device?.queue.onSubmittedWorkDone();
+  }
   const shape = { halfWid: 0.95, halfLen: 2.3, height: 1.4, mass: 1500, truck: false };
   for (let i = 0; i < 3; i++) crash.activate(i, shape, car.pose.x + i * 1.2, car.pose.z + i * 2, i, i * 9, -20, i);
   for (let i = 0; i < 240; i++) { crash.begin(); crash.step(road, car.pose.s); }
@@ -575,7 +612,7 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop(frame);
 
   if (probe) {
-    Object.assign(window, { cutup: { tokyo, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
+    Object.assign(window, { cutup: { tokyo, nightCount: night.count, notInPaint, sim, crash, effects, model, trafficMesh, car, traffic, road, rig, quality, probe, settings, sound, input, act, renderer, camera, scene, origin: () => ({ ox, oz, originShifts }), backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2' } });
   }
 }
 
