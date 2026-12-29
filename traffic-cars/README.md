@@ -51,7 +51,7 @@ Not measured inside the game or on its WebGPU renderer.
 
 ## The 16 cars
 The owner approved the detail for background cars. See RULES.md.
-1. Crown Comfort taxi (built), Honda N-Box (built, waiting for the owner's yes)
+1. Crown Comfort taxi (built), Honda N-Box (built, approved by the owner)
 2. Corolla, Prius, HiAce
 3. Isuzu Elf: the bigger moving truck the owner asked for. Cab-over box truck, made-up company graphics.
 4. Kei pickup truck, like the owner's reference photo (not in the repo). Takes the Tanto's place, which looks much like the N-Box and Spacia.

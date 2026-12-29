@@ -41,7 +41,7 @@ Years were not chosen for 2 to 16. Pick one exact version with good photos and w
 | # | Car | Kind | Status |
 |---|---|---|---|
 | 1 | Toyota Crown Comfort (2008 on) | Taxi | Built |
-| 2 | Honda N-Box, normal version, JF3 (2017 to 2020) | Tall kei car | Built, waiting for the owner's yes |
+| 2 | Honda N-Box, normal version, JF3 (2017 to 2020) | Tall kei car | Built, approved by the owner |
 | 3 | Toyota Corolla | Saloon | Planned |
 | 4 | Toyota Prius | Hatchback | Planned |
 | 5 | Toyota HiAce | Van | Planned |
