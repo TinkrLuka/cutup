@@ -217,7 +217,7 @@ for (const map of MAPS) test(`${map}: an angry driver in full traffic, starting 
     }
   }
   o.diagnostic(`${(time / 60).toFixed(1)} min: ${episodes} rages, somebody angry ${((angry / time) * 100).toFixed(0)}% of the time, at most ${most} at once; ${((angryCars / cars) * 100).toFixed(2)}% of cars angry, ${((dumbCars / cars) * 100).toFixed(1)}% dumb; ${wrecks} crashes, at most ${bodies} cars in one; nearest wall ${wall.toFixed(2)} m`);
-  assert.ok(episodes >= 2 && most === 1 && angry / time < 0.8);
+  assert.ok(episodes >= 2 && most <= 2 && angry / time < 0.8);
   assert.ok(wall > 0 && bodies <= 5);
 });
 
@@ -310,4 +310,46 @@ test('road rage has levels: annoyed never touches you, a psycho rams you again a
   assert.equal(hits[1], 0); assert.equal(ram[1] + ram[2], 0);
   assert.ok(hits[3] / secs[3] * 60 > 6 && hits[3] > hits[2] * 1.5);
   assert.ok(push < K.hardestBrake + 0.1 && slow === 0 && lost === 20 && yourHurt < 0.6 && broke <= 3 && died >= 10);
+});
+
+test('road rage: only a car with the sign gets angry, and it always does when you bump it', () => {
+  let wild = 0;
+  for (let seed = 1; seed <= 12; seed++) for (const sign of [0, 1]) {
+    const { road, car } = scene('highway', seed, { dumbMany: 0 });
+    const sim = new (Sim as unknown as new (r: Road, c: Car, w: CrashWorld, seed: number) => Sim)(road, car, crash, seed), t = sim.traffic; car.forgive = crash.forgive = 1;
+    alone(t, car, 6.5, 1, 30); (t.hot as Uint8Array)[0] = sign; car.place(road, car.pose.s, laneCentre(1), 33); let mad = false;
+    for (let n = 0; n < 120 * 4; n++) { road.ensure(car.pose.s + 1500); sim.step({ steer: 0, throttle: 0.2, brake: 0, handbrake: 0, analog: true }); for (let i = 1; i < MAX_TRAFFIC; i++) t.live[i] = 0; if (t.raged) mad = true; }
+    assert.equal(mad, sign === 1, `sign ${sign}, seed ${seed}`); if (mad) wild++;
+  }
+  assert.equal(wild, 12);
+});
+
+for (const map of MAPS) test(`${map}: stop, and an angry driver takes a run-up and rams you flat out; drive off in time and it misses`, (o) => {
+  let slow = 99, late = 0, me = 0, it = 0, n0 = 0, missed = 0;
+  for (const start of [-12, 15, -80]) for (let seed = 1; seed <= 5; seed++) for (const flee of [false, true]) {
+    const { road, car } = scene(map, seed, { dumbMany: 0 });
+    const sim = new (Sim as unknown as new (r: Road, c: Car, w: CrashWorld, seed: number) => Sim)(road, car, crash, seed), t = sim.traffic; car.forgive = crash.forgive = 1;
+    alone(t, car, start, 1, 0); car.place(road, car.pose.s + 150, laneCentre(1), 0); t.s[0] = t.ps[0] = car.pose.s + start; (t as unknown as { enrage(i: number, level: number): boolean }).enrage(0, 2);
+    const keys = { steer: 0, throttle: 0, brake: 0, handbrake: 0, analog: true }; let hit = 0, v = 0, a = 1, b = 1;
+    for (let n = 0; n < 120 * 26 && !(hit && n * STEP > hit + 4); n++) {
+      if (flee && t.mode[0] === 10 && t.s[0] - car.pose.s > -60) { keys.throttle = 1; keys.steer = car.pose.d < laneCentre(1) + 2.2 && car.u > 3 ? 0.35 : -car.pose.yaw * 0; }
+      road.ensure(car.pose.s + 1500); sim.step(keys); for (let i = 1; i < MAX_TRAFFIC; i++) t.live[i] = 0;
+      if (t.boom && !hit) hit = n * STEP; if (!hit) v = t.speed[0];
+      if (crash.active[0]) a = Math.min(a, crash.upright[0]); if (crash.active[1]) b = Math.min(b, crash.upright[1]);
+    }
+    if (flee) { if (!hit) missed++; continue; }
+    n0++; assert.ok(hit > 0, `start ${start}, seed ${seed}: never came`); slow = Math.min(slow, v); late = Math.max(late, hit); if (a < 0) me++; if (b < 0) it++;
+  }
+  o.diagnostic(`${n0} charges, all landed: slowest ${(slow * 2.237).toFixed(0)} mph, at most ${late.toFixed(1)} s after you stop; you went over ${me} times, it ${it} times; driving off beat ${missed} of 15`);
+  assert.ok(slow > 30 && late < 18 && me >= 2 && me < n0 * 0.8 && it >= 4 && missed >= 3);
+});
+
+test('a finished car does not ride along on your nose', () => {
+  for (const dv of [5, 11, 22]) for (const off of [-0.8, 0, 0.8]) {
+    const { road, car } = scene('highway', 3, { dumbMany: 0 });
+    const sim = new (Sim as unknown as new (r: Road, c: Car, w: CrashWorld, seed: number) => Sim)(road, car, crash, 3), t = sim.traffic; car.forgive = crash.forgive = 1;
+    alone(t, car, 12, 1, 28); t.d[0] = t.pd[0] = laneCentre(1) + off; car.place(road, car.pose.s, laneCentre(1), 28 + dv); t.hurt[0] = 0.95; let ride = 0;
+    for (let n = 0; n < 120 * 8; n++) { road.ensure(car.pose.s + 1500); sim.step({ steer: 0, throttle: 0.3, brake: 0, handbrake: 0, analog: true }); for (let i = 1; i < MAX_TRAFFIC; i++) t.live[i] = 0; const ds = t.s[0] - car.pose.s; if (crash.active[1] && ds > 0 && ds < 5.2 && Math.abs(t.d[0] - car.pose.d) < 1.5) ride += STEP; }
+    assert.ok(ride < 2.2, `+${dv} m/s, ${off} m off: ${ride.toFixed(1)} s on the nose`);
+  }
 });

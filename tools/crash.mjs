@@ -82,6 +82,14 @@ const SCENES = {
     }
     await sheet('tails', 3, 800);
   },
+  // the devil sign: calm and angry, close and from the driver's seat
+  async sign() {
+    const hot = (rage) => page.evaluate((rage) => { const t = window.cutup.traffic; t.hot[0] = 1; t.level[0] = 2; if (rage) t.enrage(0, 2); }, rage);
+    for (const k of [0, 2]) for (const rage of [0, 1]) { await stage(S, 3.4, 40, [[6, 0, 40, k]]); await hot(rage); await run(8); await look(0, rage ? [-4.6, 1.5, 2] : [4.4, 1.6, 2], [0, 0, 1.3], 34); }
+    await stage(S, 0.4, 45, [[9, 3.4, 45, 0], [22, 0, 45, 1], [40, 3.4, 45, 2]]); await hot(0); await run(12); await snap();
+    await stage(S, 0.4, 45, [[-15, 0, 45, 0], [22, 0, 45, 1]]); await hot(1); await run(12); await page.keyboard.down('b'); await run(3); await snap(); await page.keyboard.up('b');
+    await sheet('sign', 2, 960);
+  },
   // the view while B is held, chase and hood
   async behind() {
     for (const mode of ['chase', 'hood']) for (const b of [false, true]) {

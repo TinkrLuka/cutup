@@ -53,7 +53,7 @@ export const GROUPS = {
     flipAt: ['Hit needed to flip you (m/s)', 19, 4, 60], flipAtNpc: ['Hit needed to flip others (m/s)', 11, 3, 60], flipRoll: ['Roll power', 0.85, 0, 3], flipRollMax: ['Fastest roll', 13, 0, 30], flipLift: ['Launch height', 0.3, 0, 1.5], flipLiftMax: ['Biggest launch (m/s)', 6, 0, 20],
     flipSide: ['Needs an off-centre hit', 0.3, 0, 1], flipNose: ['Nose-over power', 0.1, 0, 1.5], flipTruck: ['Trucks flip', 0.35, 0, 2], flipLoose: ['Help stays off after (s)', 3, 0, 8],
     tripFrom: ['Sideways speed that trips (m/s)', 13, 2, 50], tripGrip: ['Trip strength', 1.1, 0, 4], tripRoll: ['Rolls easier when tripped', 2.2, 1, 5], rollKeep: ['Keep rolling', 0.9, 0, 4], roofGrip: ['Metal on road grip', 0.62, 0, 1.5],
-    selfRight: ['Flip back onto wheels (0 off, 1 on)', 1, 0, 1], selfRightWait: ['Wait before flipping back (s)', 1, 0.1, 8], selfRightHop: ['Flip back hop', 4.4, 2, 12],
+    selfRight: ['Flip back onto wheels (0 off, 1 on)', 0, 0, 1], selfRightWait: ['Wait before flipping back (s)', 1, 0.1, 8], selfRightHop: ['Flip back hop', 4.4, 2, 12],
   },
   'Crash physics': {
     hardHit: ['Closing speed for 3D crash (m/s)', 7.5, 1, 50], twist: ['Spin from off-centre hits', 0.35, 0.05, 1], roll: ['Roll from high hits', 0.4, 0.05, 1], carBounce: ['Car bounciness', 0.04, 0, 1], carGrip: ['Car on car grip', 0.3, 0, 1.5],
@@ -75,7 +75,7 @@ export const GROUPS = {
   'Damage': {
     softHits: ['Small knocks count less', 0.62, 0, 1], softFrom: ['Knocks count more from (m/s)', 6, 0, 40], softFull: ['Knocks count in full from (m/s)', 27, 5, 80], lifeYou: ['Your toughness (m/s)', 21, 3, 100], lifeNpc: ['Other cars toughness (m/s)', 15, 3, 100], lifeEase: ['Forgiving adds toughness', 0.3, 0, 3], hurtCurve: ['Big hits count more', 1.7, 0.5, 4], joltFade: ['Hits add up for', 0.955, 0.5, 0.995], bentWheel: ['Wheels bend per hit', 0.05, 0, 0.5],
     backAge: ['Soonest you get control', 0.45, 0, 3], backEase: ['Forgiving makes it sooner', 0.2, 0, 0.45], backCalm: ['Calm needed for control', 0.3, 0, 2], backCalmEase: ['Forgiving cuts calm needed', 0.15, 0, 0.3], backSlide: ['Biggest slide with control (rad)', 0.6, 0.1, 1.5], backSpin: ['Biggest spin with control', 1.2, 0.1, 6],
-    roofDead: ['On the roof this long is dead (s)', 2.5, 0.5, 15], limpAt: ['Others limp from damage', 0.3, 0, 1],
+    roofDead: ['On the roof is dead after (s)', 1.2, 0.5, 15], limpAt: ['Others limp from damage', 0.3, 0, 1],
   },
   'Traffic': {
     ahead: ['Traffic reaches ahead (m)', 600, 200, 900], behind: ['Traffic reaches behind (m)', 110, 40, 250], slot: ['Gap side by side (m)', 2.4, 0, 4], nose: ['Gap nose to tail (m)', 7, 1, 40], alongside: ['Counts as alongside (m)', 8, 0, 40], wanderNear: ['Wander when alongside', 0.15, 0, 1], crowd: ['Sit closer when dense', 0.55, 0, 0.95],
@@ -87,8 +87,8 @@ export const GROUPS = {
     scareTime: ['Nervous: brake time', 1.1, 0, 5], scareBrake: ['Scared braking', 4.5, 0, 12], nervousDodge: ['Nervous: swerve (m)', 0.55, 0, 2], nervousHonk: ['Nervous: honk chance', 0.35, 0, 1], commuterDodge: ['Commuter: swerve (m)', 0.25, 0, 2], commuterHonk: ['Commuter: honk chance', 0.5, 0, 1],
     distractedDodge: ['Distracted: swerve (m)', 0.7, 0, 2], truckHonk: ['Truck: honk chance', 0.7, 0, 1], chaseTime: ['Speeder: races you for (s)', 9, 0, 60], chaseFaster: ['Speeder: tries to go faster by', 1.5, 0, 20], chaseMax: ['Speeder: top speed (m/s)', 50, 20, 95], dodgeFade: ['Swerve fades', 0.9, 0.1, 5],
     crowdTime: ['Patience when tailgated (s)', 1.2, 0.1, 10], crowdGap: ['Counts as tailgating (m)', 13, 1, 50], randomBrake: ['Distracted: random braking', 0.035, 0, 0.5], honkWait: ['Seconds between honks', 5, 0.2, 30],
-    rageMany: ['Road rage: how many (0 off)', 0.35, 0, 1], rageAnger: ['Road rage: how angry (0 off)', 0.5, 0, 1], rageTime: ['Road rage: gives up after (s)', 80, 5, 600], rageTop: ['Road rage: top speed (m/s)', 70, 20, 95],
-    rageFar: ['Road rage: loses you after (m)', 240, 60, 250], rageWeak: ['Road rage: how easily they break', 1, 0, 4], rageGlow: ['Road rage: red glow', 1, 0, 3], ragePsycho: ['Road rage: share of psychos who ram you', 0.3, 0, 1],
+    rageMany: ['Road rage: how many (0 off)', 0.35, 0, 1], rageSigns: ['Road rage: share with a devil sign', 0.4, 0, 1], kamikaze: ['Road rage: full speed charge when you stop (0 off, 1 on)', 1, 0, 1], kamikazeRun: ['Road rage: run-up (m)', 62, 25, 200], kamikazePull: ['Road rage: charge power (m/s2)', 11, 3, 15], rageAnger: ['Road rage: how angry (0 off)', 0.5, 0, 1], rageTime: ['Road rage: gives up after (s)', 80, 5, 600], rageTop: ['Road rage: top speed (m/s)', 70, 20, 95],
+    rageFar: ['Road rage: loses you after (m)', 240, 60, 250], rageWeak: ['Road rage: how easily they break', 1, 0, 4], rageGlow: ['Road rage: sign brightness', 1, 0, 3], ragePsycho: ['Road rage: share of psychos who ram you', 0.3, 0, 1],
     dumbMany: ['Dumb drivers: how many (0 off)', 0.14, 0, 1], dumbness: ['Dumb drivers: how dumb (0 off)', 0.5, 0, 1], dumbWarn: ['Dumb drivers: hint before they move (s)', 1.3, 0.8, 4],
     nearGap: ['Near miss within (m)', 1.15, 0.2, 3], nearSpeed: ['Near miss needs (m/s)', 9, 0, 40],
   },

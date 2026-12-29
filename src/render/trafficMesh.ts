@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUDGET } from '../device.ts';
+import { devilSigns } from './devilSign.ts';
 import { DamageModel } from '../damage/damage.ts';
 import { K } from '../sim/knobs.ts';
 import type { CrashWorld } from '../sim/crash.ts';
-import { MAX_TRAFFIC, TRUCK, type Traffic } from '../sim/traffic.ts';
+import { MAX_TRAFFIC, RAM, TRUCK, type Traffic } from '../sim/traffic.ts';
 import type { Road, RoadPoint } from '../sim/road.ts';
 import { KINDS, SEAMS, core, coreLook, bodywork, drawSheet, instancedRide, pieces as skinOf, singleRide, whole, type Sheet, type Skin } from '../world/fleet.ts';
 
@@ -43,18 +44,6 @@ function merged(pieces: Piece[]): THREE.BufferGeometry {
     return c;
   }));
   if (!g) throw new Error('traffic shape failed');
-  return g;
-}
-/** Red light on the road around a car: brightest at its edge, gone at 1. Lies flat, 2 by 2. */
-function halo(): THREE.BufferGeometry {
-  const pos: number[] = [], col: number[] = [], index: number[] = [], around = 28, rings = [0, 0.45, 0.6, 0.75, 0.88, 1];
-  for (const r of rings) for (let i = 0; i < around; i++) {
-    const a = (i / around) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), fit = 1 / (Math.abs(c) ** 4 + Math.abs(s) ** 4) ** 0.25, v = Math.min(1, (1 - r) / 0.5) ** 1.8;
-    pos.push(c * fit * r, 0, s * fit * r); col.push(v, v, v);
-  }
-  for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < around; i++) { const a = k * around + i, b = k * around + ((i + 1) % around); index.push(a, b, a + around, b, b + around, a + around); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(index);
   return g;
 }
 function lamps(boxes: number[][]): THREE.BufferGeometry {
@@ -118,8 +107,8 @@ export class TrafficMesh {
   private blinks: THREE.InstancedMesh;
   /** flashing high beams of angry drivers, two at most */
   private beams: THREE.InstancedMesh;
-  /** red light under angry drivers */
-  private halos: THREE.InstancedMesh; private glow = new Float64Array(12);
+  /** devil signs on the roofs of hotheads */
+  private signs = devilSigns(MAX_TRAFFIC); private seat = new Float64Array(12);
   private pt: RoadPoint = { x: 0, z: 0, psi: 0, k: 0 };
   private q = new THREE.Quaternion();
   private turn = 0;
@@ -166,8 +155,7 @@ export class TrafficMesh {
     const beam = new THREE.MeshBasicMaterial(); beam.color.setRGB(9, 8.6, 7.4);
     this.beams = new THREE.InstancedMesh(lamps([[0.26, 0.11, 0.02, -0.33, 0.46, -0.5], [0.26, 0.11, 0.02, 0.33, 0.46, -0.5]]), beam, 2);
     this.beams.count = 0; this.beams.frustumCulled = false; this.group.add(this.beams);
-    this.halos = new THREE.InstancedMesh(halo(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 2);
-    this.halos.setColorAt(0, new THREE.Color(1, 0, 0)); this.halos.count = 0; this.halos.frustumCulled = false; this.group.add(this.halos);
+    this.group.add(this.signs.lit, this.signs.frame);
     const colour = new THREE.Color().setScalar(0.4);
     for (const m of [this.cars, this.trucks, this.tails, this.blinks]) {
       m.frustumCulled = false;
@@ -207,7 +195,7 @@ export class TrafficMesh {
     c.root.visible = true;
     c.root.scale.set((tr.halfWid[i] * 2) / c.size.x, tr.height[i] / c.size.y, (tr.halfLen[i] * 2) / c.size.z);
     for (let k = 0; k < c.paint.length; k++) c.paint[k].color.setScalar(c.shades[k] * tr.shade[i]);
-    if (c.ride) { const t = this.colour(tr, i, c.kind!); c.ride.values[2].set(t[0], t[1], t[2], this.heat(tr, i, 0)); }
+    if (c.ride) { const t = this.colour(tr, i, c.kind!); c.ride.values[2].set(t[0], t[1], t[2], 0); }
     this.copyOf[i] = pick;
     return c;
   }
@@ -235,23 +223,20 @@ export class TrafficMesh {
     c.root.updateMatrixWorld(true);
   }
 
-  /** How red an angry driver glows. The closer to its end, the more it flickers. */
+  /** How bright the sign on this roof is: dark on a wreck, a low red while calm, blazing and flickering once the driver is after you. */
   private heat(tr: Traffic, i: number, time: number): number {
-    if (tr.rage[i] <= 0 || tr.wreck[i]) return 0;
-    const level = tr.level[i]; // annoyed: faint. Angry: steady. Psycho: bright and throbbing fast
-    return K.rageGlow * [0, 0.45, 0.9, 1.35][level] * (0.85 + (level > 2 ? 0.3 : 0.12) * Math.sin(time * (level > 2 ? 15 : 5))) * (tr.hurt[i] > 0.5 && Math.sin(time * 31) + Math.sin(time * 47) > 1.9 - tr.hurt[i] * 1.6 ? 0.35 : 1);
+    if (tr.wreck[i] === 3) return 0.05;
+    if (tr.rage[i] <= 0) return 0.8 * K.rageGlow;
+    const level = tr.level[i], fast = level > 2 || tr.mode[i] > RAM ? 17 : 8; // the angrier, the faster it throbs
+    return K.rageGlow * (2.1 + 0.75 * Math.sin(time * fast)) * (tr.hurt[i] > 0.5 && Math.sin(time * 31) + Math.sin(time * 47) > 1.9 - tr.hurt[i] * 1.6 ? 0.2 : 1);
   }
 
-  /** Red light on the road under and around car i, tilted like the road there. */
-  private shine(tr: Traffic, road: Road, i: number, m: Float64Array, heat: number, w: number, l: number): void {
-    const g = this.glow, psi = road.at(tr.s[i], this.pt).psi, cs = Math.cos(psi), sn = Math.sin(psi), n = this.halos.count++;
-    g.set(m); g[1] = 0; g[3] = g[5] = 0; g[4] = 1; g[10] = 0.05;
-    if (this.rise) {
-      this.rise(tr.s[i], tr.d[i] + 1, m[9] + cs, m[11] + sn, this.hill); const right = this.hill.up;
-      this.rise(tr.s[i], tr.d[i] - 1, m[9] - cs, m[11] - sn, this.hill); g[1] = (right - this.hill.up) / 2; g[10] += (right + this.hill.up) / 2; g[7] = -this.hill.steep;
-    } else g[7] = 0;
-    this.put(this.halos.instanceMatrix.array as Float32Array, n, g, w / 2 + 1.3, 1, l / 2 + 1.5);
-    const c = this.halos.instanceColor!.array as Float32Array; c[n * 3] = 1.5 * heat; c[n * 3 + 1] = 0.03 * heat; c[n * 3 + 2] = 0.015 * heat;
+  /** The sign stands on the roof and leans with the car. */
+  private wear(m: Float64Array, h: number, l: number, heat: number): void {
+    const { lit, frame } = this.signs, n = lit.count++, g = this.seat, back = l * 0.07; frame.count = lit.count;
+    g.set(m); for (let k = 0; k < 3; k++) g[9 + k] += m[3 + k] * (h - 0.012) + m[6 + k] * back;
+    this.put(lit.instanceMatrix.array as Float32Array, n, g, 1, 1, 1); this.put(frame.instanceMatrix.array as Float32Array, n, g, 1, 1, 1);
+    (lit.instanceColor!.array as Float32Array).fill(heat, n * 3, n * 3 + 3); (frame.instanceColor!.array as Float32Array).fill(0.45 + 0.4 * heat, n * 3, n * 3 + 3);
   }
 
   private hide(a: Float32Array, i: number): void { a.fill(0, i * 16, i * 16 + 16); }
@@ -290,7 +275,7 @@ export class TrafficMesh {
     const kc = this.trucks.instanceColor!.array as Float32Array;
     const tc = this.tails.instanceColor!.array as Float32Array;
     const lit = time % 0.72 < 0.4;
-    this.beams.count = this.halos.count = 0;
+    this.beams.count = this.signs.lit.count = this.signs.frame.count = 0;
     for (const f of this.fleet) f.mesh.count = 0;
     for (let k = 0; k < this.copies.length; k++) {
       const c = this.copies[k];
@@ -331,19 +316,18 @@ export class TrafficMesh {
         copy.root.quaternion.copy(q);
         this.hide(ca, i); this.hide(ka, i);
       } else { this.put(truck ? ka : ca, i, m, w, h, l); this.hide(truck ? ca : ka, i); }
-      const heat = this.heat(tr, i, time);
-      if (heat > 0 && this.halos.count < 2 && !(body && crash.y[slot] > 0.4)) this.shine(tr, road, i, m, heat, w, l);
+      if (tr.hot[i]) this.wear(m, h, l, this.heat(tr, i, time));
       if (this.fleet.length) {
         const kind = this.kindOf(tr, i), f = this.fleet[kind], way = road.at(tr.s[i], p).psi + tr.yaw[i], up = this.rise ? road.height(tr.s[i]) + road.bank(tr.s[i]) * tr.d[i] : 0;
         // a crashed car shows its hazard lamps by its own, bent, lamps
         const warn = tr.wreck[i] > 0 || (body && tr.hurt[i] > 0.1), on = tr.wreck[i] === 3 ? -0.15 : warn ? 0 : tr.braking[i], turn = lit && tr.wreck[i] !== 3 ? (warn ? 2 : tr.lamp(i)) : 0, wx = m[9] + ox, wz = m[11] + oz;
-        if (copy) { copy.ride!.values[0].set(tr.s[i], tr.d[i], way, on); copy.ride!.values[1].set(wx, up, wz, turn); copy.ride!.values[2].w = heat; }
+        if (copy) { copy.ride!.values[0].set(tr.s[i], tr.d[i], way, on); copy.ride!.values[1].set(wx, up, wz, turn); }
         else {
           const n = f.mesh.count++, [a, b2, c2] = f.ride.data, t = this.colour(tr, i, kind);
           this.put(f.mesh.instanceMatrix.array as Float32Array, n, m, w, h, l);
-          a.setXYZW(n, tr.s[i], tr.d[i], way, on); b2.setXYZW(n, wx, up, wz, turn); c2.setXYZW(n, t[0], t[1], t[2], heat);
+          a.setXYZW(n, tr.s[i], tr.d[i], way, on); b2.setXYZW(n, wx, up, wz, turn); c2.setXYZW(n, t[0], t[1], t[2], 0);
         }
-      } else if (copy && copy.heat !== heat) { copy.heat = heat; for (let k = 0; k < copy.paint.length; k++) if (copy.shades[k] > 0.5) copy.paint[k].emissive.setRGB(0.4 * heat, 0, 0); }
+      }
       const dead = tr.wreck[i] === 3;
       const lampH = truck ? 1.7 : h; // truck lamps sit low, like a car's
       if (dead || (copy && copy.damage.rear > 0.14)) this.hide(ta, i); else this.put(ta, i, m, w, lampH, l * 1.004);
@@ -353,12 +337,12 @@ export class TrafficMesh {
       if (tr.flash[i] && this.beams.count < 2) this.put(this.beams.instanceMatrix.array as Float32Array, this.beams.count++, m, w * 1.01, lampH, l * 1.012);
       const c = truck ? kc : cc;
       c[i * 3] = c[i * 3 + 1] = c[i * 3 + 2] = tr.shade[i];
-      if (heat > 0) { c[i * 3] += 0.9 * heat; c[i * 3 + 1] *= 0.06; c[i * 3 + 2] *= 0.05; }
       const b = tr.braking[i] ? 1 : 0.28;
       tc[i * 3] = b; tc[i * 3 + 1] = b * 0.06; tc[i * 3 + 2] = b * 0.04;
     }
     if (!this.fleet.length) for (const x of [this.cars, this.trucks, this.tails]) { x.instanceMatrix.needsUpdate = true; x.instanceColor!.needsUpdate = true; }
-    this.halos.instanceColor!.needsUpdate = this.halos.instanceMatrix.needsUpdate = this.blinks.instanceMatrix.needsUpdate = this.beams.instanceMatrix.needsUpdate = true;
+    this.blinks.instanceMatrix.needsUpdate = this.beams.instanceMatrix.needsUpdate = true;
+    for (const x of [this.signs.lit, this.signs.frame]) { x.instanceMatrix.needsUpdate = x.instanceColor!.needsUpdate = true; }
     for (const f of this.fleet) {
       const n = f.mesh.count; f.mesh.visible = n > 0; if (!n) continue;
       for (const a of [f.mesh.instanceMatrix, ...f.ride.data]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } // only the cars there are

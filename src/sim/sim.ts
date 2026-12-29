@@ -86,6 +86,7 @@ export class Sim {
     // your brake pedal still works while the crash plays out
     crash.brake[0] = Math.max(crash.brake[0], input.brake);
     const straight = car.speed < 6 || Math.abs(Math.atan2(car.v, car.u)) < K.backSlide;
+    if (K.selfRight < 0.5 && crash.roofed(0)) car.dead = true; // on its top: finished, even if it rolls on
     const wheelsDown = crash.upright[0] > 0.96 && Math.abs(crash.y[0]) < 0.12;
     if (!car.dead && age > K.backAge - K.backEase * this.forgive && crash.calm[0] > K.backCalm - K.backCalmEase * this.forgive && wheelsDown && straight && crash.tumble[0] < K.backSpin) { crash.release(0); car.steady = K.hitHelpTime; if (this.worst > K.slowAt * 0.6) car.loose = K.afterTime; }
     else if (age > K.roofDead && (K.selfRight < 0.5 || car.hurt >= 1) && crash.upright[0] < 0.5 && crash.tumble[0] < 0.4) car.dead = true; // on its roof or side
