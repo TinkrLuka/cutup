@@ -215,11 +215,13 @@ export class Tokyo {
   }
 
   /** While loading, every mesh is drawn once, so none is new to the graphics chip when it comes up later. */
-  warm(on: boolean): void { this.pool.warm(on); if (!on) for (const s of this.townSlots) s.fresh = false; this.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.frustumCulled = !on; }); }
+  /** as soon as the graphics chip can be spoken to */
+  begin(renderer: THREE.WebGPURenderer): void { if (this.road instanceof Country) this.stores.start(renderer); }
+  warm(on: boolean): void { this.pool.warm(on); this.stores.warm(on); if (!on) for (const s of this.townSlots) s.fresh = false; this.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.frustumCulled = !on; }); }
 
   /** world position of a place on the road */
   spot(p: number[]): number[] { return this.shape.world(p[0], p[1], p[2]); }
-  ready(): Promise<unknown> { return Promise.all([mapsReady(), loadPhotos(), this.first, this.road instanceof Country ? this.stores.load() : null]); }
+  ready(): Promise<unknown> { return Promise.all([mapsReady(), loadPhotos(), this.first, this.road instanceof Country ? this.first?.then(() => this.stores.all()) : null]); }
 
   private below(): void {
     // the ground far below
@@ -324,7 +326,7 @@ export class Tokyo {
     this.unseen.length = 0; if (here.town) for (const q of this.townSlots) { const { stuff } = q.room, small = stuff === 'trifle', near = stuff === 'leaf', low = stuff === 'shrub'; if (!small && !near && !low && stuff !== 'metal' && stuff !== 'farleaf') continue;
       const b = q.geo.boundingSphere!, far = this.near.copy(b.center).applyMatrix4(q.root.matrix).distanceTo(camera.position) - b.radius; for (const m of q.meshes) { if (small) m.visible = far < 130; else if (low) m.visible = far < 300; else if (stuff !== 'metal') m.visible = near === far < 60; if (m.visible && stuff !== 'farleaf' && !near && (small || far > (low ? 20 : 45))) this.unseen.push(m); } }
     if (this.sky) { this.sky.visible = this.cityAround; this.sky.position.set(camera.position.x, 0, camera.position.z); this.ground.position.y = here.town && ((this.road as Country).town?.map.canal || (this.road as Country).town?.map.sea || (this.road as Country).town?.map.ponds?.length) ? -9 : -0.12; this.ground.position.x = camera.position.x; this.ground.position.z = camera.position.z; this.shore?.update(this.road as Endless, this.along, camera.position.x, camera.position.z); }
-    this.stores.group.visible = here.town; if (here.town) this.stores.update(camera.position);
+    this.stores.group.visible = here.town; if (here.town) this.stores.update(camera);
     // everything is in place by now: work out positions once, not again for each picture
     scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
     night.mirrored.value = 1;
