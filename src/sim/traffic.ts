@@ -120,6 +120,15 @@ export class Traffic {
   downed = 0;
   /** how much damage counts, 0 = none, set by the game */
   damage = 1;
+  /** you are a police car with the siren on: everyone ahead makes room, each as well as they can */
+  siren = false;
+  /** what each driver does about it: 0 nothing, below 0 seconds until they get it, above 0 making room */
+  private heard = new Float64Array(MAX_TRAFFIC);
+  /** the side they make room to: -1 left like everyone, 1 right, the confused ones */
+  readonly yields = new Int8Array(MAX_TRAFFIC);
+  private ears = new Float64Array(MAX_TRAFFIC); // metres from which this one hears you
+  private squeezed = new Float64Array(MAX_TRAFFIC); // metres out of the middle of the lane
+  private hurry = new Float64Array(MAX_TRAFFIC); // share of the usual speed meanwhile
   private rode = new Float64Array(MAX_TRAFFIC); // seconds a loose car has been riding on your nose
   private struck = new Float64Array(MAX_TRAFFIC); // seconds an angry car staggers after a shove
   /** angry drivers right now */
@@ -271,7 +280,7 @@ export class Traffic {
       this.rage[i] = this.across[i] = this.cool[i] = this.recoil[i] = this.swerve[i] = this.struck[i] = 0;
       this.wreck[i] = 0;
       this.phase[i] = r.range(0, 100);
-      this.dive[i] = this.lean[i] = this.lost[i] = this.skid[i] = this.stale[i] = this.dodge[i] = this.scare[i] = this.slip[i] = this.riled[i] = this.crowded[i] = this.quiet[i] = 0;
+      this.heard[i] = this.yields[i] = this.ears[i] = this.dive[i] = this.lean[i] = this.lost[i] = this.skid[i] = this.stale[i] = this.dodge[i] = this.scare[i] = this.slip[i] = this.riled[i] = this.crowded[i] = this.quiet[i] = 0;
       // arrive already matched to whoever is ahead in this lane
       let pace = this.cruise[i];
       for (let j = 0; j < MAX_TRAFFIC; j++) {
@@ -327,7 +336,7 @@ export class Traffic {
       else if (this.wreck[i]) this.limp(i, dt);
       else {
         if (this.rage[i] > 0) this.hunt(i, dt, road, car);
-        else { this.react(i, dt, car); this.drive(i, dt, car); }
+        else { this.react(i, dt, car); this.makeRoom(i, dt, car); this.drive(i, dt, car); }
         if (this.lost[i] !== 0) {
           const way = this.lost[i];
           this.lost[i] = 0;
@@ -415,6 +424,49 @@ export class Traffic {
 
     // a distracted driver now and then brakes for nothing
     if (k === DISTRACTED && this.slip[i] <= 0 && this.rng.next() < dt * K.randomBrake) this.slip[i] = 1.2;
+  }
+
+  /**
+   * A siren behind them. Nobody does it by the book: they hear it late or later, slow down more or less, hug the left as far as
+   * the car next to them allows. Now and then somebody mixes it up and goes right, into the lane the others just cleared.
+   */
+  private makeRoom(i: number, dt: number, car: Car): void {
+    const ahead = this.s[i] - car.pose.s, c = this.chance;
+    if (this.heard[i] === 0) {
+      if (!this.siren || ahead < 4 || ahead > 190) return;
+      if (!this.ears[i]) this.ears[i] = c.range(K.sirenFrom * 0.45, K.sirenFrom) * (this.kind[i] === DISTRACTED ? 0.5 : 1);
+      if (ahead > this.ears[i]) return;
+      this.heard[i] = -c.range(0.2, this.kind[i] === DISTRACTED ? 2.4 : 1.4);
+      this.yields[i] = c.next() < K.sirenConfused ? 1 : -1;
+      this.hurry[i] = this.yields[i] > 0 ? c.range(0.55, 0.75) : c.range(0.62, 0.9); this.squeezed[i] = c.range(0.15, 0.85);
+      return;
+    }
+    if (this.heard[i] < 0) { this.heard[i] = Math.min(0, this.heard[i] + dt); if (this.heard[i] === 0) this.heard[i] = 1; return; }
+    // you are past them or quiet: a moment later they sort themselves out
+    if (!this.siren || ahead < -8) { this.heard[i] = Math.min(1, this.heard[i]) - dt * 0.7; if (this.heard[i] <= 0) { this.heard[i] = this.yields[i] = 0; this.ears[i] = 0; } return; }
+    const way = this.yields[i], lane = this.lane[i] + way;
+    // the confused one notices after a few seconds that everybody else is over there
+    this.heard[i] += dt; if (way > 0 && this.heard[i] > 5 && ahead > 12) { this.yields[i] = -1; this.heard[i] = 1; this.hurry[i] = 0.95; this.squeezed[i] = 0.8; return; }
+    // a last change of mind, while there is still time to see it
+    if (way < 0 && ahead > 45 && ahead < 70 && c.next() < dt * K.sirenConfused * 0.5) { this.yields[i] = 1; this.hurry[i] = 0.6; }
+    const lean = way * this.squeezed[i] * (this.beside[i] ? 0.5 : 1);
+    this.dodge[i] += (lean - this.dodge[i]) * Math.min(1, dt * 1.8);
+    if (!this.signal[i] && !this.moveT[i] && !this.act[i] && this.dumb[i] !== 2 && (this.tick + i) % 12 === 0 && this.squeezeIn(i, lane, car)) {
+      this.goal[i] = lane; this.signal[i] = way; this.stale[i] = 0; this.timer[i] = c.range(0.25, 0.8);
+    }
+  }
+
+  /** Room enough in that lane for somebody in a hurry to make room. Whoever goes right still leaves you one lane to get through. */
+  private squeezeIn(i: number, lane: number, car: Car): boolean {
+    if (lane < 0 || lane >= LANES || (this.kind[i] === TRUCK && lane < LANES - 3)) return false;
+    for (let j = 0; j < MAX_TRAFFIC; j++) {
+      if (j === i || !this.live[j] || this.aside(j) || (this.lane[j] !== lane && this.goal[j] !== lane)) continue;
+      const ds = this.s[j] - this.s[i], closing = this.speed[i] - this.speed[j], own = this.halfLen[i] + this.halfLen[j];
+      if (ds > -own - 2.5 + Math.min(0, closing * 1.6) && ds < own + 2.5 + Math.max(0, closing * 1.6)) return false;
+    }
+    if (lane > this.lane[i] && this.bits(this.lanesTaken(this.s[i], K.rowGap, i) | (1 << lane) | (1 << this.lane[i])) > this.abreast) return false;
+    const ds = car.pose.s - this.s[i], reach = K.playerRoom + Math.max(0, car.u - this.speed[i]) * K.playerTime;
+    return !(Math.abs(car.pose.d - laneCentre(lane)) < LANE_WIDTH * 0.8 && ds < 14 && ds > -14 - reach);
   }
 
   /** Signal toward a free lane, trying `first` before the other side. */
@@ -863,6 +915,7 @@ export class Traffic {
     if (this.riled[i] > 0) cruise = Math.max(cruise, Math.min(K.chaseMax, car.u + K.chaseFaster));
     if (this.cool[i] > 0) cruise = Math.max(cruise, v * 0.9); // lets off instead of stopping dead
     if ((this.tick + i) % 8 === 0) this.bendMax[i] = this.legal(i);
+    if (this.heard[i] > 0 && this.siren) cruise *= this.yields[i] < 0 && this.lane[i] === LANES - 1 ? 1.25 - this.hurry[i] * 0.1 : this.hurry[i]; // in your way with nowhere to go: on, until there is a gap
     if (cruise > this.bendMax[i]) cruise = this.bendMax[i];
     const toWreck = this.wreckS - this.s[i];
     if (toWreck > -8 && toWreck < 80) cruise *= K.lookWreck; // everyone slows down to look
@@ -914,7 +967,7 @@ export class Traffic {
       }
     } else if (this.signal[i] !== 0) {
       if (this.timer[i] <= 0) {
-        if (this.free(i, this.goal[i], car) && this.rng.next() > K.abort) { // now and then they change their mind
+        if (this.heard[i] > 0 ? this.squeezeIn(i, this.goal[i], car) : this.free(i, this.goal[i], car) && this.rng.next() > K.abort) { // now and then they change their mind
           this.moveT[i] = 1e-6;
           this.fromD[i] = this.d[i];
         } else {
@@ -934,7 +987,7 @@ export class Traffic {
       if (this.timer[i] <= 0) {
         const stuck = gap < (lead < v * 0.6 ? 110 : 45) && lead < cruise - 1.5;
         this.timer[i] = this.rng.range(0.8, 2.2) * (this.kind[i] === SPEEDER ? 0.5 : 1);
-        if (stuck || this.rng.next() < style.restless) this.wantLane(i, car, this.rng.next() < 0.5 ? -1 : 1);
+        if (this.heard[i] <= 0 && (stuck || this.rng.next() < style.restless)) this.wantLane(i, car, this.rng.next() < 0.5 ? -1 : 1);
       }
     }
   }
