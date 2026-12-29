@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { PHONE } from '../device.ts';
-import { BOARDS, CLOSED, FISH, GATE, MORE, NAMES, NEWS, SCREENS, SIGNS, SLIDES, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
+import { BOARDS, CLOSED, FISH, GATE, MORE, NAMES, NEWS, SCREENS, SIGNS, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
 
 // Everything written or painted in Shibuya: hanging signs, boards, shop names, floor guides and the pictures of the big screens.
 // All shops and brands are made up.
@@ -75,17 +75,10 @@ export function shibuyaSigns(): { signs: THREE.Texture; screens: THREE.Texture }
   a.cell(CLOSED, (g, w, h) => { fill(g, w, h, '#ffd21a'); g.fillStyle = '#101010'; line(g, '夜間工事 通行止め', w / 2, h * 0.54, w * 0.92, 60); });
   a.cell(GATE, (g, w, h) => { fill(g, w, h, '#0a1050', '#5a10a0'); g.fillStyle = '#fff'; line(g, '渋谷ひかり坂商店街', w / 2, h * 0.54, w * 0.74, 104); for (const x of [80, w - 80]) put(g, 'star', x, h / 2, 0.5); });
 
-  // pictures for the big screens, 1024 x 640 each
-  const s = new Sheet(SCREENS[0], SCREENS[1]), show: ((g: G, w: number, h: number) => void)[] = [
-    (g, w, h) => { fill(g, w, h, '#18d8c8', '#0a58d8'); for (let i = 0; i < 70; i++) { g.globalAlpha = 0.25; dot(g, (i * 137) % w, (i * 271) % h, 6 + (i % 5) * 6, '#fff'); } g.globalAlpha = 1; g.save(); g.translate(250, 330); g.rotate(-0.16); g.fillStyle = '#e8f8ff'; g.beginPath(); g.roundRect(-105, -230, 210, 460, 34); g.fill(); g.fillStyle = '#0ab0d8'; g.fillRect(-105, -130, 210, 260); g.fillStyle = '#fff'; down(g, 'みずいろ', 0, 0, 236, 66, ROUND); g.restore(); g.fillStyle = '#fff'; line(g, 'みずいろソーダ', 690, 250, 600, 104, ROUND); line(g, 'しゅわっと、夜。', 690, 390, 520, 62, ROUND); },
-    (g, w, h) => { fill(g, w, h, '#1a0a4a', '#e0187a'); for (let i = 0; i < 28; i++) { const t = 90 + 230 * Math.abs(Math.sin(i * 1.7)) * Math.abs(Math.cos(i * 0.6)); g.fillStyle = `hsl(${185 + i * 6} 100% 62%)`; g.fillRect(24 + i * 35.5, h - t, 25, t); } g.fillStyle = '#fff'; line(g, '夜間飛行', w / 2, 170, 760, 176, MINCHO); line(g, '新曲 本日発売  YAKAN HIKOU', w / 2, 306, 760, 48); },
-    (g, w, h) => { fill(g, w, h, '#ff9ac0', '#ff5a8a'); put(g, 'cat', 300, 340, 2.5); g.fillStyle = '#fff'; line(g, 'ねこのひげ', 760, 230, 460, 92, ROUND); line(g, '会いにきてね', 760, 350, 420, 62, ROUND); line(g, '坂の上 4F', 760, 450, 300, 50, ROUND); },
-    (g, w, h) => { fill(g, w, h, '#0a1024', '#0c3a6a'); for (let i = 0; i < 60; i++) { const q = i * Math.PI / 30, r = i % 5 ? 208 : 192; g.strokeStyle = i % 5 ? '#6fb8e0' : '#fff'; g.lineWidth = i % 5 ? 3 : 8; g.beginPath(); g.moveTo(300 + Math.cos(q) * r, 320 + Math.sin(q) * r); g.lineTo(300 + Math.cos(q) * 226, 320 + Math.sin(q) * 226); g.stroke(); } g.strokeStyle = '#8ff8ff'; g.lineWidth = 12; g.beginPath(); g.moveTo(300, 320); g.lineTo(300, 160); g.moveTo(300, 320); g.lineTo(410, 384); g.stroke(); g.fillStyle = '#fff'; line(g, '夜光時計', 760, 270, 440, 110, MINCHO, 600); line(g, '暗いほど、美しい。', 760, 400, 430, 48, MINCHO, 500); },
-    (g, w, h) => { fill(g, w, h, '#e01a10', '#8a0808'); put(g, 'bowl', 320, 370, 2.4); g.fillStyle = '#fff04f'; line(g, '月見屋', 760, 230, 440, 150); g.fillStyle = '#fff'; line(g, '一杯、月まで。', 760, 390, 430, 62); },
-    (g, w, h) => { fill(g, w, h, '#2a0a5a', '#08081c'); for (let i = 0; i < 9; i++) { g.strokeStyle = `hsl(${280 + i * 14} 100% 62%)`; g.lineWidth = 9; g.beginPath(); g.arc(w / 2, h * 0.98, 120 + i * 52, Math.PI, Math.PI * 2); g.stroke(); } g.fillStyle = '#fff'; line(g, 'ゲーム銀河', w / 2, h * 0.42, 800, 150); g.fillStyle = '#7ffcff'; line(g, '五階から地下二階まで', w / 2, h * 0.63, 700, 54); }];
-  show.forEach((f, i) => s.cell(SLIDES[i], (g, w, h) => { g.scale(1, h / 640); f(g, w, 640); }));
+  // what runs over the big screens between the adverts
+  const s = new Sheet(SCREENS[0], SCREENS[1]);
   s.cell(NEWS, (g, w, h) => { fill(g, w, h, '#000'); g.fillStyle = '#ffb020'; line(g, '渋谷の夜 晴れのち雨 気温十八度 ★ 終電まであと少し ★ 屋上の金魚すくい 今夜も開催', w / 2, h * 0.54, w * 0.985, 72); });
-  s.g.clearRect(0, 1800, 512, 248);
+  s.g.clearRect(0, 120, 512, 248);
   s.cell(FISH, (g) => { g.translate(256, 124); g.scale(2, 1.7); // a goldfish with veil fins, looking right
     const body = g.createLinearGradient(0, -50, 0, 50); body.addColorStop(0, '#ff3a10'); body.addColorStop(0.6, '#ff7a1a'); body.addColorStop(1, '#fff0d8');
     const fin = g.createLinearGradient(-120, 0, -20, 0); fin.addColorStop(0, '#ffd8b0'); fin.addColorStop(1, '#ff4a14'); g.fillStyle = fin;

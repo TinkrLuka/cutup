@@ -1,7 +1,7 @@
 // Where every sign and picture of Shibuya lies in its two sheets. Numbers only; shibuyaSigns.ts draws them.
 
 export interface Cell { u: number; v: number; w: number; h: number; /** width through height */ wide: number; /** the same in dots */ at: [number, number, number, number] }
-export const SIGNS = [4096, 2560], SCREENS = [2048, 2048];
+export const SIGNS = [4096, 2560], SCREENS = [2048, 384];
 const cell = ([W, H]: number[], x: number, y: number, w: number, h: number): Cell => ({ u: (x + 1.5) / W, v: (y + 1.5) / H, w: (w - 3) / W, h: (h - 3) / H, wide: w / h, at: [x, y, w, h] });
 const many = (n: number, f: (i: number) => [number, number, number, number], sheet = SIGNS): Cell[] => Array.from({ length: n }, (_, i) => cell(sheet, ...f(i)));
 
@@ -15,5 +15,8 @@ export const MORE = many(8, (i) => [(i % 4) * 1024, 2048 + (i >> 2) * 128, 1024,
 export const SHOPS: { name: Cell; room: number }[] = [...NAMES.map((name, i) => ({ name, room: [3, 2, 5, 0, 7, 11, 4, 8, 15, 10, 13, 14][i] })), ...MORE.map((name, i) => ({ name, room: [1, 9, 6, 12, 14, 13, 5, 3][i] }))];
 export const SMALL = many(14, (i) => [i * 256, 1664, 256, 256]);
 export const VENDING = cell(SIGNS, 3584, 1664, 192, 384), GATE = cell(SIGNS, 0, 1920, 1536, 128), CLOSED = cell(SIGNS, 1536, 1920, 512, 128);
-export const SLIDE_HIGH = 568, SLIDES = many(6, (i) => [(i % 2) * 1024, (i >> 1) * SLIDE_HIGH, 1024, SLIDE_HIGH], SCREENS);
-export const NEWS = cell(SCREENS, 0, 1704, 2048, 96), FISH = cell(SCREENS, 0, 1800, 512, 248);
+export const NEWS = cell(SCREENS, 0, 8, 2048, 96), FISH = cell(SCREENS, 0, 120, 512, 248);
+/** Photographed adverts lie in a picture of their own (ads.webp). Two added to u says so to the material. */
+const PHOTOS = [4096, 4096], photo = (c: Cell): Cell => ({ ...c, u: c.u + 2 });
+export const ADS = many(16, (i) => [(i % 4) * 1024, (i >> 2) * 512, 1024, 512], PHOTOS).map(photo);
+export const POSTERS = many(16, (i) => [(i % 8) * 512, 2048 + (i >> 3) * 1024, 512, 1024], PHOTOS).map(photo);

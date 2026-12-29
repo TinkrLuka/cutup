@@ -1,16 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, abs, attribute, cos, float, floor, fract, fwidth, mix, mod, positionLocal, sin, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
 import { hash1, hazed, inFront, night, type N } from './night.ts';
-import { FISH, NEWS, SCREENS, SLIDES, SLIDE_HIGH } from './shibuyaSheet.ts';
+import { ADS, FISH, NEWS } from './shibuyaSheet.ts';
+import { ads as photos } from './photos.ts';
 import { shibuyaSigns } from './shibuyaSigns.ts';
 import { RAIL, type ShibuyaStuff } from './shibuyaShape.ts';
 
 // How Shibuya looks: three materials, shared by all visits. Its shapes are in shibuyaShape.ts, its layouts in sim/shibuyaPlan.ts.
 
-/** Lit signs. data: brightness, seed. */
+/** Lit signs. data: brightness, seed. A u above 2 means a photographed advert. */
 function signLook(sheet: THREE.Texture): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial();
-  m.colorNode = Fn(() => { const k: N = attribute('data', 'vec4'), c: N = (texture(sheet, uv()) as N).rgb; return hazed(c.mul(0.97).add(0.008).mul(k.x)); })() as N;
+  m.colorNode = Fn(() => { const k: N = attribute('data', 'vec4'), at: N = uv(), c: N = mix((texture(sheet, at) as N).rgb, (texture(photos, at.sub(vec2(2, 0))) as N).rgb, step(1.5, at.x)); return hazed(c.mul(0.97).add(0.008).mul(k.x)); })() as N;
   return m;
 }
 
@@ -20,9 +21,9 @@ function screenLook(sheet: THREE.Texture): THREE.MeshBasicNodeMaterial {
   m.colorNode = Fn(() => {
     const k: N = attribute('data', 'vec4'), p: N = uv().toVar(), q: N = p.div(k.yz).toVar(), seed: N = k.x, is = (n: number): N => step(abs(k.w.sub(n)), 0.5);
     // adverts: one after the other, the next one pushes in from the side
-    const n = SLIDES.length, clock: N = t.div(6.5).add(seed.mul(31)), turn: N = floor(clock), go: N = smoothstep(0.88, 1, fract(clock)), cell = (i: N, at: N): N => {
-      const j: N = mod(i.mul(5).add(floor(seed.mul(17))), n), s = SLIDES[0], zoom: N = at.sub(0.5).mul(sin(t.mul(0.5).add(j)).mul(0.03).add(0.95)).add(0.5).clamp(0.002, 0.998);
-      return (texture(sheet, vec2(float(s.u).add(mod(j, 2).mul(0.5)).add(zoom.x.mul(s.w)), float(s.v).add(floor(j.div(2)).mul(SLIDE_HIGH / SCREENS[1])).add(zoom.y.oneMinus().mul(s.h)))) as N).rgb;
+    const n = ADS.length, clock: N = t.div(6.5).add(seed.mul(31)), turn: N = floor(clock), go: N = smoothstep(0.88, 1, fract(clock)), cell = (i: N, at: N): N => {
+      const j: N = mod(i.mul(5).add(floor(seed.mul(17))), n), s = ADS[0], zoom: N = at.sub(0.5).mul(sin(t.mul(0.5).add(j)).mul(0.03).add(0.95)).add(0.5).clamp(0.002, 0.998);
+      return (texture(photos, vec2(float(s.u - 2).add(mod(j, 4).mul(0.25)).add(zoom.x.mul(s.w)), float(s.v).add(floor(j.div(4)).mul(0.125)).add(zoom.y.oneMinus().mul(s.h)))) as N).rgb;
     };
     const old: N = cell(turn, vec2(q.x.add(go), q.y)), next: N = cell(turn.add(1), vec2(q.x.add(go).sub(1), q.y)), ads: N = mix(old, next, step(1, q.x.add(go)));
     // goldfish in deep water

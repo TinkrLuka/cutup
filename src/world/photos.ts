@@ -16,10 +16,13 @@ const fetched = async (name: string): Promise<Uint8ClampedArray> => { const b = 
 export const leaves = new THREE.Texture(); leaves.colorSpace = THREE.SRGBColorSpace; leaves.flipY = false; leaves.generateMipmaps = true; leaves.minFilter = THREE.LinearMipmapLinearFilter; leaves.anisotropy = 4;
 /** rooms behind shop windows, four by four, drawn for this game. Each shows a room 6 m wide, 3 m high and 5 m deep, seen from 6 m before the glass */
 export const rooms = new THREE.Texture(); rooms.colorSpace = THREE.SRGBColorSpace; rooms.flipY = false; rooms.generateMipmaps = true; rooms.minFilter = THREE.LinearMipmapLinearFilter; rooms.anisotropy = 8;
+/** photographed adverts of made-up shops: sixteen wide ones above, sixteen tall ones below */
+export const ads = new THREE.Texture(); ads.colorSpace = THREE.SRGBColorSpace; ads.flipY = false; ads.generateMipmaps = true; ads.minFilter = THREE.LinearMipmapLinearFilter; ads.anisotropy = 16;
 let loading: Promise<unknown> | null = null;
 export const loadPhotos = (): Promise<unknown> => loading ??= Promise.all([
   new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}town/rooms.webp`).then((l) => { rooms.image = l.image; rooms.needsUpdate = true; }),
   new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}town/leaves.webp`).then((l) => { leaves.image = l.image; leaves.needsUpdate = true; }),
+  new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}town/ads.webp`).then((l) => { ads.image = l.image; ads.needsUpdate = true; }),
   Promise.all(SURFACES.map(async (n, i) => (surfaces.image.data as Uint8Array).set(await fetched(n), i * SIDE * SIDE * 4))).then(() => { surfaces.needsUpdate = true; }),
   // the fourth channel of a front says where glass is
   Promise.all(FRONTS.map(async (_, i) => { const [p, m] = await Promise.all([fetched(`facade-${i}`), fetched(`mask-${i}`)]); for (let k = 0; k < p.length; k += 4) p[k + 3] = m[k]; (fronts.image.data as Uint8Array).set(p, i * SIDE * SIDE * 4); })).then(() => { fronts.needsUpdate = true; }),

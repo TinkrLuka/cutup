@@ -3,7 +3,7 @@ import { Rng } from '../sim/rng.ts';
 import { raw, split, type Raw } from './raw.ts';
 import { BLOCKS, canopy, castle, HILL, HOME, MACHIYA, PAVE, STONEWALL, oldHouse, steelTower, wheel, type Ground as Homes } from './homesShape.ts';
 import { FRONTS } from './fronts.ts';
-import { BOARDS, SHOPS, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
+import { ADS, BOARDS, POSTERS, SHOPS, SMALL, TALL, VENDING, type Cell } from './shibuyaSheet.ts';
 
 // The shapes of a town, worked out from its street plan: road, kerbs, paint, lights, houses with shops, signs, railways.
 // Metres east (x), north (y) and up. Only numbers in here: no materials and no page, so it runs in the background worker.
@@ -107,12 +107,18 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     for (let i = x; i < x + Q - 0.01; i += step) for (let j = y; j < y + Q - 0.01; j += step) { if (!whole && gone(i + step / 2, j + step / 2, 0.5)) continue; floor.at(x, y).quad([i, j, 0], [i + step, j, 0], [i + step, j + step, 0], [i, j + step, 0], [0, 0, 1], [i, j, i + step, j + step], [ROAD]); }
   }
 
+  // houses, sorted into squares of the town
+  const cells = new Map<string, AreaHouse[]>(), C = 24; for (const h of map.houses) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of h.p) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } for (let i = Math.floor(a / C); i <= Math.floor(c / C); i++) for (let j = Math.floor(b / C); j <= Math.floor(d / C); j++) { const k = `${i},${j}`, l = cells.get(k); if (l) l.push(h); else cells.set(k, [h]); } }
+  const houseAt = (x: number, y: number, not: AreaHouse): AreaHouse | undefined => (cells.get(`${Math.floor(x / C)},${Math.floor(y / C)}`) ?? []).find((h) => h !== not && !h.over && inside(h.p, x, y));
+
   // ---- kerbs and railings along the edge of every road
   const zebra = map.walks.map((w) => ({ a: w[0], b: w[w.length - 1] })), stops = net.lanes.filter((l) => l.light >= 0 && !l.turn);
   const crossing = (x: number, y: number, r: number): boolean => zebra.some((c) => { const dx = c.b[0] - c.a[0], dy = c.b[1] - c.a[1], q = Math.max(0, Math.min(1, ((x - c.a[0]) * dx + (y - c.a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - c.a[0] - dx * q, y - c.a[1] - dy * q) < 2.2 + r; });
   const widest = (x: number, y: number): number => { let w = 0; for (const s of map.streets) for (let i = 1; i < s.p.length; i++) { const [a, b] = [s.p[i - 1], s.p[i]], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) < s.w + 2.5) w = Math.max(w, s.w); } return w; };
+  /** not every corner has one */
+  const lit = (x: number, y: number): boolean => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 < 0.7;
   for (const loop of rim) {
-    let since = 9, lampAt = 12, poleAt = 6;
+    let since = 9, lampAt = 12, poleAt = 17;
     for (let i = 1; i < loop.length; i++) {
       const a = loop[i - 1], b = loop[i], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 0.02) continue; const ux = dx / l, uy = dy / l, ox = uy, oy = -ux; // out, away from the road
       if (gone((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.5)) continue;
@@ -134,7 +140,10 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
           metal.pipe([px, py, 0], [px, py, h - 0.5], big ? 0.085 : 0.06, 8, POLE, big ? 0.06 : 0.045); metal.pipe([px, py, h - 0.5], [px - ox * r, py - oy * r, h], 0.04, 6, POLE); metal.box(px - ox * r, py - oy * r, h - 0.02, a1, 0.62, 0.26, 0.09, DARK, true);
           glow.box(px - ox * r, py - oy * r, h - 0.045, a1, 0.52, 0.2, 0.025, [...c, 60], true); const q = { x: px - ox * r, y: py - oy * r, h, c, power: big ? 1 : 0.42 }; lamps.push(q); halo.push([q.x, q.y, h - 0.05, ...c, big ? 4.6 : 3]);
         }
-        if (poleAt <= 0) { poleAt = 31; }
+        if (poleAt <= 0) { // lit poster boxes on the pavements of the big streets, a picture on either side
+          poleAt = 38; const o = 1.55, px = x + ox * o, py = y + oy * o; if (quiet || style === 'castle' || w < 6 || !lit(px, py) || crossing(x, y, 5) || gone(x, y, -6) || f(px + ox, py + oy) > -2.3 || houseAt(px + ox * 1.4, py + oy * 1.4, map.houses[0])) continue;
+          metal.box(px, py, 0.12, a1, 1.34, 0.2, 2.62, [0.07, 0.072, 0.078, 0.5], true); metal.box(px, py, 0, a1, 0.7, 0.16, 0.14, DARK); const c = POSTERS[Math.floor(rnd.next() * 16)], c2 = POSTERS[Math.floor(rnd.next() * 16)]; board(sign, [px, py], [ux, uy], 1.18, 0.28, 2.36, c, 0.11, 1); board(sign, [px, py], [-ux, -uy], 1.18, 0.28, 2.36, c2, 0.11, 1); for (const k of [-1, 1]) sources.push({ x: px + ux * k * 1.1, y: py + uy * k * 1.1, h: 1.4, c: [1, 0.95, 0.9], power: 0.09 });
+        }
       }
     }
   }
@@ -175,9 +184,19 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     [2, 1, 0].forEach((lamp, i) => { const q = (i - 1) * 0.39, X = hx + c * q, Y = hy - n * q, r = 0.15, F: V = [X - n * 0.115, Y - c * 0.115, 5.56], N: V = [-n, -c, 0]; signal.at(X, Y).quad([F[0] - c * r, F[1] + n * r, F[2] - r], [F[0] + c * r, F[1] - n * r, F[2] - r], [F[0] + c * r, F[1] - n * r, F[2] + r], [F[0] - c * r, F[1] + n * r, F[2] + r], N, [0, 0, 1, 1], [lamp, net.lights[l.light].late, l.phase, 0]); metal.box(X - n * 0.2, Y - c * 0.2, 5.73, p.psi, 0.34, 0.2, 0.02, DARK, true); });
   }
 
+  /** what stands and hangs at the back of a town house: doors with a lamp, air conditioners, pipes, meters, crates */
+  const back = (a: Spot, b: Spot, l: number, n: Spot, first: number, tall: number): void => {
+    const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, A = Math.atan2(n[0], n[1]), at = (t: number, o: number): Spot => [a[0] + ux * t + n[0] * o, a[1] + uy * t + n[1] * o], GREY = [0.36, 0.36, 0.34, 0.3]; metal.at(a[0], a[1]); glow.at(a[0], a[1]); let door = 0;
+    for (const t of [0.35, l - 0.35]) if (rnd.next() < 0.6) { const q = at(t, 0.09); metal.pipe([q[0], q[1], 0], [q[0], q[1], tall - 0.3], 0.055, 6, GREY); }
+    for (let t = 1.3; t < l - 1; t += rnd.range(1.7, 3.4)) { const k = rnd.next(), unit = (h: number): void => { const q = at(t, 0.28); metal.box(q[0], q[1], h, A, 0.86, 0.34, 0.62, [0.5, 0.5, 0.47, 0.2], true); const g = at(t - 0.1, 0.46); metal.box(g[0], g[1], h + 0.07, A, 0.48, 0.02, 0.48, [0.09, 0.09, 0.09, 0.2]); };
+      if (k < 0.3 && door < 2) { door++; const q = at(t, 0.04), c = [[0.16, 0.17, 0.17, 0.4], [0.2, 0.13, 0.08, 0.3], [0.09, 0.15, 0.14, 0.4]][Math.floor(rnd.next() * 3)]; metal.box(q[0], q[1], 0, A, 1.02, 0.1, 2.14, [0.3, 0.3, 0.29, 0.4]); const d = at(t, 0.075); metal.box(d[0], d[1], 0.02, A, 0.88, 0.08, 2.04, c); const e = at(t + 0.34, 0.14); metal.box(e[0], e[1], 1, A, 0.03, 0.05, 0.16, [0.6, 0.6, 0.6, 0.8]); const m = at(t, 0.16); glow.box(m[0], m[1], 2.36, A, 0.26, 0.14, 0.13, [1, 0.9, 0.72, 9], true); const r = at(t, 1.2); sources.push({ x: r[0], y: r[1], h: 2.2, c: [1, 0.88, 0.68], power: 0.13 }); }
+      else if (k < 0.55) { unit(0.12); if (rnd.next() < 0.4) unit(0.8); } else if (k < 0.72 && first > 3.4) unit(2.5);
+      else if (k < 0.82) { const q = at(t, 0.12); metal.box(q[0], q[1], 1.25, A, 0.5, 0.2, 0.72, GREY); metal.pipe([q[0], q[1], 1.95], [q[0], q[1], first], 0.03, 6, GREY); }
+      else if (k < 0.92) for (let i = 0; i < 3; i++) { const q = at(t + rnd.range(-0.5, 0.5), 0.35); metal.box(q[0], q[1], i > 1 ? 0.32 : 0, A + rnd.range(-0.1, 0.1), 0.52, 0.36, 0.31, [[0.42, 0.2, 0.03, 0.2], [0.03, 0.12, 0.3, 0.2], [0.35, 0.03, 0.03, 0.2]][Math.floor(rnd.next() * 3)], true); }
+    }
+  };
+
   // ---- houses
-  const cells = new Map<string, AreaHouse[]>(), C = 24; for (const h of map.houses) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const p of h.p) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } for (let i = Math.floor(a / C); i <= Math.floor(c / C); i++) for (let j = Math.floor(b / C); j <= Math.floor(d / C); j++) { const k = `${i},${j}`, l = cells.get(k); if (l) l.push(h); else cells.set(k, [h]); } }
-  const houseAt = (x: number, y: number, not: AreaHouse): AreaHouse | undefined => (cells.get(`${Math.floor(x / C)},${Math.floor(y / C)}`) ?? []).find((h) => h !== not && !h.over && inside(h.p, x, y));
   const homes: Homes = { home, metal, glow, sources, halo, rnd }, small = (q: Spot[]): boolean => { let s = 0; q.forEach((a, i) => { const b = q[(i + 1) % q.length]; s += a[0] * b[1] - b[0] * a[1]; }); return s / 2 < 420; };
   for (const m of map.marks ?? []) { const a = m[3] * Math.PI / 180; if (m[0] === 'castle') castle(homes, m[1], m[2], a); if (m[0] === 'tower') steelTower(homes, m[1], m[2], a, m[4], m[5]); if (m[0] === 'wheel') wheel(homes, m[1], m[2], a, m[4]); }
   for (const [no, h] of map.houses.entries()) {
@@ -197,8 +216,8 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.3) return; const nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l, X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2, next = l < 60 ? houseAt(X + nx * 0.9, Y + ny * 0.9, h) : undefined;
       const from = next ? Math.max(first, Math.min(tall, next.h)) : first; if (from < tall - 0.2) { if (glassy && !next) glass.at(a[0], a[1]).quad([a[0], a[1], from], [b[0], b[1], from], [b[0], b[1], tall], [a[0], a[1], tall], [nx, ny, 0], [0, from, l, tall], [seed, h.k === 'front' ? 4 : 2, 4.1, h.k === 'front' ? 0.62 : 0.4]); else if (photo >= 0) { const [up, over, mw, mh] = FRONTS[photo], u = Math.max(1, Math.round(l / (mw / over))), v = Math.max(1, Math.round((tall - from) / (mh / up))); front1.at(a[0], a[1]).quad([a[0], a[1], from], [b[0], b[1], from], [b[0], b[1], tall], [a[0], a[1], tall], [nx, ny, 0], [0, 0, u, v], [seed, photo, over, up]); } else walls.wall(a, b, from, tall, info(l), tint); }
       if (next && next.h >= first) return; if (base > 0) return;
-      const near = f(X + nx * 1.5, Y + ny * 1.5), faces = near > -9 && l > 2.6; // looks onto a street
-      if (!faces) { walls.wall(a, b, 0, first, [info(l)[0], 8, fh, l], tint); return; }
+      const near = f(X + nx * 1.5, Y + ny * 1.5), open = !quiet && l > 4 && ![3, 7, 11].some((o) => houseAt(X + nx * o, Y + ny * o, h)), faces = (near > -8.9 && l > 2.6) || open; // looks onto a street or a square
+      if (!faces) { walls.wall(a, b, 0, first, [info(l)[0], 8, fh, l], tint); if (l > 3 && !houseAt(X + nx * 1.6, Y + ny * 1.6, h)) back(a, b, l, [nx, ny], first, tall); return; }
       if (quiet && lane(X + nx * 2, Y + ny * 2)) { home.at(a[0], a[1]).quad([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], first], [a[0], a[1], first], [nx, ny, 0], [0, 0, l, first], [style === 'suburb' ? HOME : MACHIYA, seed, l, first]); if (style !== 'suburb') { canopy(home, a, b, [nx, ny], 3.05, 0.95, seed); sources.push({ x: X + nx * 1.7, y: Y + ny * 1.7, h: 2.2, c: [1, 0.66, 0.34], power: 0.13 * Math.min(1.5, l / 6) }); } if (!front || near > front.w) front = { a, b, l, n: [nx, ny], w: near }; return; }
       const n = Math.max(1, Math.round(l / 6.5)), long = l / n, lit = tower ? 0.8 : 1;
       for (let k = 0; k < n; k++) {
@@ -216,7 +235,7 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
     for (let k = 0; k < Math.min(4, 1 + tall / 14); k++) { const x = mx + rnd.range(-4, 4), y = my + rnd.range(-4, 4); if (inside(p, x, y) && inside(p, x + 2, y + 2) && inside(p, x - 2, y - 2)) walls.box(x, y, tall, seed * 6, rnd.range(1.6, 3.2), rnd.range(1.4, 2.6), rnd.range(1.2, 3), [seed, 7, 3, 2], [0.3, 0.3, 0.3]); }
     // houses at the canal turn their boards to the water
     if (canals.length && map.style === 'canal' && !base && tall > 9) p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 4) return; const n: Spot = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l], X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2, d = wet(X + n[0] * 4, Y + n[1] * 4), d0 = wet(X, Y); if (d0 > 13 || d > d0 - 3) return; const far = Math.abs(X - (map.heart ?? 0)); if (far > 190 || rnd.next() < far / 260) return;
-      const c = BOARDS[Math.floor(rnd.next() * BOARDS.length)], w = Math.min(l * 0.92, (tall - 4) * c.wide, 22), hh = w / c.wide, y0 = Math.max(3.4, tall - hh - rnd.range(0.4, 2)); board(sign, [X, Y], n, w, y0, hh, c, 0.3, 0.85); if (y0 > 9) { const c2 = BOARDS[Math.floor(rnd.next() * BOARDS.length)], w2 = Math.min(w, (y0 - 4) * c2.wide); board(sign, [X, Y], n, w2, 3.8, w2 / c2.wide, c2, 0.3, 0.8); } sources.push({ x: X + n[0] * 5, y: Y + n[1] * 5, h: 9, c: [1, 0.85, 0.75], power: 0.5 }); });
+      const c = advert(rnd), w = Math.min(l * 0.92, (tall - 4) * c.wide, 22), hh = w / c.wide, y0 = Math.max(3.4, tall - hh - rnd.range(0.4, 2)); board(sign, [X, Y], n, w, y0, hh, c, 0.3, 0.85); if (y0 > 9) { const c2 = advert(rnd), w2 = Math.min(w, (y0 - 4) * c2.wide); board(sign, [X, Y], n, w2, 3.8, w2 / c2.wide, c2, 0.3, 0.8); } sources.push({ x: X + n[0] * 5, y: Y + n[1] * 5, h: 9, c: [1, 0.85, 0.75], power: 0.5 }); });
     const s = front as { a: Spot; b: Spot; l: number; n: Spot; w: number } | null; if (!s || base > 0) continue;
     // signs: near the great crossing on most houses, further off on few
     const M: Spot = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2], q = map.scramble, away = q ? Math.hypot(M[0] - q[0], M[1] - q[1]) : 200, busy = widest(s.a[0] + s.n[0] * 6, s.a[1] + s.n[1] * 6), share = map.signs ?? 0.4, busyAt = map.busyAt, lively = busyAt && Math.hypot(M[0] - busyAt[0], (M[1] - busyAt[1]) * 3) < 150 ? 0.85 : q ? Math.max(share * 0.35, Math.min(1, 1.12 - away / 260)) : share, ux = (s.b[0] - s.a[0]) / s.l, uy = (s.b[1] - s.a[1]) / s.l;
@@ -226,24 +245,42 @@ export function buildTown(map: AreaMap, field: Field): TownMade {
       while (at < end - 0.8 && n < 9) { if (rnd.next() < 0.3 && end - at > w * 4.8) { const hh = w * 768 / 160; blade(sign, metal, [x, y], s.n, w, at, hh, TALL[Math.floor(rnd.next() * TALL.length)]); at += hh + 0.12; } else { blade(sign, metal, [x, y], s.n, w, at, w, SMALL[Math.floor(rnd.next() * SMALL.length)]); at += w + 0.08; } n++; if (rnd.next() < 0.12) break; }
       sources.push({ x: x + s.n[0] * 1.6, y: y + s.n[1] * 1.6, h: 5, c: [1, 0.72, 0.6], power: 0.2 + n * 0.03 });
     }
-    const roofAd = (w: number, hh: number): void => { const c = BOARDS[Math.floor(rnd.next() * BOARDS.length)], y0 = tall + 0.9, a = Math.atan2(s.n[0], s.n[1]), X = M[0] - s.n[0] * 0.7, Y = M[1] - s.n[1] * 0.7; metal.box(X, Y, y0 - 0.1, a, w + 0.3, 0.7, hh + 0.2, DARK, true); board(sign, [X, Y], s.n, w, y0, hh, c, 0.37, 0.95); for (const k of [-1, 0, 1]) metal.box(X + ux * k * w * 0.42, Y + uy * k * w * 0.42, tall, a, 0.14, 0.5, 0.9, DARK); lit(w, 9, hh); };
+    const roofAd = (w: number, hh: number): void => { const c = advert(rnd, 0.9), y0 = tall + 0.9, a = Math.atan2(s.n[0], s.n[1]), X = M[0] - s.n[0] * 0.7, Y = M[1] - s.n[1] * 0.7; metal.box(X, Y, y0 - 0.1, a, w + 0.3, 0.7, hh + 0.2, DARK, true); board(sign, [X, Y], s.n, w, y0, hh, c, 0.37, 0.95); for (const k of [-1, 0, 1]) metal.box(X + ux * k * w * 0.42, Y + uy * k * w * 0.42, tall, a, 0.14, 0.5, 0.9, DARK); lit(w, 9, hh); };
     if (h.k === 'ads') { // the front is hardly to be seen for boards
-      const cols = Math.max(1, Math.round(s.l / 5)), cw = s.l / cols; for (let i = 0; i < cols; i++) for (let y0 = 4.6; y0 < tall - 2;) { const c = rnd.next() < 0.55 ? BOARDS[Math.floor(rnd.next() * BOARDS.length)] : SMALL[Math.floor(rnd.next() * SMALL.length)], w = Math.min(cw - 0.3, (tall - y0 - 0.5) * c.wide), hh = w / c.wide; if (hh < 0.8) break; if (rnd.next() < 0.8) board(sign, [s.a[0] + ux * cw * (i + 0.5), s.a[1] + uy * cw * (i + 0.5)], s.n, w, y0, hh, c, 0.24, 0.9); y0 += hh + rnd.range(0.15, 1.3); }
+      const cols = Math.max(1, Math.round(s.l / 5)), cw = s.l / cols; for (let i = 0; i < cols; i++) for (let y0 = 4.6; y0 < tall - 2;) { const c = rnd.next() < 0.55 ? advert(rnd) : SMALL[Math.floor(rnd.next() * SMALL.length)], w = Math.min(cw - 0.3, (tall - y0 - 0.5) * c.wide), hh = w / c.wide; if (hh < 0.8) break; if (rnd.next() < 0.8) board(sign, [s.a[0] + ux * cw * (i + 0.5), s.a[1] + uy * cw * (i + 0.5)], s.n, w, y0, hh, c, 0.24, 0.9); y0 += hh + rnd.range(0.15, 1.3); }
       roofAd(Math.min(9, s.l * 0.95), Math.min(4.5, s.l * 0.47)); lit(s.l, 6, tall * 0.5);
     } else if (h.k === 'front' && q) { // the glass tower on the crossing: two screens one above the other, a band of light under the roof
       const dx = q[0] - mx, dy = q[1] - my, L = Math.hypot(dx, dy), n: Spot = [dx / L, dy / L]; let far = -1e9; for (const c of p) far = Math.max(far, (c[0] - mx) * n[0] + (c[1] - my) * n[1]); const C: Spot = [mx + n[0] * far, my + n[1] * far];
       for (const [w, y0, hh, kind] of [[17, 13.5, 10.2, 0], [15, 26.5, 7.4, 0], [16, tall - 4.6, 2.4, 2]]) { metal.box(C[0] - n[0] * 0.1, C[1] - n[1] * 0.1, y0 - 0.2, Math.atan2(n[0], n[1]), w + 0.4, 0.5, hh + 0.4, DARK, true); face(screen, C, n, w, y0, hh, 0.22, [rnd.next(), w, hh, kind]); }
       sources.push({ x: C[0] + n[0] * 12, y: C[1] + n[1] * 12, h: 11, c: [0.82, 0.9, 1], power: 1.5 });
     } else if (h.k === 'screens' || (q && away < 62 && s.l > 8 && tall > 15 && (q[0] - M[0]) * s.n[0] + (q[1] - M[1]) * s.n[1] > away * 0.4)) {
-      const w = Math.min(s.l * 0.86, 15), hh = Math.min(w * 0.62, tall * 0.4), y0 = Math.min(tall - hh - 1.5, 9); metal.box(M[0] + s.n[0] * 0.14, M[1] + s.n[1] * 0.14, y0 - 0.25, Math.atan2(s.n[0], s.n[1]), w + 0.5, 0.3, hh + 0.5, DARK); face(screen, M, s.n, w, y0, hh, 0.35, [rnd.next(), w, hh, no % 3 === 1 ? 3 : 0]); sources.push({ x: M[0] + s.n[0] * 8, y: M[1] + s.n[1] * 8, h: 9, c: [0.75, 0.85, 1], power: 0.8 });
+      const w = Math.min(s.l * 0.86, 15), hh = Math.min(w * 0.62, tall * 0.4), y0 = Math.min(tall - hh - 1.5, 9); metal.box(M[0] + s.n[0] * 0.14, M[1] + s.n[1] * 0.14, y0 - 0.25, Math.atan2(s.n[0], s.n[1]), w + 0.5, 0.3, hh + 0.5, DARK); face(screen, M, s.n, w, y0, hh, 0.35, [rnd.next(), w, hh, 0]); sources.push({ x: M[0] + s.n[0] * 8, y: M[1] + s.n[1] * 8, h: 9, c: [0.75, 0.85, 1], power: 0.8 });
       if (tall < 60) roofAd(Math.min(12, s.l * 0.9), 5);
     } else if (h.k === 'round') { for (const [w, y0, k] of [[3.4, 7, 1], [3.4, 7, 7], [3.4, 7, 13]]) { const i = k; board(sign, [s.a[0] + ux * s.l * (0.2 + (i % 5) * 0.2), s.a[1] + uy * s.l * (0.2 + (i % 5) * 0.2)], s.n, w, y0, w * 4.8, TALL[i], 0.2, 1); } roofAd(Math.min(12, s.l), 5); lit(12, 8, 16); }
-    else if (tall > 12 && tall < 60 && s.l > 5) { if (rnd.next() < lively * 0.55) { const c = BOARDS[Math.floor(rnd.next() * BOARDS.length)], w = Math.min(s.l * 0.85, 9), hh = w / c.wide; board(sign, M, s.n, w, tall - hh - 0.8, hh, c, 0.25, 0.8); lit(w, tall - hh, hh); } else if (rnd.next() < lively * 0.4) roofAd(Math.min(10, s.l * 0.9), Math.min(4.6, s.l * 0.42)); }
+    else if (tall > 12 && tall < 60 && s.l > 5) { if (rnd.next() < lively * 0.55) { const c = advert(rnd), w = Math.min(s.l * 0.85, 9), hh = w / c.wide; board(sign, M, s.n, w, tall - hh - 0.8, hh, c, 0.25, 0.8); lit(w, tall - hh, hh); } else if (rnd.next() < lively * 0.5) { const c = POSTERS[Math.floor(rnd.next() * 16)], w = Math.min(s.l * 0.5, (tall - 7) / 2.1, 6), e = (rnd.range(0.35, 0.65) - 0.5) * (s.l - w); if (w > 1.8) { const X: Spot = [M[0] + ux * e, M[1] + uy * e], y0 = Math.max(5.2, tall - w * 2 - 1.5); metal.box(X[0] + s.n[0] * 0.1, X[1] + s.n[1] * 0.1, y0 - 0.15, Math.atan2(s.n[0], s.n[1]), w + 0.3, 0.24, w * 2 + 0.3, DARK); board(sign, X, s.n, w, y0, w * 2, c, 0.25, 0.85); lit(w, y0, w * 2); } } else if (rnd.next() < lively * 0.5) roofAd(Math.min(10, s.l * 0.9), Math.min(4.6, s.l * 0.42)); }
+    // every other side that looks at the great crossing carries screens, posters and boards as well
+    if (q && away < 95 && tall > 12 && h.k !== 'front') p.forEach((a, i) => {
+      const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 5) return; const n: Spot = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l], C: Spot = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], dx = q[0] - C[0], dy = q[1] - C[1], D = Math.hypot(dx, dy); if (D > 95 || (dx * n[0] + dy * n[1]) / D < 0.35 || houseAt(C[0] + n[0] * 5, C[1] + n[1] * 5, h) || (Math.hypot(C[0] - M[0], C[1] - M[1]) < 1 && (h.k || D < 62 && s.l > 8 && tall > 15))) return;
+      const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, A = Math.atan2(n[0], n[1]); let y0 = 5.2, turn = Math.floor(rnd.next() * 3);
+      while (y0 < Math.min(tall, 38) - 3) { const room = Math.min(tall, 38) - y0 - 0.6;
+        if (turn % 3 === 0 && l > 8) { const w = Math.min(l * 0.9, 16, room * 2), hh = w / 2; metal.box(C[0] + n[0] * 0.12, C[1] + n[1] * 0.12, y0 - 0.15, A, w + 0.35, 0.28, hh + 0.3, DARK); face(screen, C, n, w, y0, hh, 0.32, [rnd.next(), w, hh, 0]); y0 += hh + 1; sources.push({ x: C[0] + n[0] * 9, y: C[1] + n[1] * 9, h: 9, c: [0.85, 0.9, 1], power: 0.6 }); }
+        else if (turn % 3 === 1) { const w = Math.min(4.2, room / 2, l * 0.45), k = Math.max(1, Math.floor(l * 0.95 / (w + 0.4))); if (w < 1.6) break; for (let j = 0; j < k; j++) { const t = (j - (k - 1) / 2) * (w + 0.4); board(sign, [C[0] + ux * t, C[1] + uy * t], n, w, y0, w * 2, POSTERS[Math.floor(rnd.next() * 16)], 0.2, 0.92); } y0 += w * 2 + 0.8; }
+        else { const w = Math.min(6.4, room * 2, l * 0.92), k = Math.max(1, Math.floor(l * 0.97 / (w + 0.3))); for (let j = 0; j < k; j++) { const t = (j - (k - 1) / 2) * (w + 0.3); board(sign, [C[0] + ux * t, C[1] + uy * t], n, w, y0, w / 2, advert(rnd), 0.2, 0.92); } y0 += w / 2 + 0.6; }
+        turn++; if (y0 > 16 && rnd.next() < 0.3) break; }
+      lit(l, 8, 12);
+    });
     if (rnd.next() < 0.2 && busy < 5) { const e = rnd.range(0.2, 0.8) * s.l, x = s.a[0] + ux * e + s.n[0] * 0.45, y = s.a[1] + uy * e + s.n[1] * 0.45; if (f(x, y) < -0.8) { metal.box(x, y, 0, Math.atan2(s.n[0], s.n[1]), 1.02, 0.72, 1.86, [0.5, 0.5, 0.52, 0.5]); board(sign, [x, y], s.n, 0.94, 0.1, 1.7, VENDING, 0.375, 1); sources.push({ x: x + s.n[0], y: y + s.n[1], h: 1.4, c: [0.9, 0.96, 1], power: 0.06 }); } }
   }
 
   // ---- trees along the wide streets and where the map has them; poles and wires in the narrow ones
   const trees: number[][] = [], treeLight: number[][] = [], plant = (x: number, y: number, size: number): void => { if (f(x, y) > -0.9 || gone(x, y, -8) || houseAt(x, y, map.houses[0]) || [[2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]].some(([a, b]) => houseAt(x + a, y + b, map.houses[0]))) return; let r = 0, g = 0, b = 0; for (const l of lamps) { const d = Math.hypot(l.x - x, l.y - y); if (d < 26) { const e = l.power * 9 / (d * d + 14); r += e * l.c[0]; g += e * l.c[1]; b += e * l.c[2]; } } trees.push([x, 0, -y, size, rnd.next() * 6.28, rnd.range(1, 1.35)]); treeLight.push([r + 0.1, g + 0.09, b + 0.07, rnd.next()]); };
+  // squares: wherever paving lies far from every road and house, lamps, benches and trees in raised beds
+  if (!quiet) { const beds: Spot[] = [], step = 11; let k = 0; for (let x = map.box[0]; x < map.box[2]; x += step) for (let y = map.box[1]; y < map.box[3]; y += step) { k++; if (f(x, y) > -4.5 || gone(x, y, -8) || wet(x, y) < 7 || [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].some(([a, b]) => houseAt(x + a, y + b, map.houses[0]))) continue;
+    const kind = k % 3; metal.at(x, y); stone.at(x, y);
+    if (kind === 0) { const c = [1, 0.86, 0.66]; metal.pipe([x, y, 0], [x, y, 3.9], 0.07, 8, DARK, 0.05); glow.pipe([x, y, 3.9], [x, y, 4.35], 0.13, 10, [...c, 7]); metal.pipe([x, y, 4.35], [x, y, 4.41], 0.24, 10, DARK); lamps.push({ x, y, h: 4.1, c, power: 0.55 }); halo.push([x, y, 4.15, ...c, 2]); }
+    else if (kind === 1) { for (const [a, b, w, d] of [[0, 1.2, 2.8, 0.4], [0, -1.2, 2.8, 0.4], [1.2, 0, 0.4, 2], [-1.2, 0, 0.4, 2]]) concrete.box(x + a, y + b, 0, 0, w, d, 0.46, []); beds.push([x, y]); }
+    else for (const o of [-1.1, 1.1]) { metal.box(x + o, y, 0.4, 0, 1.7, 0.42, 0.07, [0.12, 0.066, 0.035, 0.3]); for (const e of [-0.65, 0.65]) metal.box(x + o + e, y, 0, 0, 0.07, 0.36, 0.4, DARK); } }
+    for (const [x, y] of beds) plant(x, y, 1); }
   for (const [x, y] of map.trees) plant(x, y, 1.25);
   for (const loop of rim) { let next = 9; for (let i = 1; i < loop.length; i++) { const a = loop[i - 1], b = loop[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (; next < l; next += 15) { const x = a[0] + (b[0] - a[0]) * next / l + (b[1] - a[1]) / l * 1.5, y = a[1] + (b[1] - a[1]) * next / l - (b[0] - a[0]) / l * 1.5, w = widest(x, y); if (w > 6 && !crossing(x, y, 2) && rnd.next() < (map.green ?? 0.75)) plant(x, y, rnd.range(1, 1.35)); } next -= l; } }
   const wire = (a: V, b: V, sag: number): void => { let was = a; for (let i = 1; i <= 5; i++) { const t = i / 5, q: V = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - sag * 4 * t * (1 - t)]; metal.pipe(was, q, 0.018, 3, [0.02, 0.02, 0.022, 0]); was = q; } };
@@ -288,6 +325,8 @@ function face(s: Pile, m: Spot, n: Spot, w: number, y0: number, h: number, o: nu
   const rx = -n[1], ry = n[0], X = m[0] + n[0] * o, Y = m[1] + n[1] * o, L: V = [X - rx * w / 2, Y - ry * w / 2, y0], R: V = [X + rx * w / 2, Y + ry * w / 2, y0], up = (p: V): V => [p[0], p[1], y0 + h];
   s.at(m[0], m[1]).quad(L, R, up(R), up(L), [n[0], n[1], 0], c ? [c.u, c.v + c.h, c.u + c.w, c.v] : [0, 0, w, h], data);
 }
+/** what hangs on a board: mostly a photographed advert, now and then a painted sign */
+const advert = (r: Rng, photo = 0.72): Cell => { const all = r.next() < photo ? ADS : BOARDS; return all[Math.floor(r.next() * all.length)]; };
 const board = (s: Pile, m: Spot, n: Spot, w: number, y0: number, h: number, c: Cell, o: number, bright: number): void => face(s, m, n, w, y0, h, o, [bright, 0], c);
 /** A sign that stands out from the wall, readable from both ways along the street. */
 function blade(s: Pile, frame: Pile, m: Spot, n: Spot, w: number, y0: number, h: number, c: Cell): void {
