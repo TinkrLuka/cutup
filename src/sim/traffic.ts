@@ -625,7 +625,7 @@ export class Traffic {
     if (this.struck[i] > 0) this.struck[i] -= dt;
     const last = this.mode[i] === BACK || this.mode[i] === BOOM;
     // You stopped. It backs off for a run-up, or is far enough behind already, and then it comes at you flat out.
-    if (!last && this.halted > 1.2 && K.kamikaze >= 0.5 && !car.dead) { this.miss[i] = (this.chance.next() < 0.5 ? -1 : 1) * this.chance.range(0.35, 0.85); this.turnTo(i, ds < -45 ? BOOM : BACK, 12); }
+    if (!last && this.halted > 1.2 && K.kamikaze >= 0.5 && !car.dead) { this.miss[i] = (this.chance.next() < 0.5 ? -1 : 1) * this.chance.range(0.15, 0.55); this.turnTo(i, ds < -45 ? BOOM : BACK, 12); }
     if (this.mode[i] === BACK || this.mode[i] === BOOM) { this.charge(i, dt, road, car, ds, lens); return; }
     const waits = this.crash.active[0] === 1 || car.u < 6; // you crashed or stopped: it hangs back until you go again
     if (waits) { this.rage[i] -= dt * 2; if (this.mode[i] !== CHASE) this.turnTo(i, CHASE, 99); }

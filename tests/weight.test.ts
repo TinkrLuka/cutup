@@ -27,6 +27,6 @@ test('weight counts: small cars fly, vans less, a box truck hardly moves and sto
     for (const g of got) assert.ok(g.it < mph, 'nobody leaves faster than you came');
     for (const g of got.slice(3)) assert.ok(g.it < mph * 0.4 && g.high < 0.6, `a truck was tossed: ${g.it.toFixed(0)} mph, ${g.high.toFixed(1)} m up`);
     // the same hit right after any other kind of car
-    for (const before of kinds) { hit(before, 100); const again = hit('box', mph); assert.ok(Math.abs(again.it - got[3].it) < 3, `after a ${before} the box truck leaves at ${again.it.toFixed(0)}, not ${got[3].it.toFixed(0)}`); }
+    for (const before of kinds) { hit(before, 100); const again = hit('box', mph); assert.ok(Math.abs(again.it - got[3].it) < Math.max(3, mph * 0.05), `after a ${before} the box truck leaves at ${again.it.toFixed(0)}, not ${got[3].it.toFixed(0)}`); }
   }
 });

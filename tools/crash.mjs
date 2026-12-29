@@ -82,6 +82,15 @@ const SCENES = {
     }
     await sheet('tails', 3, 800);
   },
+  // standing still with an angry driver behind: the charge, looking back, then from behind
+  async charge() {
+    await stage(S, 0.4, 0, [[-75, 0, 0, 0]]); await page.evaluate(() => { const t = window.cutup.traffic; t.hot[0] = 1; t.enrage(0, 3); });
+    await run(150); await page.keyboard.down('b');
+    for (let i = 0; i < 6; i++) { await run(24); if (await page.evaluate(() => window.cutup.crash.active[0])) break; await snap(); }
+    await page.keyboard.up('b'); for (let i = 0; i < 60 && !(await page.evaluate(() => window.cutup.crash.active[0])); i++) await run(3);
+    for (let i = 0; i < 6; i++) { await run(12); await snap(); } await run(150); await snap(); console.log(await page.evaluate(() => JSON.stringify({ dead: window.cutup.car.dead, up: window.cutup.crash.upright[0], hurt: window.cutup.car.hurt })));
+    await sheet('charge', 4, 640);
+  },
   // the devil sign: calm and angry, close and from the driver's seat
   async sign() {
     const hot = (rage) => page.evaluate((rage) => { const t = window.cutup.traffic; t.hot[0] = 1; t.level[0] = 2; if (rage) t.enrage(0, 2); }, rage);
