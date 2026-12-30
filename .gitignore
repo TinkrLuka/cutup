@@ -7,3 +7,4 @@ game/override.cfg
 game/addons/cutup/libcutup.dylib
 node_modules
 game/sound/libcutup_sound.dylib
+game/scenes/ramen/made/street.bin

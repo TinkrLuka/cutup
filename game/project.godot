@@ -120,3 +120,13 @@ n_wet={
 "type": "float",
 "value": 0.0
 }
+
+ramen_stored={
+"type": "float",
+"value": 1.0
+}
+
+ramen_car={
+"type": "vec4",
+"value": Vector4(0, -100, 0, 0)
+}

@@ -1,0 +1,510 @@
+[
+ {
+  "name": "plain",
+  "verts": 131895,
+  "index": 208605,
+  "at": 0
+ },
+ {
+  "name": "tiles:br",
+  "verts": 30,
+  "index": 48,
+  "at": 10330860,
+  "tiles": [
+   [
+    0.1946178304415758,
+    0.04970656598412723,
+    0.02518685962736163
+   ],
+   [
+    0.25415209433082675,
+    0.06847816984440017,
+    0.03433980680868217
+   ],
+   [
+    0.06847816984440017,
+    0.04970656598412723,
+    0.03954623527673284
+   ],
+   0.22,
+   0.062,
+   0.007,
+   [
+    0.84,
+    1.08
+   ]
+  ],
+  "rough": 0.5
+ },
+ {
+  "name": "pic:kaza-sign",
+  "verts": 8,
+  "index": 18,
+  "at": 10333212,
+  "img": "tex/kaza-sign.png",
+  "rough": 0.6,
+  "emit": 1.15
+ },
+ {
+  "name": "pic:kaza-menu",
+  "verts": 6,
+  "index": 12,
+  "at": 10333860,
+  "img": "tex/kaza-menu.png",
+  "rough": 0.8,
+  "emit": 0
+ },
+ {
+  "name": "pic:kaza-flag",
+  "verts": 91,
+  "index": 432,
+  "at": 10334340,
+  "img": "tex/kaza-flag.png",
+  "rough": 0.95,
+  "emit": 0
+ },
+ {
+  "name": "pic:kaza-flag2",
+  "verts": 91,
+  "index": 432,
+  "at": 10342620,
+  "img": "tex/kaza-flag2.png",
+  "rough": 0.95,
+  "emit": 0
+ },
+ {
+  "name": "pic:kaza-photo",
+  "verts": 8,
+  "index": 12,
+  "at": 10350900,
+  "img": "tex/kaza-photo.png",
+  "rough": 0.6,
+  "emit": 0.65
+ },
+ {
+  "name": "pic:kaza-blade",
+  "verts": 8,
+  "index": 12,
+  "at": 10351524,
+  "img": "tex/kaza-blade.png",
+  "rough": 0.6,
+  "emit": 1.05
+ },
+ {
+  "name": "tiles:sea",
+  "verts": 167,
+  "index": 357,
+  "at": 10352148,
+  "tiles": [
+   [
+    0.04970656598412723,
+    0.14412847085805777,
+    0.13286832155381798
+   ],
+   [
+    0.07421356838014963,
+    0.1946178304415758,
+    0.17464740365558504
+   ],
+   [
+    0.02518685962736163,
+    0.046665086336880095,
+    0.043735029256973465
+   ],
+   0.1,
+   0.1,
+   0.005,
+   [
+    0.85,
+    1.1
+   ]
+  ],
+  "rough": 0.28
+ },
+ {
+  "name": "pic:kaza-mural",
+  "verts": 12,
+  "index": 36,
+  "at": 10365600,
+  "img": "tex/kaza-mural.png",
+  "rough": 0.9,
+  "emit": 0
+ },
+ {
+  "name": "glass",
+  "verts": 8,
+  "index": 18,
+  "at": 10366608
+ },
+ {
+  "name": "scan:s-facade",
+  "verts": 1374,
+  "index": 2922,
+  "at": 10367256,
+  "scan": [
+   "tex/concrete_tiles_02_c.jpg",
+   "tex/concrete_tiles_02_n.jpg",
+   "tex/concrete_tiles_02_r.jpg",
+   2.0
+  ],
+  "tint": [
+   0.3662525955988395,
+   0.33245153634617935,
+   0.2788942634768104
+  ]
+ },
+ {
+  "name": "pic:rs-sh2",
+  "verts": 1310,
+  "index": 2874,
+  "at": 10477872,
+  "img": "tex/rs-sh2.png",
+  "rough": 0.5,
+  "emit": 0
+ },
+ {
+  "name": "darkglass",
+  "verts": 292,
+  "index": 564,
+  "at": 10583688
+ },
+ {
+  "name": "scan:s-plaster",
+  "verts": 330,
+  "index": 627,
+  "at": 10606968,
+  "scan": [
+   "tex/worn_plaster_wall_c.jpg",
+   "tex/worn_plaster_wall_n.jpg",
+   "tex/worn_plaster_wall_r.jpg",
+   2.2
+  ],
+  "tint": [
+   0.6938717612919899,
+   0.6307571363461468,
+   0.5271151257058131
+  ]
+ },
+ {
+  "name": "scan:s-woodwall",
+  "verts": 364,
+  "index": 726,
+  "at": 10633236,
+  "scan": [
+   "tex/japanese_wooden_wall_c.jpg",
+   "tex/japanese_wooden_wall_n.jpg",
+   "tex/japanese_wooden_wall_r.jpg",
+   2.0
+  ],
+  "tint": [
+   0.39157247774972326,
+   0.2788942634768104,
+   0.18782077230067787
+  ]
+ },
+ {
+  "name": "pic:rs-tatami",
+  "verts": 4,
+  "index": 6,
+  "at": 10662348,
+  "img": "tex/rs-tatami.png",
+  "rough": 0.45,
+  "emit": 0
+ },
+ {
+  "name": "scan:s-plaster2",
+  "verts": 784,
+  "index": 1713,
+  "at": 10662660,
+  "scan": [
+   "white_plaster_02/diff.jpg",
+   "white_plaster_02/nor.jpg",
+   "white_plaster_02/rough.jpg",
+   2.0
+  ],
+  "tint": [
+   0.4851499400560704,
+   0.4620769996544071,
+   0.39157247774972326
+  ]
+ },
+ {
+  "name": "pic:rs-sh1",
+  "verts": 566,
+  "index": 1224,
+  "at": 10725960,
+  "img": "tex/rs-sh1.png",
+  "rough": 0.5,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-cleaning",
+  "verts": 4,
+  "index": 6,
+  "at": 10771608,
+  "img": "tex/rs-cleaning.png",
+  "rough": 0.45,
+  "emit": 0
+ },
+ {
+  "name": "scan:s-tile",
+  "verts": 282,
+  "index": 570,
+  "at": 10771920,
+  "scan": [
+   "tex/Tiles133A_Color.jpg",
+   "tex/Tiles133A_NormalGL.jpg",
+   "tex/Tiles133A_Roughness.jpg",
+   1.2
+  ],
+  "tint": [
+   0.39157247774972326,
+   0.3613067797835095,
+   0.2961382707983211
+  ]
+ },
+ {
+  "name": "scan:s-beige",
+  "verts": 981,
+  "index": 1995,
+  "at": 10794504,
+  "scan": [
+   "beige_wall_001/diff.jpg",
+   "beige_wall_001/nor.jpg",
+   "beige_wall_001/rough.jpg",
+   2.2
+  ],
+  "tint": [
+   0.5972017883637634,
+   0.5209955732043543,
+   0.39157247774972326
+  ]
+ },
+ {
+  "name": "pic:rs-tabako",
+  "verts": 4,
+  "index": 6,
+  "at": 10873116,
+  "img": "tex/rs-tabako.png",
+  "rough": 0.45,
+  "emit": 0
+ },
+ {
+  "name": "pic:kit-vend",
+  "verts": 8,
+  "index": 12,
+  "at": 10873428,
+  "img": "tex/kit-vend.png",
+  "rough": 0.5,
+  "emit": 0.55
+ },
+ {
+  "name": "scan:s-brick",
+  "verts": 247,
+  "index": 483,
+  "at": 10874052,
+  "scan": [
+   "brick_wall_001/diff.jpg",
+   "brick_wall_001/nor.jpg",
+   "brick_wall_001/rough.jpg",
+   1.9
+  ],
+  "tint": [
+   0.35153259950043936,
+   0.24620132670783548,
+   0.18782077230067787
+  ]
+ },
+ {
+  "name": "pic:rs-riyou",
+  "verts": 4,
+  "index": 6,
+  "at": 10893768,
+  "img": "tex/rs-riyou.png",
+  "rough": 0.45,
+  "emit": 0
+ },
+ {
+  "name": "scan:s-corr",
+  "verts": 201,
+  "index": 384,
+  "at": 10894080,
+  "scan": [
+   "tex/worn_corrugated_iron_c.jpg",
+   "tex/worn_corrugated_iron_n.jpg",
+   "tex/worn_corrugated_iron_r.jpg",
+   1.6
+  ],
+  "tint": [
+   0.3467040563550296,
+   0.38132601143253014,
+   0.3712376804741491
+  ]
+ },
+ {
+  "name": "pic:rs-kanamono",
+  "verts": 8,
+  "index": 18,
+  "at": 10910088,
+  "img": "tex/rs-kanamono.png",
+  "rough": 0.45,
+  "emit": 0
+ },
+ {
+  "name": "scan:s-rust",
+  "verts": 96,
+  "index": 192,
+  "at": 10910736,
+  "scan": [
+   "tex/rusty_corrugated_iron_c.jpg",
+   "tex/rusty_corrugated_iron_n.jpg",
+   "tex/rusty_corrugated_iron_r.jpg",
+   1.6
+  ],
+  "tint": [
+   0.5775804404296506,
+   0.4793201831008268,
+   0.39157247774972326
+  ]
+ },
+ {
+  "name": "pic:rs-denki",
+  "verts": 4,
+  "index": 6,
+  "at": 10918416,
+  "img": "tex/rs-denki.png",
+  "rough": 0.45,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-snack",
+  "verts": 4,
+  "index": 6,
+  "at": 10918728,
+  "img": "tex/rs-snack.png",
+  "rough": 0.45,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-kome",
+  "verts": 4,
+  "index": 6,
+  "at": 10919040,
+  "img": "tex/rs-kome.png",
+  "rough": 0.45,
+  "emit": 0
+ },
+ {
+  "name": "scan:s-concrete",
+  "verts": 927,
+  "index": 2436,
+  "at": 10919352,
+  "scan": [
+   "concrete_floor_02/diff.jpg",
+   "concrete_floor_02/nor.jpg",
+   "concrete_floor_02/rough.jpg",
+   2.4
+  ],
+  "tint": [
+   0.32314320911295075,
+   0.3049873140698863,
+   0.26225065752969623
+  ]
+ },
+ {
+  "name": "road",
+  "verts": 106,
+  "index": 270,
+  "at": 10995840,
+  "scan": [
+   "tex/Asphalt031_Color.jpg",
+   "tex/Asphalt031_NormalGL.jpg",
+   "tex/Asphalt031_Roughness.jpg",
+   2.4
+  ],
+  "tint": [
+   1.0,
+   1.0,
+   1.0
+  ]
+ },
+ {
+  "name": "scan:s-pavers",
+  "verts": 180,
+  "index": 510,
+  "at": 11004552,
+  "scan": [
+   "tex/concrete_pavers_02_c.jpg",
+   "tex/concrete_pavers_02_n.jpg",
+   "tex/concrete_pavers_02_r.jpg",
+   2.0
+  ],
+  "tint": [
+   0.26225065752969623,
+   0.24228112246555486,
+   0.20155625379439707
+  ]
+ },
+ {
+  "name": "scan:s-pole",
+  "verts": 258,
+  "index": 804,
+  "at": 11019552,
+  "scan": [
+   "concrete_floor_02/diff.jpg",
+   "concrete_floor_02/nor.jpg",
+   "concrete_floor_02/rough.jpg",
+   1.2
+  ],
+  "tint": [
+   0.3662525955988395,
+   0.3467040563550296,
+   0.3005437944157765
+  ]
+ },
+ {
+  "name": "pic:rs-pole",
+  "verts": 8,
+  "index": 12,
+  "at": 11041344,
+  "img": "tex/rs-pole.png",
+  "rough": 0.5,
+  "emit": 0
+ },
+ {
+  "name": "pic:goods-sheet0",
+  "verts": 840,
+  "index": 1260,
+  "at": 11041968,
+  "img": "tex/goods-sheet0.png",
+  "rough": 0.55,
+  "emit": 0.06
+ },
+ {
+  "name": "pic:kaza-noren",
+  "verts": 640,
+  "index": 960,
+  "at": 11107488,
+  "img": "tex/kaza-noren.png",
+  "rough": 0.95,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-p1",
+  "verts": 16,
+  "index": 24,
+  "at": 11157408,
+  "img": "tex/rs-p1.png",
+  "rough": 0.9,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-p2",
+  "verts": 4,
+  "index": 6,
+  "at": 11158656,
+  "img": "tex/rs-p2.png",
+  "rough": 0.9,
+  "emit": 0
+ }
+]
