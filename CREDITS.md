@@ -70,4 +70,4 @@ Studio light in the renders: https://polyhaven.com/a/studio_small_09 by Sergej M
 - Godot Engine 4.8, MIT licence, https://godotengine.org/license
 - `bridge/gdextension_interface.h`: Godot Engine contributors, MIT licence
 - Rapier 0.36.1 (crash physics), Dimforge, Apache License 2.0, https://rapier.rs
-- Ramen street (`game/scenes/ramen`): building, signs, tiles, dirt, road wear and light map made for this game. Photographed surfaces, all CC0 1.0: Asphalt031 and Tiles133A by Lennart Demes / ambientCG; worn_plaster_wall, white_plaster_02, beige_wall_001, worn_corrugated_iron, rusty_corrugated_iron, japanese_wooden_wall, brick_wall_001, concrete_floor_02, concrete_tiles_02, concrete_pavers_02, grey_roof_tiles from Poly Haven
+- Ramen street (`game/scenes/ramen`): building, objects, signs, tiles, dirt, road wear and light map made for this game. Photographed surfaces, all CC0 1.0: Asphalt031 and Tiles133A by Lennart Demes / ambientCG; worn_plaster_wall, white_plaster_02, beige_wall_001, worn_corrugated_iron, rusty_corrugated_iron, japanese_wooden_wall, brick_wall_001, concrete_floor_02, concrete_tiles_02, concrete_pavers_02, grey_roof_tiles from Poly Haven

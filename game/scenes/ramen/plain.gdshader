@@ -1,4 +1,5 @@
 shader_type spatial;
+render_mode cull_disabled;
 // painted metal, plastic, wood, leaves: colour and roughness come with the corners. UV.x = how strongly it glows, UV.y = how dirty it is
 #include "surface.gdshaderinc"
 void vertex() { P = VERTEX; LG = CUSTOM0; AX = main_axis(NORMAL); }

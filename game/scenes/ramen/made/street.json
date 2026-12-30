@@ -1,15 +1,15 @@
 [
  {
   "name": "plain",
-  "verts": 131895,
-  "index": 208605,
+  "verts": 243761,
+  "index": 527241,
   "at": 0
  },
  {
   "name": "tiles:br",
   "verts": 30,
   "index": 48,
-  "at": 10330860,
+  "at": 19659756,
   "tiles": [
    [
     0.1946178304415758,
@@ -40,7 +40,7 @@
   "name": "pic:kaza-sign",
   "verts": 8,
   "index": 18,
-  "at": 10333212,
+  "at": 19662108,
   "img": "tex/kaza-sign.png",
   "rough": 0.6,
   "emit": 1.15
@@ -49,7 +49,7 @@
   "name": "pic:kaza-menu",
   "verts": 6,
   "index": 12,
-  "at": 10333860,
+  "at": 19662756,
   "img": "tex/kaza-menu.png",
   "rough": 0.8,
   "emit": 0
@@ -58,7 +58,7 @@
   "name": "pic:kaza-flag",
   "verts": 91,
   "index": 432,
-  "at": 10334340,
+  "at": 19663236,
   "img": "tex/kaza-flag.png",
   "rough": 0.95,
   "emit": 0
@@ -67,7 +67,7 @@
   "name": "pic:kaza-flag2",
   "verts": 91,
   "index": 432,
-  "at": 10342620,
+  "at": 19671516,
   "img": "tex/kaza-flag2.png",
   "rough": 0.95,
   "emit": 0
@@ -76,7 +76,7 @@
   "name": "pic:kaza-photo",
   "verts": 8,
   "index": 12,
-  "at": 10350900,
+  "at": 19679796,
   "img": "tex/kaza-photo.png",
   "rough": 0.6,
   "emit": 0.65
@@ -85,7 +85,7 @@
   "name": "pic:kaza-blade",
   "verts": 8,
   "index": 12,
-  "at": 10351524,
+  "at": 19680420,
   "img": "tex/kaza-blade.png",
   "rough": 0.6,
   "emit": 1.05
@@ -94,7 +94,7 @@
   "name": "tiles:sea",
   "verts": 167,
   "index": 357,
-  "at": 10352148,
+  "at": 19681044,
   "tiles": [
    [
     0.04970656598412723,
@@ -125,22 +125,22 @@
   "name": "pic:kaza-mural",
   "verts": 12,
   "index": 36,
-  "at": 10365600,
+  "at": 19694496,
   "img": "tex/kaza-mural.png",
   "rough": 0.9,
   "emit": 0
  },
  {
   "name": "glass",
-  "verts": 8,
-  "index": 18,
-  "at": 10366608
+  "verts": 16,
+  "index": 30,
+  "at": 19695504
  },
  {
   "name": "scan:s-facade",
   "verts": 1374,
   "index": 2922,
-  "at": 10367256,
+  "at": 19696776,
   "scan": [
    "tex/concrete_tiles_02_c.jpg",
    "tex/concrete_tiles_02_n.jpg",
@@ -155,9 +155,9 @@
  },
  {
   "name": "pic:rs-sh2",
-  "verts": 1310,
+  "verts": 1210,
   "index": 2874,
-  "at": 10477872,
+  "at": 19807392,
   "img": "tex/rs-sh2.png",
   "rough": 0.5,
   "emit": 0
@@ -166,13 +166,13 @@
   "name": "darkglass",
   "verts": 292,
   "index": 564,
-  "at": 10583688
+  "at": 19906008
  },
  {
   "name": "scan:s-plaster",
   "verts": 330,
   "index": 627,
-  "at": 10606968,
+  "at": 19929288,
   "scan": [
    "tex/worn_plaster_wall_c.jpg",
    "tex/worn_plaster_wall_n.jpg",
@@ -189,7 +189,7 @@
   "name": "scan:s-woodwall",
   "verts": 364,
   "index": 726,
-  "at": 10633236,
+  "at": 19955556,
   "scan": [
    "tex/japanese_wooden_wall_c.jpg",
    "tex/japanese_wooden_wall_n.jpg",
@@ -206,7 +206,7 @@
   "name": "pic:rs-tatami",
   "verts": 4,
   "index": 6,
-  "at": 10662348,
+  "at": 19984668,
   "img": "tex/rs-tatami.png",
   "rough": 0.45,
   "emit": 0
@@ -215,7 +215,7 @@
   "name": "scan:s-plaster2",
   "verts": 784,
   "index": 1713,
-  "at": 10662660,
+  "at": 19984980,
   "scan": [
    "white_plaster_02/diff.jpg",
    "white_plaster_02/nor.jpg",
@@ -230,9 +230,9 @@
  },
  {
   "name": "pic:rs-sh1",
-  "verts": 566,
+  "verts": 516,
   "index": 1224,
-  "at": 10725960,
+  "at": 20048280,
   "img": "tex/rs-sh1.png",
   "rough": 0.5,
   "emit": 0
@@ -241,7 +241,7 @@
   "name": "pic:rs-cleaning",
   "verts": 4,
   "index": 6,
-  "at": 10771608,
+  "at": 20090328,
   "img": "tex/rs-cleaning.png",
   "rough": 0.45,
   "emit": 0
@@ -250,7 +250,7 @@
   "name": "scan:s-tile",
   "verts": 282,
   "index": 570,
-  "at": 10771920,
+  "at": 20090640,
   "scan": [
    "tex/Tiles133A_Color.jpg",
    "tex/Tiles133A_NormalGL.jpg",
@@ -267,7 +267,7 @@
   "name": "scan:s-beige",
   "verts": 981,
   "index": 1995,
-  "at": 10794504,
+  "at": 20113224,
   "scan": [
    "beige_wall_001/diff.jpg",
    "beige_wall_001/nor.jpg",
@@ -284,25 +284,25 @@
   "name": "pic:rs-tabako",
   "verts": 4,
   "index": 6,
-  "at": 10873116,
+  "at": 20191836,
   "img": "tex/rs-tabako.png",
   "rough": 0.45,
   "emit": 0
  },
  {
-  "name": "pic:kit-vend",
+  "name": "pic:rs-vlow",
   "verts": 8,
   "index": 12,
-  "at": 10873428,
-  "img": "tex/kit-vend.png",
-  "rough": 0.5,
-  "emit": 0.55
+  "at": 20192148,
+  "img": "tex/rs-vlow.png",
+  "rough": 0.4,
+  "emit": 0
  },
  {
   "name": "scan:s-brick",
   "verts": 247,
   "index": 483,
-  "at": 10874052,
+  "at": 20192772,
   "scan": [
    "brick_wall_001/diff.jpg",
    "brick_wall_001/nor.jpg",
@@ -319,7 +319,7 @@
   "name": "pic:rs-riyou",
   "verts": 4,
   "index": 6,
-  "at": 10893768,
+  "at": 20212488,
   "img": "tex/rs-riyou.png",
   "rough": 0.45,
   "emit": 0
@@ -328,7 +328,7 @@
   "name": "scan:s-corr",
   "verts": 201,
   "index": 384,
-  "at": 10894080,
+  "at": 20212800,
   "scan": [
    "tex/worn_corrugated_iron_c.jpg",
    "tex/worn_corrugated_iron_n.jpg",
@@ -345,7 +345,7 @@
   "name": "pic:rs-kanamono",
   "verts": 8,
   "index": 18,
-  "at": 10910088,
+  "at": 20228808,
   "img": "tex/rs-kanamono.png",
   "rough": 0.45,
   "emit": 0
@@ -354,7 +354,7 @@
   "name": "scan:s-rust",
   "verts": 96,
   "index": 192,
-  "at": 10910736,
+  "at": 20229456,
   "scan": [
    "tex/rusty_corrugated_iron_c.jpg",
    "tex/rusty_corrugated_iron_n.jpg",
@@ -371,7 +371,7 @@
   "name": "pic:rs-denki",
   "verts": 4,
   "index": 6,
-  "at": 10918416,
+  "at": 20237136,
   "img": "tex/rs-denki.png",
   "rough": 0.45,
   "emit": 0
@@ -380,7 +380,7 @@
   "name": "pic:rs-snack",
   "verts": 4,
   "index": 6,
-  "at": 10918728,
+  "at": 20237448,
   "img": "tex/rs-snack.png",
   "rough": 0.45,
   "emit": 0
@@ -389,7 +389,7 @@
   "name": "pic:rs-kome",
   "verts": 4,
   "index": 6,
-  "at": 10919040,
+  "at": 20237760,
   "img": "tex/rs-kome.png",
   "rough": 0.45,
   "emit": 0
@@ -398,7 +398,7 @@
   "name": "scan:s-concrete",
   "verts": 927,
   "index": 2436,
-  "at": 10919352,
+  "at": 20238072,
   "scan": [
    "concrete_floor_02/diff.jpg",
    "concrete_floor_02/nor.jpg",
@@ -415,7 +415,7 @@
   "name": "road",
   "verts": 106,
   "index": 270,
-  "at": 10995840,
+  "at": 20314560,
   "scan": [
    "tex/Asphalt031_Color.jpg",
    "tex/Asphalt031_NormalGL.jpg",
@@ -432,7 +432,7 @@
   "name": "scan:s-pavers",
   "verts": 180,
   "index": 510,
-  "at": 11004552,
+  "at": 20323272,
   "scan": [
    "tex/concrete_pavers_02_c.jpg",
    "tex/concrete_pavers_02_n.jpg",
@@ -449,7 +449,7 @@
   "name": "scan:s-pole",
   "verts": 258,
   "index": 804,
-  "at": 11019552,
+  "at": 20338272,
   "scan": [
    "concrete_floor_02/diff.jpg",
    "concrete_floor_02/nor.jpg",
@@ -466,7 +466,7 @@
   "name": "pic:rs-pole",
   "verts": 8,
   "index": 12,
-  "at": 11041344,
+  "at": 20360064,
   "img": "tex/rs-pole.png",
   "rough": 0.5,
   "emit": 0
@@ -475,16 +475,16 @@
   "name": "pic:goods-sheet0",
   "verts": 840,
   "index": 1260,
-  "at": 11041968,
+  "at": 20360688,
   "img": "tex/goods-sheet0.png",
   "rough": 0.55,
   "emit": 0.06
  },
  {
   "name": "pic:kaza-noren",
-  "verts": 640,
+  "verts": 216,
   "index": 960,
-  "at": 11107488,
+  "at": 20426208,
   "img": "tex/kaza-noren.png",
   "rough": 0.95,
   "emit": 0
@@ -493,18 +493,117 @@
   "name": "pic:rs-p1",
   "verts": 16,
   "index": 24,
-  "at": 11157408,
+  "at": 20445600,
   "img": "tex/rs-p1.png",
   "rough": 0.9,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-vtop",
+  "verts": 8,
+  "index": 12,
+  "at": 20446848,
+  "img": "tex/rs-vtop.png",
+  "rough": 0.4,
+  "emit": 0.55
+ },
+ {
+  "name": "pic:rs-vled",
+  "verts": 8,
+  "index": 12,
+  "at": 20447472,
+  "img": "tex/rs-vled.png",
+  "rough": 0.4,
+  "emit": 1.2
+ },
+ {
+  "name": "pic:rs-vpay",
+  "verts": 8,
+  "index": 12,
+  "at": 20448096,
+  "img": "tex/rs-vpay.png",
+  "rough": 0.3,
+  "emit": 0.25
+ },
+ {
+  "name": "pic:rs-vbin",
+  "verts": 4,
+  "index": 6,
+  "at": 20448720,
+  "img": "tex/rs-vbin.png",
+  "rough": 0.5,
   "emit": 0
  },
  {
   "name": "pic:rs-p2",
   "verts": 4,
   "index": 6,
-  "at": 11158656,
+  "at": 20449032,
   "img": "tex/rs-p2.png",
   "rough": 0.9,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-plate",
+  "verts": 4,
+  "index": 6,
+  "at": 20449344,
+  "img": "tex/rs-plate.png",
+  "rough": 0.5,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-box",
+  "verts": 4,
+  "index": 6,
+  "at": 20449656,
+  "img": "tex/rs-box.png",
+  "rough": 0.5,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-st4",
+  "verts": 36,
+  "index": 96,
+  "at": 20449968,
+  "img": "tex/rs-st4.png",
+  "rough": 0.6,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-st1",
+  "verts": 26,
+  "index": 60,
+  "at": 20452944,
+  "img": "tex/rs-st1.png",
+  "rough": 0.6,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-st5",
+  "verts": 40,
+  "index": 102,
+  "at": 20455056,
+  "img": "tex/rs-st5.png",
+  "rough": 0.6,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-st2",
+  "verts": 26,
+  "index": 60,
+  "at": 20458344,
+  "img": "tex/rs-st2.png",
+  "rough": 0.6,
+  "emit": 0
+ },
+ {
+  "name": "pic:rs-st3",
+  "verts": 22,
+  "index": 54,
+  "at": 20460456,
+  "img": "tex/rs-st3.png",
+  "rough": 0.6,
   "emit": 0
  }
 ]
