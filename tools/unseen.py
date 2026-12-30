@@ -5,6 +5,7 @@ The game itself has to save its pictures (get_viewport().get_texture().get_image
 import argparse, os, socket, subprocess, sys, threading
 p = argparse.ArgumentParser(); p.add_argument('--project', default=os.path.join(os.path.dirname(__file__), '..', 'game')); p.add_argument('--app', help='test a finished app instead of the project'); p.add_argument('--godot', default='/Applications/Godot.app', help='another copy of the engine'); p.add_argument('--size', default='1470x870'); p.add_argument('--scene', help='start with this scene, for example scenes/ramen/street.tscn'); p.add_argument('--limit', type=float, default=60); p.add_argument('rest', nargs='*')
 a = p.parse_args()
+if subprocess.run(['pgrep', '-f', '^/Applications/Cutup New.app/Contents/MacOS/Cutup'], stdout=subprocess.DEVNULL).returncode == 0: sys.exit('Cutup is being played: no graphics test now, it would make the game lag.')
 # this mode is meant for the game panel of the Godot editor and wants somebody to talk to: this is a listener that ignores everything
 s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(1)
 def listen():
