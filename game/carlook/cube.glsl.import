@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cptpwc7jkiytk"
+path="res://.godot/imported/cube.glsl-f0b5a0c75aaa9d966548d786db8b7b85.res"
+
+[deps]
+
+source_file="res://carlook/cube.glsl"
+dest_files=["res://.godot/imported/cube.glsl-f0b5a0c75aaa9d966548d786db8b7b85.res"]
+
+[params]
+

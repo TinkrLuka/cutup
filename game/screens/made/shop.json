@@ -1,0 +1,1098 @@
+{
+ "about": "Written by tools/sound/shop.mjs from the browser game. Do not edit by hand.",
+ "slots": [
+  {
+   "id": "turbo",
+   "name": "Turbos",
+   "group": "Power"
+  },
+  {
+   "id": "engine",
+   "name": "Engine",
+   "group": "Power"
+  },
+  {
+   "id": "intake",
+   "name": "Intake",
+   "group": "Power"
+  },
+  {
+   "id": "exhaust",
+   "name": "Exhaust",
+   "group": "Power"
+  },
+  {
+   "id": "gearbox",
+   "name": "Gearbox",
+   "group": "Power"
+  },
+  {
+   "id": "nitro",
+   "name": "Nitro",
+   "group": "Power"
+  },
+  {
+   "id": "brakes",
+   "name": "Brakes",
+   "group": "Handling"
+  },
+  {
+   "id": "tires",
+   "name": "Tires",
+   "group": "Handling"
+  },
+  {
+   "id": "wheels",
+   "name": "Wheels",
+   "group": "Handling"
+  },
+  {
+   "id": "suspension",
+   "name": "Suspension",
+   "group": "Handling"
+  },
+  {
+   "id": "diff",
+   "name": "Differential",
+   "group": "Handling"
+  },
+  {
+   "id": "drift",
+   "name": "Drift kit",
+   "group": "Handling"
+  },
+  {
+   "id": "weight",
+   "name": "Weight",
+   "group": "Body"
+  },
+  {
+   "id": "aero",
+   "name": "Aero",
+   "group": "Body"
+  },
+  {
+   "id": "body",
+   "name": "Body kits",
+   "group": "Body"
+  }
+ ],
+ "parts": [
+  {
+   "id": "intake1",
+   "slot": "intake",
+   "name": "Free-flow filter",
+   "price": 350,
+   "kg": -1,
+   "hp": 9,
+   "text": "Lets the engine breathe a little easier."
+  },
+  {
+   "id": "intake2",
+   "slot": "intake",
+   "name": "Cold air intake",
+   "price": 1400,
+   "kg": -2,
+   "hp": 20,
+   "text": "Pulls in cool air from behind the bumper."
+  },
+  {
+   "id": "exhaust1",
+   "slot": "exhaust",
+   "name": "Sport exhaust",
+   "price": 700,
+   "kg": -7,
+   "hp": 16,
+   "text": "Wider pipe from the turbos back."
+  },
+  {
+   "id": "exhaust2",
+   "slot": "exhaust",
+   "name": "Titanium exhaust",
+   "price": 3200,
+   "kg": -15,
+   "hp": 34,
+   "text": "Full system, half the weight of the steel one."
+  },
+  {
+   "id": "turbo1",
+   "slot": "turbo",
+   "name": "Boost controller",
+   "price": 1200,
+   "kg": 1,
+   "hp": 30,
+   "text": "More pressure from the turbos you have."
+  },
+  {
+   "id": "turbo2",
+   "slot": "turbo",
+   "name": "Bigger twin turbos",
+   "price": 5200,
+   "kg": 5,
+   "hp": 85,
+   "text": "Same feel, a lot more push from the middle up."
+  },
+  {
+   "id": "turbo3",
+   "slot": "turbo",
+   "name": "Large single turbo",
+   "price": 14000,
+   "kg": -6,
+   "hp": 155,
+   "text": "One big turbo and one big intercooler."
+  },
+  {
+   "id": "engine1",
+   "slot": "engine",
+   "name": "Engine computer",
+   "price": 900,
+   "kg": 0,
+   "hp": 18,
+   "text": "New fuel and spark map."
+  },
+  {
+   "id": "engine2",
+   "slot": "engine",
+   "name": "Street-ported rotors",
+   "price": 4800,
+   "kg": -2,
+   "hp": 52,
+   "times": {
+    "car.redline": 1.04
+   },
+   "text": "Bigger ports, and it revs 300 rpm higher."
+  },
+  {
+   "id": "engine3",
+   "slot": "engine",
+   "name": "Race engine",
+   "price": 12500,
+   "kg": -5,
+   "hp": 105,
+   "times": {
+    "car.redline": 1.0875,
+    "car.engineInertia": 0.85
+   },
+   "text": "Lighter rotors, race ports, 8,700 rpm."
+  },
+  {
+   "id": "gearbox1",
+   "slot": "gearbox",
+   "name": "Short shifter",
+   "price": 600,
+   "kg": 0,
+   "times": {
+    "car.shiftTime": 0.75
+   },
+   "text": "Gear changes take a quarter less time."
+  },
+  {
+   "id": "gearbox2",
+   "slot": "gearbox",
+   "name": "Sequential gearbox",
+   "price": 7800,
+   "kg": -4,
+   "times": {
+    "car.shiftTime": 0.35,
+    "car.engineInertia": 0.9
+   },
+   "text": "Bangs through the gears three times faster."
+  },
+  {
+   "id": "nitro1",
+   "slot": "nitro",
+   "name": "Bigger bottle",
+   "price": 1800,
+   "kg": 6,
+   "times": {
+    "car.bottleTime": 1.6
+   },
+   "text": "Nitro lasts 8 seconds instead of 5."
+  },
+  {
+   "id": "nitro2",
+   "slot": "nitro",
+   "name": "Race nitro",
+   "price": 6500,
+   "kg": 8,
+   "times": {
+    "car.bottleTime": 1.6,
+    "car.bottlePower": 1.45,
+    "car.bottleFill": 0.72
+   },
+   "text": "Lasts 8 seconds, pushes almost half as hard again and fills up faster."
+  },
+  {
+   "id": "brakes1",
+   "slot": "brakes",
+   "name": "Sport pads and lines",
+   "price": 450,
+   "kg": 0,
+   "times": {
+    "tune.brakes": 1.2
+   },
+   "text": "Bites harder on the same discs."
+  },
+  {
+   "id": "brakes2",
+   "slot": "brakes",
+   "name": "Big brake kit",
+   "price": 2600,
+   "kg": 7,
+   "times": {
+    "tune.brakes": 1.5,
+    "tune.grip": 1.015
+   },
+   "text": "Large discs and six-piston calipers. Brakes as hard as street tires can hold."
+  },
+  {
+   "id": "brakes3",
+   "slot": "brakes",
+   "name": "Carbon brakes",
+   "price": 6900,
+   "kg": -13,
+   "times": {
+    "tune.brakes": 2.1,
+    "car.wheelInertia": 0.92,
+    "tune.grip": 1.03
+   },
+   "text": "Race brakes, lighter than the originals. Made for sticky tires."
+  },
+  {
+   "id": "tires1",
+   "slot": "tires",
+   "name": "Sport tires",
+   "price": 650,
+   "kg": 0,
+   "times": {
+    "tune.grip": 1.07
+   },
+   "text": "Softer rubber, more grip everywhere."
+  },
+  {
+   "id": "tires2",
+   "slot": "tires",
+   "name": "Semi-slicks",
+   "price": 2900,
+   "kg": 1,
+   "times": {
+    "tune.grip": 1.14
+   },
+   "text": "Track tires that are still allowed on the road."
+  },
+  {
+   "id": "tires3",
+   "slot": "tires",
+   "name": "Wide race tires",
+   "price": 7500,
+   "kg": 5,
+   "times": {
+    "tune.grip": 1.23
+   },
+   "text": "As much rubber as fits under the fenders."
+  },
+  {
+   "id": "wheels1",
+   "slot": "wheels",
+   "name": "Forged wheels",
+   "price": 2200,
+   "kg": -10,
+   "times": {
+    "car.wheelInertia": 0.82,
+    "tune.steerSpeed": 1.04
+   },
+   "text": "Lighter wheels turn in and speed up quicker."
+  },
+  {
+   "id": "wheels2",
+   "slot": "wheels",
+   "name": "Carbon wheels",
+   "price": 8800,
+   "kg": -22,
+   "times": {
+    "car.wheelInertia": 0.62,
+    "tune.steerSpeed": 1.07,
+    "tune.grip": 1.01
+   },
+   "text": "The lightest set there is."
+  },
+  {
+   "id": "susp1",
+   "slot": "suspension",
+   "name": "Lowering springs",
+   "price": 800,
+   "kg": -2,
+   "times": {
+    "car.cgHeight": 0.96,
+    "car.rollHz": 1.07,
+    "car.pitchHz": 1.07,
+    "tune.softness": 0.85
+   },
+   "text": "Sits lower and leans less."
+  },
+  {
+   "id": "susp2",
+   "slot": "suspension",
+   "name": "Coilovers",
+   "price": 3400,
+   "kg": -5,
+   "times": {
+    "car.cgHeight": 0.92,
+    "car.rollHz": 1.15,
+    "car.pitchHz": 1.15,
+    "car.damping": 1.2,
+    "tune.softness": 0.68,
+    "car.loadSensitivity": 0.8,
+    "tune.steerSpeed": 1.06,
+    "tune.grip": 1.015
+   },
+   "text": "Adjustable springs that keep all four tires working."
+  },
+  {
+   "id": "susp3",
+   "slot": "suspension",
+   "name": "Race suspension",
+   "price": 8200,
+   "kg": -12,
+   "times": {
+    "car.cgHeight": 0.88,
+    "car.rollHz": 1.25,
+    "car.pitchHz": 1.25,
+    "car.damping": 1.35,
+    "tune.softness": 0.52,
+    "car.loadSensitivity": 0.6,
+    "tune.steerSpeed": 1.12,
+    "tune.grip": 1.035
+   },
+   "text": "Light arms, flat in every bend."
+  },
+  {
+   "id": "diff1",
+   "slot": "diff",
+   "name": "Limited-slip differential",
+   "price": 1800,
+   "kg": 2,
+   "add": {
+    "car.diffLock": 0.12
+   },
+   "times": {
+    "tune.rearGrip": 1.012
+   },
+   "text": "Both rear wheels pull out of a bend."
+  },
+  {
+   "id": "diff2",
+   "slot": "diff",
+   "name": "Race differential",
+   "price": 5600,
+   "kg": 1,
+   "add": {
+    "car.diffLock": 0.2
+   },
+   "times": {
+    "tune.rearGrip": 1.025,
+    "tune.stability": 1.08
+   },
+   "text": "Locks harder and holds the tail steadier."
+  },
+  {
+   "id": "drift1",
+   "slot": "drift",
+   "name": "Steering angle kit",
+   "price": 1500,
+   "kg": 2,
+   "add": {
+    "car.maxLock": 0.1,
+    "tune.driftHelp": 0.15,
+    "tune.slideGrip": 0.02
+   },
+   "text": "Front wheels turn further, so slides are easier to catch."
+  },
+  {
+   "id": "drift2",
+   "slot": "drift",
+   "name": "Full drift kit",
+   "price": 5400,
+   "kg": 4,
+   "add": {
+    "car.maxLock": 0.2,
+    "tune.driftHelp": 0.3,
+    "tune.slideGrip": 0.05,
+    "tune.counterSteer": 0.08,
+    "tune.handbrake": 0.35
+   },
+   "text": "More angle, a hydraulic handbrake, and slides that keep their speed."
+  },
+  {
+   "id": "weight1",
+   "slot": "weight",
+   "name": "Empty trunk",
+   "price": 500,
+   "kg": -26,
+   "text": "Spare wheel, jack and trunk lining go out."
+  },
+  {
+   "id": "weight2",
+   "slot": "weight",
+   "name": "Stripped cabin",
+   "price": 3000,
+   "kg": -68,
+   "text": "Bucket seats, no carpet, no sound mats, no air conditioning."
+  },
+  {
+   "id": "weight3",
+   "slot": "weight",
+   "name": "Carbon panels",
+   "price": 11000,
+   "kg": -132,
+   "text": "Stripped cabin plus carbon doors, hood and trunk lid."
+  },
+  {
+   "id": "aero1",
+   "slot": "aero",
+   "name": "Flat floor",
+   "price": 1900,
+   "kg": 5,
+   "add": {
+    "car.liftArea": 0.25
+   },
+   "times": {
+    "car.dragArea": 0.94
+   },
+   "text": "Smooth panels under the car: less drag, more hold at speed."
+  },
+  {
+   "id": "aero2",
+   "slot": "aero",
+   "name": "Floor, diffuser and wing blade",
+   "price": 6800,
+   "kg": 9,
+   "add": {
+    "car.liftArea": 0.75
+   },
+   "times": {
+    "car.dragArea": 0.92
+   },
+   "text": "Presses the car onto the road the faster you go."
+  },
+  {
+   "id": "wide",
+   "slot": "body",
+   "name": "Extra wide body",
+   "price": 16000,
+   "kg": 21,
+   "add": {
+    "car.track": 0.09
+   },
+   "times": {
+    "tune.grip": 1.05
+   },
+   "later": "New fenders, bumpers and side skirts",
+   "text": "Room for wider tires at all four corners."
+  },
+  {
+   "id": "gtwing",
+   "slot": "body",
+   "name": "Tall race wing",
+   "price": 6000,
+   "kg": 8,
+   "add": {
+    "car.liftArea": 0.9
+   },
+   "later": "A tall wing with its stands",
+   "text": "A big wing on stands over the trunk."
+  },
+  {
+   "id": "street",
+   "slot": "body",
+   "name": "Narrow street body",
+   "price": 4000,
+   "kg": -14,
+   "times": {
+    "car.dragArea": 0.93
+   },
+   "later": "The narrow factory fenders and bumpers",
+   "text": "The slim factory shape, without the wide panels."
+  }
+ ],
+ "kinds": [
+  {
+   "id": "paint",
+   "name": "Paint"
+  },
+  {
+   "id": "finish",
+   "name": "Finish"
+  },
+  {
+   "id": "wheels",
+   "name": "Wheel colour"
+  },
+  {
+   "id": "calipers",
+   "name": "Brake colour"
+  },
+  {
+   "id": "tint",
+   "name": "Window tint"
+  }
+ ],
+ "looks": [
+  {
+   "id": "orange",
+   "kind": "paint",
+   "name": "Sunset orange",
+   "price": 0,
+   "color": "#e8590c"
+  },
+  {
+   "id": "red",
+   "kind": "paint",
+   "name": "Deep red",
+   "price": 300,
+   "color": "#a80f14"
+  },
+  {
+   "id": "yellow",
+   "kind": "paint",
+   "name": "Racing yellow",
+   "price": 300,
+   "color": "#f2b50a"
+  },
+  {
+   "id": "white",
+   "kind": "paint",
+   "name": "Chalk white",
+   "price": 300,
+   "color": "#e6e7e4"
+  },
+  {
+   "id": "silver",
+   "kind": "paint",
+   "name": "Silver stone",
+   "price": 300,
+   "color": "#93989d"
+  },
+  {
+   "id": "black",
+   "kind": "paint",
+   "name": "Midnight black",
+   "price": 400,
+   "color": "#0d0e10"
+  },
+  {
+   "id": "blue",
+   "kind": "paint",
+   "name": "Harbor blue",
+   "price": 400,
+   "color": "#1440a8"
+  },
+  {
+   "id": "teal",
+   "kind": "paint",
+   "name": "Deep teal",
+   "price": 400,
+   "color": "#0b6a6a"
+  },
+  {
+   "id": "green",
+   "kind": "paint",
+   "name": "Forest green",
+   "price": 400,
+   "color": "#17502c"
+  },
+  {
+   "id": "purple",
+   "kind": "paint",
+   "name": "Night purple",
+   "price": 600,
+   "color": "#3d1a6b"
+  },
+  {
+   "id": "pink",
+   "kind": "paint",
+   "name": "Hot pink",
+   "price": 600,
+   "color": "#d4317c"
+  },
+  {
+   "id": "mint",
+   "kind": "paint",
+   "name": "Pale mint",
+   "price": 600,
+   "color": "#8fcfb4"
+  },
+  {
+   "id": "gloss",
+   "kind": "finish",
+   "name": "Gloss",
+   "price": 0
+  },
+  {
+   "id": "satin",
+   "kind": "finish",
+   "name": "Satin",
+   "price": 800
+  },
+  {
+   "id": "matte",
+   "kind": "finish",
+   "name": "Matte",
+   "price": 1200
+  },
+  {
+   "id": "wet",
+   "kind": "finish",
+   "name": "Deep show gloss",
+   "price": 1500
+  },
+  {
+   "id": "chrome",
+   "kind": "wheels",
+   "name": "Chrome",
+   "price": 0,
+   "color": "#e9ebee"
+  },
+  {
+   "id": "wblack",
+   "kind": "wheels",
+   "name": "Black",
+   "price": 250,
+   "color": "#141517"
+  },
+  {
+   "id": "wgrey",
+   "kind": "wheels",
+   "name": "Gunmetal",
+   "price": 250,
+   "color": "#4a4d52"
+  },
+  {
+   "id": "wwhite",
+   "kind": "wheels",
+   "name": "White",
+   "price": 250,
+   "color": "#e4e5e3"
+  },
+  {
+   "id": "wbronze",
+   "kind": "wheels",
+   "name": "Bronze",
+   "price": 350,
+   "color": "#80562c"
+  },
+  {
+   "id": "wgold",
+   "kind": "wheels",
+   "name": "Gold",
+   "price": 500,
+   "color": "#c4922c"
+  },
+  {
+   "id": "wred",
+   "kind": "wheels",
+   "name": "Red",
+   "price": 350,
+   "color": "#a01317"
+  },
+  {
+   "id": "cstock",
+   "kind": "calipers",
+   "name": "Factory silver",
+   "price": 0,
+   "color": "#c9c8c4"
+  },
+  {
+   "id": "cred",
+   "kind": "calipers",
+   "name": "Red",
+   "price": 150,
+   "color": "#b3161a"
+  },
+  {
+   "id": "cyellow",
+   "kind": "calipers",
+   "name": "Yellow",
+   "price": 150,
+   "color": "#e9b413"
+  },
+  {
+   "id": "cblue",
+   "kind": "calipers",
+   "name": "Blue",
+   "price": 150,
+   "color": "#1a4fb8"
+  },
+  {
+   "id": "cblack",
+   "kind": "calipers",
+   "name": "Black",
+   "price": 150,
+   "color": "#131416"
+  },
+  {
+   "id": "clear",
+   "kind": "tint",
+   "name": "Factory glass",
+   "price": 0
+  },
+  {
+   "id": "light",
+   "kind": "tint",
+   "name": "Light smoke",
+   "price": 200
+  },
+  {
+   "id": "dark",
+   "kind": "tint",
+   "name": "Dark smoke",
+   "price": 300
+  },
+  {
+   "id": "limo",
+   "kind": "tint",
+   "name": "Blackout",
+   "price": 450
+  }
+ ],
+ "factory": {
+  "paint": "orange",
+  "finish": "gloss",
+  "wheels": "chrome",
+  "calipers": "cstock",
+  "tint": "clear"
+ },
+ "cars": {
+  "grip": {
+   "spec": {
+    "a": 1.21,
+    "b": 1.215,
+    "track": 1.46,
+    "cgHeight": 0.46,
+    "yawRadius": 1.3,
+    "wheelRadius": 0.316,
+    "wheelInertia": 1.2,
+    "engineInertia": 0.09,
+    "frontDrive": 0,
+    "centreLock": 0,
+    "redline": 8000,
+    "idle": 800,
+    "launchRpm": 4600,
+    "shiftTime": 0.2,
+    "boostHelp": 0.25,
+    "bottleTime": 1,
+    "bottlePower": 1,
+    "bottleFill": 1,
+    "brakeDecel": 14,
+    "brakeFront": 0.6,
+    "dragArea": 0.82,
+    "liftArea": 0.1,
+    "name": "Grip",
+    "gears": [
+     14.28,
+     8.26,
+     5.7,
+     4.1,
+     2.95
+    ],
+    "torque": [
+     0.3,
+     0.42,
+     0.62,
+     0.86,
+     0.95,
+     0.98,
+     1,
+     1,
+     0.96,
+     0.87,
+     0.75
+    ],
+    "alphaFront": 0.125,
+    "alphaRear": 0.095,
+    "slipPeak": 0.1,
+    "loadSensitivity": 0.12,
+    "diffLock": 0.35,
+    "rollFront": 0.56,
+    "pitchHz": 1.75,
+    "rollHz": 1.9,
+    "damping": 0.42,
+    "maxLock": 0.58,
+    "tractionStraight": 1.1,
+    "tractionSlide": 1.09,
+    "slideAngle": 0.46
+   },
+   "tune": {
+    "grip": 1,
+    "rearGrip": 1.05,
+    "steerAmount": 1,
+    "steerSpeed": 1,
+    "straighten": 0.6,
+    "stability": 1,
+    "mass": 1270,
+    "softness": 1,
+    "slideGrip": 0.84,
+    "driftHelp": 0.8,
+    "counterSteer": 0.8,
+    "handbrake": 0.9,
+    "power": 276,
+    "drag": 1,
+    "brakes": 0.47
+   }
+  },
+  "drift": {
+   "spec": {
+    "a": 1.21,
+    "b": 1.215,
+    "track": 1.46,
+    "cgHeight": 0.46,
+    "yawRadius": 1.3,
+    "wheelRadius": 0.316,
+    "wheelInertia": 1.2,
+    "engineInertia": 0.09,
+    "frontDrive": 0,
+    "centreLock": 0,
+    "redline": 8000,
+    "idle": 800,
+    "launchRpm": 4300,
+    "shiftTime": 0.2,
+    "boostHelp": 0.25,
+    "bottleTime": 1,
+    "bottlePower": 1,
+    "bottleFill": 1,
+    "brakeDecel": 13,
+    "brakeFront": 0.6,
+    "dragArea": 0.82,
+    "liftArea": 0.1,
+    "name": "Drift",
+    "gears": [
+     14.28,
+     8.26,
+     5.7,
+     4.1,
+     2.95
+    ],
+    "torque": [
+     0.3,
+     0.42,
+     0.62,
+     0.86,
+     0.95,
+     0.98,
+     1,
+     1,
+     0.96,
+     0.87,
+     0.75
+    ],
+    "alphaFront": 0.125,
+    "alphaRear": 0.112,
+    "slipPeak": 0.13,
+    "loadSensitivity": 0.08,
+    "diffLock": 0.8,
+    "rollFront": 0.5,
+    "pitchHz": 1.95,
+    "rollHz": 1.75,
+    "damping": 0.36,
+    "maxLock": 0.78,
+    "tractionStraight": 1.12,
+    "tractionSlide": 9,
+    "slideAngle": 0.45
+   },
+   "tune": {
+    "grip": 0.95,
+    "rearGrip": 1.03,
+    "steerAmount": 1,
+    "steerSpeed": 1.45,
+    "straighten": 0.7,
+    "stability": 0.6,
+    "mass": 1270,
+    "softness": 1.25,
+    "slideGrip": 0.9,
+    "driftHelp": 1.3,
+    "counterSteer": 0.85,
+    "handbrake": 1,
+    "power": 276,
+    "drag": 1,
+    "brakes": 0.47
+   }
+  },
+  "cop": {
+   "spec": {
+    "a": 1.17,
+    "b": 1.255,
+    "track": 1.46,
+    "cgHeight": 0.5,
+    "yawRadius": 1.5,
+    "wheelRadius": 0.316,
+    "wheelInertia": 1.2,
+    "engineInertia": 0.11,
+    "frontDrive": 0,
+    "centreLock": 0,
+    "redline": 7400,
+    "idle": 800,
+    "launchRpm": 3900,
+    "shiftTime": 0.16,
+    "boostHelp": 0.1,
+    "bottleTime": 1,
+    "bottlePower": 1,
+    "bottleFill": 1,
+    "brakeDecel": 16.5,
+    "brakeFront": 0.63,
+    "dragArea": 1.12,
+    "liftArea": 0.16,
+    "name": "Police",
+    "gears": [
+     12.9,
+     7.9,
+     5.5,
+     4.05,
+     3.05
+    ],
+    "torque": [
+     0.42,
+     0.66,
+     0.88,
+     0.98,
+     1,
+     1,
+     0.98,
+     0.94,
+     0.86,
+     0.76,
+     0.62
+    ],
+    "alphaFront": 0.135,
+    "alphaRear": 0.095,
+    "slipPeak": 0.1,
+    "loadSensitivity": 0.1,
+    "diffLock": 0.45,
+    "rollFront": 0.61,
+    "pitchHz": 2.15,
+    "rollHz": 2.4,
+    "damping": 0.55,
+    "maxLock": 0.54,
+    "tractionStraight": 1.06,
+    "tractionSlide": 1.02,
+    "slideAngle": 0.36
+   },
+   "tune": {
+    "grip": 1.08,
+    "rearGrip": 1.15,
+    "steerAmount": 0.95,
+    "steerSpeed": 0.62,
+    "straighten": 0.9,
+    "stability": 1.8,
+    "mass": 1480,
+    "softness": 0.75,
+    "slideGrip": 0.86,
+    "driftHelp": 0.55,
+    "counterSteer": 0.9,
+    "handbrake": 1.1,
+    "power": 355,
+    "drag": 1,
+    "brakes": 0.5
+   }
+  },
+  "copdrift": {
+   "spec": {
+    "a": 1.17,
+    "b": 1.255,
+    "track": 1.46,
+    "cgHeight": 0.5,
+    "yawRadius": 1.5,
+    "wheelRadius": 0.316,
+    "wheelInertia": 1.2,
+    "engineInertia": 0.11,
+    "frontDrive": 0,
+    "centreLock": 0,
+    "redline": 7400,
+    "idle": 800,
+    "launchRpm": 3900,
+    "shiftTime": 0.16,
+    "boostHelp": 0.1,
+    "bottleTime": 1,
+    "bottlePower": 1,
+    "bottleFill": 1,
+    "brakeDecel": 16.5,
+    "brakeFront": 0.63,
+    "dragArea": 1.12,
+    "liftArea": 0.16,
+    "name": "Police drift",
+    "gears": [
+     12.9,
+     7.9,
+     5.5,
+     4.05,
+     3.05
+    ],
+    "torque": [
+     0.42,
+     0.66,
+     0.88,
+     0.98,
+     1,
+     1,
+     0.98,
+     0.94,
+     0.86,
+     0.76,
+     0.62
+    ],
+    "alphaFront": 0.13,
+    "alphaRear": 0.115,
+    "slipPeak": 0.13,
+    "loadSensitivity": 0.08,
+    "diffLock": 0.85,
+    "rollFront": 0.52,
+    "pitchHz": 2.2,
+    "rollHz": 2.1,
+    "damping": 0.45,
+    "maxLock": 0.72,
+    "tractionStraight": 1.1,
+    "tractionSlide": 9,
+    "slideAngle": 0.42
+   },
+   "tune": {
+    "grip": 1,
+    "rearGrip": 1.05,
+    "steerAmount": 1,
+    "steerSpeed": 1.2,
+    "straighten": 0.75,
+    "stability": 0.8,
+    "mass": 1480,
+    "softness": 1,
+    "slideGrip": 0.9,
+    "driftHelp": 1.15,
+    "counterSteer": 0.88,
+    "handbrake": 1.15,
+    "power": 355,
+    "drag": 1,
+    "brakes": 0.5
+   }
+  }
+ },
+ "k": {
+  "driveLoss": 0.9,
+  "airDensity": 1.2,
+  "rollingDrag": 0.012,
+  "brakeForce": 1.25
+ },
+ "pay": {
+  "metre": 0.022,
+  "slow": 20,
+  "span": 35,
+  "near": 8,
+  "overtake": 3,
+  "drift": 9,
+  "driftAngle": 0.2,
+  "driftFrom": 10,
+  "driftMin": 0.8,
+  "step": 0.25,
+  "most": 4,
+  "wait": 5,
+  "repair": 60,
+  "share": 0.08
+ },
+ "volume": 0.7
+}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cutup</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="load" role="status"><span id="load-text">Loading the game</span><i id="load-bar"></i></div>
+<div id="hud">
+  <div id="speed"><b id="mph">0</b><span>mph</span></div>
+  <div id="gear">1</div>
+  <div id="hurt"></div>
+  <div id="revs"><i id="rev"></i></div>
+  <div id="nos" aria-label="Nitro left"><span>Nitro</span><i><b id="nos-left"></b></i></div>
+</div>
+<div id="perf" role="button" aria-label="Frame rate, tap to shrink"><span id="fps">0</span> fps <span id="worst">0.0</span> ms worst</div>
+<div id="cash"><b id="money">$0</b></div>
+<div id="pay"><b id="paid"></b><span id="chain"><i id="times"></i><s><i id="left"></i></s></span></div>
+<div id="toast" aria-live="polite"></div>
+<div id="help"></div>
+<div id="panel" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

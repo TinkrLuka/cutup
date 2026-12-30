@@ -1,0 +1,17 @@
+{
+ "drive": { "bank": { "money": 12345.6 }, "drive": { "mph": 87.3, "gear": 3, "rev": 0.62, "bottle": 0.7 } },
+ "drive-fast": { "bank": { "money": 987 }, "drive": { "mph": 188, "gear": 5, "rev": 0.97, "hot": true, "hurt": 0.43, "bottle": 0.33, "flowing": true }, "combo": { "chain": 3, "left": 3.1 }, "pay": ["near", 14], "toast": "Drift car", "live": { "car": "Police RX-7", "feel": "Drift", "siren": "Off", "sound": "Off", "rain": "On" }, "fps": [118, 9.1] },
+ "drive-wreck": { "bank": { "money": 0 }, "drive": { "mph": 4, "gear": -1, "rev": 0.1, "hurt": 1 }, "pay": ["lost", 4], "nohelp": true, "hold": "Your car is wrecked. Press R for a new one" },
+ "drive-overtake": { "bank": { "money": 1234567 }, "drive": { "mph": 120, "gear": 4, "rev": 0.8 }, "pay": ["overtake", 3], "combo": { "chain": 14, "left": 5 }, "nohelp": true, "toast": "Psycho behind you" },
+ "pause": { "bank": { "money": 1450, "earned": 23456 }, "keys": ["pause"] },
+ "pause-fix": { "bank": { "money": 1450, "earned": 23456 }, "fix": "$42", "sound": "Off", "keys": ["pause", "ArrowDown", "ArrowDown"] },
+ "garage": { "bank": { "money": 1450, "earned": 23456 }, "keys": ["garage"] },
+ "garage-part": { "bank": { "money": 5450, "earned": 23456, "owned": ["tires1", "turbo1", "blue"], "fitted": { "tires": "tires1", "turbo": "turbo1" }, "wearing": { "paint": "blue" } }, "keys": ["garage", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowRight", "ArrowDown"] },
+ "garage-poor": { "bank": { "money": 320 }, "preset": "drift", "keys": ["garage", "ArrowRight", "ArrowDown", "ArrowDown"] },
+ "garage-note": { "bank": { "money": 320 }, "keys": ["garage", "ArrowRight", "Enter"] },
+ "garage-on": { "bank": { "money": 320, "owned": ["weight2"], "fitted": { "weight": "weight2" } }, "keys": ["garage", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowRight"] },
+ "garage-body": { "bank": { "money": 99000 }, "keys": ["garage", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowRight"] },
+ "garage-paint": { "bank": { "money": 700, "owned": ["red"], "wearing": { "paint": "red" } }, "preset": "cop", "keys": ["garage", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowRight", "ArrowDown", "ArrowDown"] },
+ "garage-tint": { "bank": { "money": 700 }, "keys": ["garage", "ArrowUp", "ArrowRight", "ArrowDown"] },
+ "loading": { "load": ["Loading the car, 45%", 0.36] }
+}

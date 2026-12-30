@@ -1,0 +1,22 @@
+[package]
+name = "cutup_sim"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "replay"
+path = "src/bin/replay.rs"
+
+[[bin]]
+name = "replay_sim"
+path = "src/bin/replay_sim.rs"
+
+[profile.release]
+debug = 1
+panic = "abort"
+
+[dependencies]
+rapier3d = { version = "=0.36.1", features = ["dim3", "f32"] }

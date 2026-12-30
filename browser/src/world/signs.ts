@@ -1,0 +1,49 @@
+import * as THREE from 'three/webgpu';
+import { PLACES } from '../sim/japan.ts';
+import { SHEET_HIGH, SIZE, WHERE, type Sheet, type Sign } from './measures.ts';
+
+// Every sign and advert in the Tokyo map. All shop names are made up.
+
+const FONT = '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", sans-serif';
+const MINCHO = '"Hiragino Mincho ProN", "Yu Mincho", serif';
+
+export interface SignSheet extends Sheet { texture: THREE.Texture }
+
+export function signs(): SignSheet {
+  const c = document.createElement('canvas');
+  c.width = SIZE; c.height = SHEET_HIGH;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000'; g.fillRect(0, 0, SIZE, SHEET_HIGH);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const fit = (t: string, x: number, y: number, most: number, size: number, weight = 800, face = FONT): void => { g.font = `${weight} ${size}px ${face}`; const w = g.measureText(t).width; if (w > most) g.font = `${weight} ${size * most / w}px ${face}`; g.fillText(t, x, y); };
+  const down = (t: string, x: number, y: number, h: number, size: number, weight = 800, face = FONT): void => { const each = Math.min(size * 1.08, h / t.length); g.font = `${weight} ${each / 1.08}px ${face}`; [...t].forEach((l, i) => { g.save(); g.translate(x, y + (i - (t.length - 1) / 2) * each); if (l === 'ー') g.rotate(Math.PI / 2); g.fillText(l, 0, 0); g.restore(); }); };
+  const clip = (s: Sign, f: () => void): void => { g.save(); g.beginPath(); g.rect(s.x, s.y, s.w, s.h); g.clip(); g.translate(s.x, s.y); f(); g.restore(); };
+  const wide: Sign[] = [], tall: Sign[] = [], green: Sign[] = [];
+
+  // rooftop boards, 512 x 256
+  const boards: ((w: number, h: number) => void)[] = [
+    (w, h) => { const f = g.createLinearGradient(0, 0, w, h); f.addColorStop(0, '#0b2f7a'); f.addColorStop(1, '#0a1230'); g.fillStyle = f; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; fit('青凪ホテル', w / 2, h * 0.42, w * 0.8, 92, 600, MINCHO); g.fillStyle = '#e8c46a'; fit('HOTEL AONAGI', w / 2, h * 0.76, w * 0.6, 34, 500); },
+    (w, h) => { g.fillStyle = '#d81e1e'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff200'; fit('月見屋ラーメン', w / 2, h * 0.4, w * 0.9, 90); g.fillStyle = '#fff'; fit('深夜三時まで営業', w / 2, h * 0.78, w * 0.8, 44, 700); },
+    (w, h) => { g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, w, h); g.fillStyle = '#0a7d4a'; g.fillRect(0, h * 0.7, w, h * 0.3); fit('みどり丘歯科', w / 2, h * 0.36, w * 0.88, 86); g.fillStyle = '#fff'; fit('土日も診療  7F', w / 2, h * 0.85, w * 0.7, 40, 700); },
+    (w, h) => { const f = g.createLinearGradient(0, 0, 0, h); f.addColorStop(0, '#ff8a2a'); f.addColorStop(1, '#e02a5a'); g.fillStyle = f; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; fit('ツバメ住建', w * 0.5, h * 0.4, w * 0.8, 92); fit('借りる・買う・貸す', w / 2, h * 0.78, w * 0.76, 40, 700); },
+    (w, h) => { g.fillStyle = '#101014'; g.fillRect(0, 0, w, h); g.fillStyle = '#6fe0ff'; g.beginPath(); g.arc(w * 0.2, h / 2, h * 0.3, 0, 7); g.fill(); g.fillStyle = '#101014'; g.beginPath(); g.arc(w * 0.25, h * 0.44, h * 0.26, 0, 7); g.fill(); g.fillStyle = '#fff'; fit('夜光時計', w * 0.64, h * 0.42, w * 0.56, 80, 600, MINCHO); fit('YAKOH', w * 0.64, h * 0.76, w * 0.3, 34, 400); },
+    (w, h) => { g.fillStyle = '#ffe14a'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b1b1b'; fit('カラオケ', w * 0.5, h * 0.33, w * 0.8, 96); g.fillStyle = '#d4145a'; fit('ほしぞら', w * 0.5, h * 0.74, w * 0.7, 90); },
+    (w, h) => { g.fillStyle = '#e9eef2'; g.fillRect(0, 0, w, h); const f = g.createRadialGradient(w * 0.78, h * 0.5, 10, w * 0.78, h * 0.5, h * 0.6); f.addColorStop(0, '#fff'); f.addColorStop(0.5, '#9fd0f2'); f.addColorStop(1, '#e9eef2'); g.fillStyle = f; g.fillRect(w * 0.5, 0, w * 0.5, h); g.fillStyle = '#1a3f7a'; fit('みなと信用組合', w * 0.42, h * 0.5, w * 0.72, 70); },
+    (w, h) => { g.fillStyle = '#04120c'; g.fillRect(0, 0, w, h); g.fillStyle = '#3cff9a'; fit('駐車場 24h', w / 2, h * 0.36, w * 0.86, 84); g.fillStyle = '#ff5a3a'; fit('空車あり', w / 2, h * 0.76, w * 0.6, 66); },
+  ];
+  boards.forEach((f, i) => { const s = { x: (i % 4) * 512, y: Math.floor(i / 4) * 256, w: 512, h: 256 }; wide.push(s); clip(s, () => f(512, 256)); });
+
+  // signs hanging on house fronts, 128 x 512
+  const hang: [string, string, string, string?][] = [['居酒屋とんぼ', '#fff6e0', '#a01515'], ['カラオケ', '#ff2f6d', '#ffffff'], ['麻雀東風荘', '#0f6b3a', '#ffffff'], ['ひかり整体', '#ffffff', '#1160b0'], ['薬くすり', '#ffffff', '#d01818'], ['酒場よなが', '#1b1208', '#ffb347', MINCHO], ['ホテル青凪', '#12265e', '#ffffff'], ['焼肉三代目', '#c4161c', '#ffe86a'], ['質かわせみ', '#ffd400', '#101010'], ['喫茶ゆうべ', '#3a1d10', '#ffd9a0', MINCHO], ['学習塾まなび', '#0b8fc4', '#ffffff'], ['貸会議室', '#f5f5f5', '#333333'], ['占い三日月', '#3b1568', '#ffc8ff', MINCHO], ['寿司さざなみ', '#ffffff', '#14306a', MINCHO], ['コインランドリー', '#bfeaff', '#0a4f8a'], ['ビリヤード', '#0c0c0c', '#46ff8e']];
+  hang.forEach(([t, back, ink, face], i) => { const s = { x: i * 128, y: 512, w: 128, h: 512 }; tall.push(s); clip(s, () => { g.fillStyle = back; g.fillRect(0, 0, 128, 512); g.strokeStyle = ink; g.globalAlpha = 0.5; g.lineWidth = 4; g.strokeRect(7, 7, 114, 498); g.globalAlpha = 1; g.fillStyle = ink; down(t, 64, 256, 460, 96, 800, face ?? FONT); }); });
+
+  // overhead road signs, white on green: where the road leads
+  const arrow = (x: number, y: number): void => { g.beginPath(); g.moveTo(x - 13, y - 44); g.lineTo(x + 13, y - 44); g.lineTo(x + 13, y + 4); g.lineTo(x + 42, y + 4); g.lineTo(x, y + 46); g.lineTo(x - 42, y + 4); g.lineTo(x - 13, y + 4); g.fill(); };
+  [...WHERE, null].forEach((to, i) => { const s = { x: (i % 3) * 683, y: 1024 + Math.floor(i / 3) * 342, w: 682, h: 341 }, w = 1024, h = 512; green.push(s); clip(s, () => { g.scale(682 / 1024, 341 / 512); g.fillStyle = '#0a6b45'; g.fillRect(0, 0, w, h); g.strokeStyle = '#fff'; g.lineWidth = 10; g.beginPath(); g.roundRect(16, 16, w - 32, h - 32, 34); g.stroke(); g.fillStyle = '#fff';
+    if (to) { fit(to[1], w * 0.5, h * 0.35, w * 0.84, 186, 700); fit(PLACES[to[0]].title, w * 0.5, h * 0.64, w * 0.7, 74, 500); arrow(w * 0.3, h * 0.84); arrow(w * 0.7, h * 0.84); }
+    else { fit('出口', w * 0.2, h * 0.24, w * 0.3, 100, 700); fit('EXIT', w * 0.2, h * 0.44, w * 0.3, 56, 600); fit('次の町', w * 0.63, h * 0.35, w * 0.56, 150, 700); fit('Next town', w * 0.63, h * 0.62, w * 0.5, 64, 500); arrow(w * 0.63, h * 0.84); } }); });
+
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace; texture.flipY = false; texture.anisotropy = 8; texture.generateMipmaps = true; texture.minFilter = THREE.LinearMipmapLinearFilter;
+  return { texture, wide, tall, green };
+}

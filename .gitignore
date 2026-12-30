@@ -1,0 +1,9 @@
+target/
+.godot/
+build/
+recordings/
+.DS_Store
+game/override.cfg
+game/addons/cutup/libcutup.dylib
+node_modules
+game/sound/libcutup_sound.dylib

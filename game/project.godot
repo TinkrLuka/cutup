@@ -1,0 +1,122 @@
+config_version=5
+
+[application]
+config/name="Cutup"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+boot_splash/bg_color=Color(0.02, 0.022, 0.03, 1)
+boot_splash/show_image=false
+
+[display]
+window/size/mode=2
+window/size/viewport_width=1440
+window/size/viewport_height=900
+window/dpi/allow_hidpi=true
+window/stretch/aspect="expand"
+
+[audio]
+driver/mix_rate=48000
+
+[rendering]
+renderer/rendering_method="forward_plus"
+rendering_device/driver.macos="metal"
+driver/depth_prepass/enable=false
+anti_aliasing/quality/msaa_3d=2
+textures/vram_compression/import_etc2_astc=true
+textures/default_filters/anisotropic_filtering_level=3
+environment/defaults/default_clear_color=Color(0.03, 0.033, 0.045, 1)
+
+[shader_globals]
+
+n_beacon={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+n_byPart={
+"type": "float",
+"value": 0.0
+}
+n_count={
+"type": "int",
+"value": 1
+}
+n_dots={
+"type": "float",
+"value": 0.0
+}
+n_first={
+"type": "float",
+"value": 0.0
+}
+n_half={
+"type": "float",
+"value": 0.0
+}
+n_heads={
+"type": "float",
+"value": 0.0
+}
+n_lamps={
+"type": "float",
+"value": 0.0
+}
+n_mirrorHigh={
+"type": "float",
+"value": 0.0
+}
+n_neon={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+n_rain={
+"type": "float",
+"value": 0.0
+}
+n_roadPlane={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+n_rural={
+"type": "float",
+"value": 0.0
+}
+n_shoreAt={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+n_side={
+"type": "float",
+"value": 0.0
+}
+n_snow={
+"type": "float",
+"value": 0.0
+}
+n_street={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+n_time={
+"type": "float",
+"value": 0.0
+}
+n_townAt={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+n_travel={
+"type": "float",
+"value": 0.0
+}
+n_tube={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+n_tunnel={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+n_wet={
+"type": "float",
+"value": 0.0
+}

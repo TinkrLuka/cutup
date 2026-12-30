@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b8awcutn1kw6x"
+path="res://.godot/imported/puddle.glsl-6acef8c708c2beeb123be121071d53a2.res"
+
+[deps]
+
+source_file="res://shaders/puddle.glsl"
+dest_files=["res://.godot/imported/puddle.glsl-6acef8c708c2beeb123be121071d53a2.res"]
+
+[params]
+
