@@ -1,6 +1,6 @@
 # Car and world contract
 
-**Version 2, 30 December 2026. Proposed: it counts once the director has approved it.** Replaces version 1.
+**Version 2, 30 December 2026. Approved by the director.** Replaces version 1.
 The owner is told before anything here changes. A change means a new version number.
 
 How sure a number is:
@@ -82,6 +82,8 @@ Police cars also have, under `body`:
 In between, the angle grows evenly. A dial with uneven marks gets a list `points: [[value, angle], ...]` instead. Positive is anticlockwise seen from the local +Z side. No car has these numbers yet: they are read off the finished dial faces, not guessed.
 
 ## 4. Detail levels
+**The limits on lights, triangles, pieces and detail levels are for play mode. Photo, replay and cutscene mode may use more lights and full-detail cars.**
+
 | Level | Used for | Triangles, target | Materials, target | **Drawn pieces, target** |
 |---|---|---|---|---|
 | 0 | the car the player drives, **police car included**; photo mode, cutscenes | 150,000 (photo and cutscenes: the full model) | 25 | 80; police car 92; driver 4 more |
@@ -99,6 +101,7 @@ In between, the angle grows evenly. A dial with uneven marks gets a list `points
 
 - Every piece is drawn again for each mirror picture and each shadow it appears in. Limits are for one view.
 - All cars in one view together: 240 pieces (target). Example: 1 player at 84, 2 police at 18, 4 cars at 14, 8 at 4, 8 at 1 = 216.
+- **Police at level 1 is a target. It is judged up close in the highway chase scene. If it looks worse than the RX-7 there, close police get a finer version.**
 - All other police cars start at level 1 and use levels 2 and 3 farther away like any car. They never use level 0 while driving.
 
 ### What may be joined
