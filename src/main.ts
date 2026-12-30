@@ -95,7 +95,7 @@ async function boot(): Promise<void> {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.12, 2600);
   const flat = new THREE.Group(); // everything that drives lives on a flat road; a hilly map tilts this group
   scene.add(flat);
-  const tokyo = route ? new Tokyo(route, scene) : null;
+  const tokyo = route ? new Tokyo(route, scene) : null; tokyo?.begin(renderer);
   const sun = tokyo ? new THREE.DirectionalLight(0, 0) : lightScene(scene);
   const roadMesh = tokyo ? null : new RoadMesh(road);
   if (tokyo) { live.cube = tokyo.cube.texture; daylight.value = 0.1; scene.add(new THREE.HemisphereLight(0x8c93a8, 0x4a3a2c, 0.12)); }

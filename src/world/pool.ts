@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import type { Raw } from './raw.ts';
+import { knit, strands, type Raw } from './raw.ts';
 import { need, pick, type Room } from './room.ts';
 import { MOLDS } from './passShape.ts';
 
@@ -32,9 +32,12 @@ export class Pool {
   /** An empty mesh with so much room. */
   add(room: Room): Slot {
     const geo = room.many ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry();
-    for (const k in room.attrs) {
-      const n = room.attrs[k], still = room.many && (k === 'position' || k === 'uv');
-      geo.setAttribute(k, still ? new THREE.BufferAttribute(new Float32Array(SQUARE[k as 'uv']), n) : room.many ? new THREE.InstancedBufferAttribute(new Float32Array(room.corners * n), n) : new THREE.BufferAttribute(new Float32Array(room.corners * n), n));
+    if (!room.many) { // everything about a corner in one list
+      const keys = strands(room.attrs), wide = keys.reduce((s, k) => s + room.attrs[k], 0), all = new THREE.InterleavedBuffer(new Float32Array(room.corners * wide), wide); let from = 0;
+      for (const k of keys) { geo.setAttribute(k, new THREE.InterleavedBufferAttribute(all, room.attrs[k], from)); from += room.attrs[k]; }
+    } else for (const k in room.attrs) {
+      const n = room.attrs[k], still = (k === 'position' || k === 'uv');
+      geo.setAttribute(k, still ? new THREE.BufferAttribute(new Float32Array(SQUARE[k as 'uv']), n) : new THREE.InstancedBufferAttribute(new Float32Array(room.corners * n), n));
     }
     const one = room.many ? mold(room.stuff) : undefined; if (one) for (const k in one.at) geo.setAttribute(k, one.at[k]);
     geo.setIndex(one ? one.index : new THREE.BufferAttribute(room.many ? new Uint32Array(SQUARE.index) : new Uint32Array(room.faces), 1));
@@ -59,7 +62,8 @@ export class Pool {
       if (fresh) (at.array as Float32Array).set(a); else { at.array = a; (at as { count: number }).count = a.length / at.itemSize; }
       at.needsUpdate = true;
     };
-    for (const k in r.attrs) if (!r.many || (k !== 'position' && k !== 'uv')) put(geo.getAttribute(k) as THREE.BufferAttribute, r.attrs[k].a);
+    if (!r.many) { const { data } = geo.getAttribute('position') as THREE.InterleavedBufferAttribute, a = knit(r); if (fresh) (data.array as Float32Array).set(a); else { data.array = a; (data as { count: number }).count = a.length / data.stride; } data.needsUpdate = true; }
+    else for (const k in r.attrs) if (k !== 'position' && k !== 'uv') put(geo.getAttribute(k) as THREE.BufferAttribute, r.attrs[k].a);
     geo.boundingSphere!.set(new THREE.Vector3(r.ball[0], r.ball[1], r.ball[2]), r.ball[3]);
     if (r.many) (geo as THREE.InstancedBufferGeometry).instanceCount = r.many;
     else { put(geo.index!, r.index); geo.setDrawRange(0, r.index.length); }
