@@ -1,3 +1,13 @@
+> # RETIRED, 30 December 2026
+> This was the plan for moving the browser game over with three sessions. It is kept as history only. **Do not follow it.**
+> [CAR_WORLD_CONTRACT.md](CAR_WORLD_CONTRACT.md) and the owner's decisions win over everything below:
+> - **Look:** realistic. "Looking the SAME as today's game" no longer holds. Only the driving stays the same.
+> - **Names:** real names and logos, with the invented set as a spare. "No real brands" no longer holds.
+> - **Sessions:** two, World and Car. The third one (sound and screens) is closed. Who owns which folder is in the contract, part 1.
+> - **Shaders:** the copied unshaded shaders are only a reference. New cars and roads use lit materials.
+>
+> Still useful below: how the scenes get their numbers (`show_state`, the lists, `flat`, `origin`). It describes the code as it is today.
+
 # Three sessions, one game
 
 Goal: the whole Cutup in Godot 4.8 + Rust, looking the SAME as today's game (`browser/` is its source, only three roads: yellow tunnel, highway, rainbow road without arches). More realism comes later. Move it over, do not redesign.
